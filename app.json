@@ -1,48 +1,55 @@
 {
   "expo": {
-    "name": "Beer Passport",
-    "slug": "beerpassport",
-    "version": "1.0.12",
-    "scheme": "beerpassport",
-    "orientation": "portrait",
-    "icon": "./assets/BeerIcon.png",
-    "userInterfaceStyle": "dark",
-    "splash": {
-      "image": "./assets/CampfireSplash.png",
-      "resizeMode": "contain",
-      "backgroundColor": "#ffffff"
+    "android": {
+      "adaptiveIcon": {
+        "backgroundColor": "#ffffff",
+        "foregroundImage": "./assets/BeerIcon.png"
+      },
+      "package": "com.frank_pizz10.beerpassport",
+      "predictiveBackGestureEnabled": false
     },
     "assetBundlePatterns": [
       "**/*"
     ],
-    "ios": {
-      "supportsTablet": true,
-      "bundleIdentifier": "com.beerpassport",
-      "associatedDomains": [
-        "applinks:web.beer-passport.com"
-      ]
-    },
-    "android": {
-      "adaptiveIcon": {
-        "foregroundImage": "./assets/BeerIcon.png",
-        "backgroundColor": "#ffffff"
-      },
-      "package": "com.frank_pizz10.beerpassport"
-    },
-    "web": {
-      "favicon": "./assets/BeerIcon.png"
-    },
     "extra": {
       "eas": {
         "projectId": "451c62c3-bd28-4fc1-8724-1571c640478c"
       }
     },
+    "icon": "./assets/BeerIcon.png",
+    "ios": {
+      "associatedDomains": [
+        "applinks:web.beer-passport.com"
+      ],
+      "bundleIdentifier": "com.beerpassport",
+      "supportsTablet": true
+    },
+    "name": "Beer Passport",
+    "orientation": "portrait",
     "owner": "frank_pizz10",
     "runtimeVersion": {
       "policy": "appVersion"
     },
+    "scheme": "beerpassport",
+    "slug": "beerpassport",
     "updates": {
       "url": "https://u.expo.dev/451c62c3-bd28-4fc1-8724-1571c640478c"
-    }
+    },
+    "userInterfaceStyle": "dark",
+    "version": "1.0.12",
+    "web": {
+      "favicon": "./assets/BeerIcon.png"
+    },
+    "plugins": [
+      [
+        "expo-splash-screen",
+        {
+          "image": "./assets/CampfireSplash.png",
+          "resizeMode": "contain",
+          "backgroundColor": "#ffffff"
+        }
+      ],
+      "expo-font"
+    ]
   }
 }

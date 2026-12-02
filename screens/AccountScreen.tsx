@@ -16,7 +16,7 @@ import {
 } from "firebase/auth";
 import DeleteAccountButton from "./DeleteAccountButton";
 import { auth } from "../Models/firebase";
-import { useNavigation } from "@react-navigation/core";
+import { useNavigation } from "@react-navigation/native";
 import { AccountProps } from "../props";
 import { BackgroundColor, MainHighlightColor } from "../Styles/colors";
 import { ProfanityMatcher } from "./CreateNewAccount";
@@ -471,7 +471,7 @@ const AccountScreen = (props: AccountProps) => {
         animationType="none"
         transparent
         visible={successDetails.emailUpdated || successDetails.passwordUpdated}
-        onRequestClose={() => closeModal}
+        onRequestClose={() => closeModal()}
         id="SuccessModal"
       >
         <View style={styles.centeredView}>

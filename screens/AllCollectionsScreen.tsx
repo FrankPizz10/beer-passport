@@ -10,7 +10,7 @@ import {
 import { Collection } from "../Models/SQLData";
 import { fetchAllCollections } from "../Models/Requests";
 import { AllCollectionsProps } from "../props";
-import { useNavigation } from "@react-navigation/core";
+import { useNavigation } from "@react-navigation/native";
 import { BackgroundColor } from "../Styles/colors";
 import { standardStyles } from "../Styles/styles";
 
