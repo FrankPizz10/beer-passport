@@ -6,7 +6,7 @@ import { auth } from "../Models/firebase";
 import { StyleSheet, View, Text, Dimensions, ScrollView } from "react-native";
 import { BackgroundColor, TryLikeButtonColor } from "../Styles/colors";
 import SimpleCard from "../components/SimpleCard";
-import { useNavigation } from "@react-navigation/core";
+import { useNavigation } from "@react-navigation/native";
 
 const BreweryScreen = (props: BreweryProps) => {
   const [brewery, setBrewery] = useState<Brewery>({} as Brewery);

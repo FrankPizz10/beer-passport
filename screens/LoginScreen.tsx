@@ -16,7 +16,7 @@ import {
   signInWithEmailAndPassword,
   sendPasswordResetEmail,
 } from "firebase/auth";
-import { useNavigation } from "@react-navigation/core";
+import { useNavigation } from "@react-navigation/native";
 import { LoginProps } from "../props";
 import { BackgroundColor, MainHighlightColor } from "../Styles/colors";
 import { getErrorMessage } from "../utils";

@@ -2,7 +2,7 @@ import { useCallback, useState } from "react";
 import { UserBadge } from "../Models/SQLData";
 import { EXPO_PUBLIC_API_URL } from "@env";
 import { auth } from "../Models/firebase";
-import { useFocusEffect } from "@react-navigation/core";
+import { useFocusEffect } from "@react-navigation/native";
 
 export const useYourBadges = (userId?: number) => {
   const [badges, setBadges] = useState([] as UserBadge[]);

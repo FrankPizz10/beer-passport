@@ -9,7 +9,7 @@ import {
   Modal,
 } from "react-native";
 import { auth } from "../Models/firebase";
-import { useNavigation } from "@react-navigation/core";
+import { useNavigation, useFocusEffect } from "@react-navigation/native";
 import { HomeProps } from "../props";
 import { User } from "../Models/SQLData";
 import { EXPO_PUBLIC_API_URL, EXPO_PUBLIC_EXPO_PROJECT_ID } from "@env";
@@ -20,7 +20,6 @@ import {
   TitleColor,
 } from "../Styles/colors";
 import { Ionicons } from "@expo/vector-icons";
-import { useFocusEffect } from "@react-navigation/native";
 import * as Notifications from "expo-notifications";
 import { isUser } from "../utils";
 import { sendEmailVerification } from "firebase/auth";

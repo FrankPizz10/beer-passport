@@ -8,7 +8,7 @@ import {
 } from "react-native";
 import { BackgroundColor, MainButtonColor } from "../Styles/colors";
 import { ProfileProps } from "../props";
-import { useNavigation } from "@react-navigation/core";
+import { useNavigation } from "@react-navigation/native";
 
 const ProfileScreen = (props: ProfileProps) => {
   const navigation = useNavigation<(typeof props)["navigation"]>();

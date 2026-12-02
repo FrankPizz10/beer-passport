@@ -9,7 +9,7 @@ import {
   Dimensions,
 } from "react-native";
 import { YourBeersProps } from "../props";
-import { useNavigation } from "@react-navigation/core";
+import { useNavigation } from "@react-navigation/native";
 import { useYourBeers } from "../Controllers/YourBeersController";
 import { BackgroundColor, MainHighlightColor } from "../Styles/colors";
 import { standardStyles } from "../Styles/styles";

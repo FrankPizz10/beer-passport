@@ -1,6 +1,6 @@
 import React from "react";
 import { Dimensions, StyleSheet, Text, TouchableOpacity } from "react-native";
-import { useNavigation } from "@react-navigation/core";
+import { useNavigation } from "@react-navigation/native";
 import { CommonNavButtonProps } from "../props";
 import { MainHighlightColor } from "../Styles/colors";
 

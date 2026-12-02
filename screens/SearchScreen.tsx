@@ -11,7 +11,7 @@ import {
   Text,
 } from "react-native";
 import { SearchBeersProps } from "../props";
-import { useNavigation } from "@react-navigation/core";
+import { useNavigation, useFocusEffect } from "@react-navigation/native";
 import { BasicBeer, BasicBrewery, Category } from "../Models/SQLData";
 import {
   fetchAllBeers,
@@ -22,7 +22,6 @@ import { useSearchFilter } from "../Controllers/SearchController";
 import { BackgroundColor, MainHighlightColor } from "../Styles/colors";
 import { EXPO_PUBLIC_API_URL } from "@env";
 import { auth } from "../Models/firebase";
-import { useFocusEffect } from "@react-navigation/native";
 import SimpleCard from "../components/SimpleCard";
 
 const SearchScreen = (props: SearchBeersProps) => {

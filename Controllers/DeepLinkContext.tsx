@@ -1,6 +1,6 @@
 import React, { ReactNode, createContext, useContext, useEffect } from "react";
 import * as Linking from "expo-linking";
-import { useNavigation } from "@react-navigation/core";
+import { useNavigation } from "@react-navigation/native";
 import { NativeStackNavigationProp } from "@react-navigation/native-stack";
 import { RootStackParamList } from "../props";
 import { getScreenNameFromPath } from "../utils";

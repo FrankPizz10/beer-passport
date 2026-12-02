@@ -8,7 +8,7 @@ import {
   View,
 } from "react-native";
 import { YourBadgesProps } from "../props";
-import { useNavigation } from "@react-navigation/core";
+import { useNavigation } from "@react-navigation/native";
 import { useYourBadges } from "../Controllers/YourBadgesController";
 import { BackgroundColor, MainButtonColor } from "../Styles/colors";
 import Badge from "../components/Badge";
