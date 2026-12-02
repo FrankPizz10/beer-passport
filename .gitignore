@@ -1,30 +1,48 @@
+# dependencies
 node_modules/
+
+# Expo
 .expo/
 dist/
-npm-debug.*
+web-build/
+expo-env.d.ts
+
+# generated native folders (Continuous Native Generation — never edit by hand)
+/ios
+/android
+.kotlin/
+
+# signing material — never commit
 *.jks
 *.p8
 *.p12
 *.key
 *.mobileprovision
-*.orig.*
-web-build/
+*.pem
+
+# Metro
+.metro-health-check*
+
+# debug
+npm-debug.*
+yarn-debug.*
+yarn-error.*
 
 # macOS
 .DS_Store
 
-# Temporary files created by Metro to check the health of the file watcher
-.metro-health-check*
-
-# EAS File
-eas.json
-
+# local env files — never commit real values; .env.example is the committed template
 .env
+.env*.local
+
+# typescript
+*.tsbuildinfo
+
+# misc
+*.orig.*
 .vscode/
 
-%ProgramData%
-
-# Firebase
+# Firebase emulator logs
 firepit-log.txt
 ui-debug.log
 firebase-debug.log

@@ -1,5 +1,5 @@
 import React from "react";
-import { NavigationContainer } from "@react-navigation/native";
+import { NavigationContainer, useNavigation } from "@react-navigation/native";
 import { createNativeStackNavigator } from "@react-navigation/native-stack";
 import LoginScreen from "./screens/LoginScreen";
 import CategoryScreen from "./screens/CategoryScreen";
@@ -18,7 +18,6 @@ import ProfileScreen from "./screens/ProfileScreen";
 import AccountScreen from "./screens/AccountScreen";
 import * as Notifications from "expo-notifications";
 import { AntDesign } from "@expo/vector-icons";
-import { useNavigation } from "@react-navigation/core";
 import { MainHighlightColor } from "./Styles/colors";
 import {
   Text,
@@ -33,7 +32,9 @@ import { DeepLinkProvider } from "./Controllers/DeepLinkContext";
 
 Notifications.setNotificationHandler({
   handleNotification: async () => ({
-    shouldShowAlert: true,
+    // SDK 58: shouldShowAlert was replaced by shouldShowBanner/shouldShowList.
+    shouldShowBanner: true,
+    shouldShowList: true,
     shouldPlaySound: true,
     shouldSetBadge: true,
   }),

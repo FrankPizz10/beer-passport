@@ -2,7 +2,7 @@ import { useCallback, useState } from "react";
 import { Beer, UserBeer } from "../Models/SQLData";
 import { EXPO_PUBLIC_API_URL } from "@env";
 import { auth } from "../Models/firebase";
-import { useFocusEffect } from "@react-navigation/core";
+import { useFocusEffect } from "@react-navigation/native";
 
 export const useYourBeers = (userId: number | undefined) => {
   const [triedBeers, setTriedBeers] = useState<Beer[]>();
