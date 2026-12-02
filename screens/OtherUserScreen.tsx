@@ -8,7 +8,7 @@ import {
   ScrollView,
   Dimensions,
 } from "react-native";
-import { useNavigation } from "@react-navigation/core";
+import { useNavigation } from "@react-navigation/native";
 import { FriendProfileProps } from "../props";
 import { User } from "../Models/SQLData";
 import { addFriend, fetchUserById, removeFriend } from "../Models/Requests";

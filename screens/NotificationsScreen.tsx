@@ -10,9 +10,8 @@ import {
 import { fetchNotifications, fetchUserByUserName } from "../Models/Requests";
 import { Notification, NotificationType } from "../Models/SQLData";
 import { NotificationsProps } from "../props";
-import { useNavigation } from "@react-navigation/core";
+import { useNavigation, useFocusEffect } from "@react-navigation/native";
 import { BackgroundColor } from "../Styles/colors";
-import { useFocusEffect } from "@react-navigation/native";
 
 const NotificationsScreen = (props: NotificationsProps) => {
   const navigation = useNavigation<(typeof props)["navigation"]>();
