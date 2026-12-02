@@ -10,8 +10,7 @@ import { User } from "../Models/SQLData";
 import { fetchFriends } from "../Models/Requests";
 import { FriendsProps } from "../props";
 import SearchUsersButton from "./SearchUsersButton";
-import { useNavigation } from "@react-navigation/core";
-import { useFocusEffect } from "@react-navigation/native";
+import { useNavigation, useFocusEffect } from "@react-navigation/native";
 import { BackgroundColor } from "../Styles/colors";
 import SimpleCard from "../components/SimpleCard";
 

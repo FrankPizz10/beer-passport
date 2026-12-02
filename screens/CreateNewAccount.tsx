@@ -1,6 +1,6 @@
 import React, { useContext, useState } from "react";
 import { CreateAccountProps } from "../props";
-import { useNavigation } from "@react-navigation/core";
+import { useNavigation } from "@react-navigation/native";
 import { createUserWithEmailAndPassword } from "firebase/auth";
 import {
   View,

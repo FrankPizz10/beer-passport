@@ -7,7 +7,7 @@ import {
   Dimensions,
 } from "react-native";
 import { CommonNavButtonProps } from "../props";
-import { useNavigation } from "@react-navigation/core";
+import { useNavigation } from "@react-navigation/native";
 import { deleteAccount } from "../Models/Requests";
 import AuthContext from "../Controllers/AuthContext";
 

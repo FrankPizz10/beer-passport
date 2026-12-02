@@ -15,7 +15,7 @@ import {
   fetchCollectionBeersByCollectionId,
 } from "../Models/Requests";
 import { CollectionProps } from "../props";
-import { useNavigation } from "@react-navigation/core";
+import { useNavigation } from "@react-navigation/native";
 import { BackgroundColor } from "../Styles/colors";
 import { standardStyles } from "../Styles/styles";
 
