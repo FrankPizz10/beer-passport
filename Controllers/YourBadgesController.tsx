@@ -1,6 +1,6 @@
 import { useCallback, useState } from "react";
 import { UserBadge } from "../Models/SQLData";
-import { EXPO_PUBLIC_API_URL } from "@env";
+import { config } from "../Constants/env";
 import { auth } from "../Models/firebase";
 import { useFocusEffect } from "@react-navigation/native";
 
@@ -9,8 +9,8 @@ export const useYourBadges = (userId?: number) => {
   const fetchBadges = async () => {
     try {
       const badgesurl = userId
-        ? `${EXPO_PUBLIC_API_URL}/api/userbadges/${userId}}`
-        : `${EXPO_PUBLIC_API_URL}/api/userbadges/`;
+        ? `${config.apiUrl}/api/userbadges/${userId}}`
+        : `${config.apiUrl}/api/userbadges/`;
       const token = await auth.currentUser?.getIdToken();
       const response = await fetch(badgesurl, {
         headers: {

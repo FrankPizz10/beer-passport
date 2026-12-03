@@ -1,0 +1,224 @@
+/**
+ * Centralized, validated application configuration.
+ *
+ * This module is the ONLY place in the app that reads `process.env`.
+ * Every value comes from an `EXPO_PUBLIC_*` variable. Expo inlines those
+ * variables into the JavaScript bundle at build time, so they are PUBLIC:
+ * anyone with the compiled app can extract them. Never put a privileged
+ * credential (server secret, signing key, service-account key, database
+ * password) in an `EXPO_PUBLIC_*` variable. See `.env.example` and
+ * `docs/environments-and-builds.md`.
+ *
+ * Validation runs once, at module load (app startup). A missing or invalid
+ * value throws an actionable error naming the variable and the fix, instead
+ * of surfacing later as an undefined URL or a silent network failure.
+ *
+ * Each variable is referenced with static dot notation
+ * (`process.env.EXPO_PUBLIC_X`) because Expo only inlines references
+ * written exactly that way.
+ */
+import { z } from "zod";
+
+const appEnvSchema = z.enum(["development", "preview", "production"]);
+
+const envSchema = z.object({
+  /**
+   * Which environment this build belongs to. Set per EAS build profile in
+   * eas.json; set in `.env` for local development. Defaults to
+   * "development" (the fail-safe direction: an unconfigured build is a
+   * development build, never silently a production one). Production builds
+   * always set it explicitly through the production EAS profile.
+   */
+  appEnv: appEnvSchema.default("development"),
+  /** Base URL of the BeerPassport API. Required. */
+  apiUrl: z.url({ error: "must be a valid URL, e.g. https://api.example.com" }),
+  /**
+   * The production API base URL. Guard-only: it is never used to make
+   * requests. When set, non-production builds refuse to start if `apiUrl`
+   * points at the same origin, so a development or preview build cannot
+   * accidentally talk to production services. Set it in the development and
+   * preview EAS environments (see docs/environments-and-builds.md).
+   */
+  productionApiUrl: z.url({ error: "must be a valid URL" }).optional(),
+  /** Firebase web configuration (project identifiers, not secrets). */
+  firebaseApiKey: z.string().min(1),
+  firebaseAuthDomain: z.string().min(1),
+  firebaseProjectId: z.string().min(1),
+  firebaseStorageBucket: z.string().min(1),
+  firebaseMessagingSenderId: z.string().min(1),
+  firebaseAppId: z.string().min(1),
+  /** Optional: only needed for Firebase Analytics. */
+  firebaseMeasurementId: z.string().min(1).optional(),
+  /**
+   * Firebase Auth emulator URL (e.g. http://localhost:9099). Honored only
+   * when appEnv is "development"; setting it in any other environment is a
+   * configuration error.
+   */
+  firebaseEmulatorUrl: z.url({ error: "must be a valid URL" }).optional(),
+  /** Expo project id used for push notifications. Required. */
+  expoProjectId: z.string().min(1),
+});
+
+type EnvInput = z.infer<typeof envSchema>;
+
+const rawEnv = {
+  appEnv: process.env.EXPO_PUBLIC_APP_ENV,
+  apiUrl: process.env.EXPO_PUBLIC_API_URL,
+  productionApiUrl: process.env.EXPO_PUBLIC_PRODUCTION_API_URL,
+  firebaseApiKey: process.env.EXPO_PUBLIC_API_KEY,
+  firebaseAuthDomain: process.env.EXPO_PUBLIC_AUTH_DOMAIN,
+  firebaseProjectId: process.env.EXPO_PUBLIC_PROJECT_ID,
+  firebaseStorageBucket: process.env.EXPO_PUBLIC_STORAGE_BUCKET,
+  firebaseMessagingSenderId: process.env.EXPO_PUBLIC_MESSAGE_SENDER_ID,
+  firebaseAppId: process.env.EXPO_PUBLIC_APP_ID,
+  firebaseMeasurementId: process.env.EXPO_PUBLIC_MEASUREMENT_ID,
+  firebaseEmulatorUrl: process.env.EXPO_PUBLIC_FIREBASE_EMULATOR,
+  expoProjectId: process.env.EXPO_PUBLIC_EXPO_PROJECT_ID,
+};
+
+/** Maps each schema field back to the environment variable that feeds it. */
+const variableNames: Record<keyof typeof rawEnv, string> = {
+  appEnv: "EXPO_PUBLIC_APP_ENV",
+  apiUrl: "EXPO_PUBLIC_API_URL",
+  productionApiUrl: "EXPO_PUBLIC_PRODUCTION_API_URL",
+  firebaseApiKey: "EXPO_PUBLIC_API_KEY",
+  firebaseAuthDomain: "EXPO_PUBLIC_AUTH_DOMAIN",
+  firebaseProjectId: "EXPO_PUBLIC_PROJECT_ID",
+  firebaseStorageBucket: "EXPO_PUBLIC_STORAGE_BUCKET",
+  firebaseMessagingSenderId: "EXPO_PUBLIC_MESSAGE_SENDER_ID",
+  firebaseAppId: "EXPO_PUBLIC_APP_ID",
+  firebaseMeasurementId: "EXPO_PUBLIC_MEASUREMENT_ID",
+  firebaseEmulatorUrl: "EXPO_PUBLIC_FIREBASE_EMULATOR",
+  expoProjectId: "EXPO_PUBLIC_EXPO_PROJECT_ID",
+};
+
+function urlOrigin(value: string): string {
+  try {
+    return new URL(value).origin;
+  } catch {
+    return value;
+  }
+}
+
+function isLocalHost(value: string): boolean {
+  try {
+    const host = new URL(value).hostname;
+    return (
+      host === "localhost" ||
+      host === "127.0.0.1" ||
+      host === "10.0.2.2" ||
+      host === "::1"
+    );
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Cross-field safety guards. These run after schema validation and throw
+ * the same actionable error format. They are a client-side seatbelt, not a
+ * security boundary: they stop accidental misconfiguration, they cannot
+ * stop a determined user from modifying their own app copy.
+ */
+function checkGuards(env: EnvInput): string[] {
+  const problems: string[] = [];
+
+  if (
+    env.appEnv !== "production" &&
+    env.productionApiUrl &&
+    urlOrigin(env.apiUrl) === urlOrigin(env.productionApiUrl)
+  ) {
+    problems.push(
+      `EXPO_PUBLIC_API_URL points at the production API (${urlOrigin(env.productionApiUrl)}), ` +
+        `but EXPO_PUBLIC_APP_ENV is "${env.appEnv}". A ${env.appEnv} build must never ` +
+        `target production services. Point EXPO_PUBLIC_API_URL at the ${env.appEnv} API, ` +
+        `or build with the production profile if production is really intended.`,
+    );
+  }
+
+  if (env.appEnv === "production" && isLocalHost(env.apiUrl)) {
+    problems.push(
+      `EXPO_PUBLIC_API_URL is a local address (${env.apiUrl}), but ` +
+        `EXPO_PUBLIC_APP_ENV is "production". Set EXPO_PUBLIC_API_URL to the ` +
+        `production API URL in the production EAS environment.`,
+    );
+  }
+
+  if (env.firebaseEmulatorUrl && env.appEnv !== "development") {
+    problems.push(
+      `EXPO_PUBLIC_FIREBASE_EMULATOR is set, but EXPO_PUBLIC_APP_ENV is ` +
+        `"${env.appEnv}". The Firebase emulator may only be used in the ` +
+        `development environment. Remove EXPO_PUBLIC_FIREBASE_EMULATOR from ` +
+        `the ${env.appEnv} configuration.`,
+    );
+  }
+
+  return problems;
+}
+
+function parseConfig(): EnvInput {
+  const result = envSchema.safeParse(rawEnv);
+  const problems: string[] = [];
+
+  if (!result.success) {
+    for (const issue of result.error.issues) {
+      const field = String(issue.path[0] ?? "");
+      const variable =
+        variableNames[field as keyof typeof rawEnv] ?? field;
+      const received = rawEnv[field as keyof typeof rawEnv];
+      const state =
+        received === undefined || received === ""
+          ? "is missing or empty"
+          : `has an invalid value ("${received}")`;
+      problems.push(
+        `${variable} ${state}: ${issue.message}. ` +
+          `Set it in your local .env file (copy .env.example) or in the ` +
+          `matching EAS environment for cloud builds.`,
+      );
+    }
+  } else {
+    problems.push(...checkGuards(result.data));
+  }
+
+  if (problems.length > 0) {
+    throw new Error(
+      "Invalid app configuration. Fix the following and rebuild:\n" +
+        problems.map((p) => `  - ${p}`).join("\n") +
+        "\nSee .env.example and docs/environments-and-builds.md.",
+    );
+  }
+
+  return result.success ? result.data : (undefined as never);
+}
+
+const parsed = parseConfig();
+
+/**
+ * The app's validated configuration. Import this instead of reading
+ * `process.env` or `@env` anywhere else.
+ */
+export const config = {
+  /** Environment identity of this build: development | preview | production. */
+  appEnv: parsed.appEnv,
+  isDevelopment: parsed.appEnv === "development",
+  isPreview: parsed.appEnv === "preview",
+  isProduction: parsed.appEnv === "production",
+  /** Base URL of the BeerPassport API (no trailing-slash normalization; consumers append paths). */
+  apiUrl: parsed.apiUrl,
+  /** Firebase web configuration for Models/firebase.tsx. */
+  firebase: {
+    apiKey: parsed.firebaseApiKey,
+    authDomain: parsed.firebaseAuthDomain,
+    projectId: parsed.firebaseProjectId,
+    storageBucket: parsed.firebaseStorageBucket,
+    messagingSenderId: parsed.firebaseMessagingSenderId,
+    appId: parsed.firebaseAppId,
+    measurementId: parsed.firebaseMeasurementId,
+  },
+  /** Firebase Auth emulator URL; only ever set in development (enforced above). */
+  firebaseEmulatorUrl: parsed.firebaseEmulatorUrl,
+  /** Expo project id for push notifications. */
+  expoProjectId: parsed.expoProjectId,
+} as const;
+
+export type AppConfig = typeof config;
