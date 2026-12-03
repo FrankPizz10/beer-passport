@@ -9,16 +9,18 @@ import {
   Share,
   // Image,
 } from "react-native";
-import { config } from "../Constants/env";
-import { Beer, CollectionBeer, UserBeer } from "../Models/SQLData";
+import { CollectionBeer } from "../Models/SQLData";
 import { BeerProps } from "../props";
 import {
-  fetchBeer,
   fetchCollection,
   fetchCollectionBeersByBeerId,
-  fetchUserBeer,
 } from "../Models/Requests";
-import { auth } from "../Models/firebase";
+import {
+  useBeer,
+  useRemoveUserBeer,
+  useSetUserBeer,
+  useUserBeer,
+} from "../features/beers/hooks";
 import { BackgroundColor, TryLikeButtonColor } from "../Styles/colors";
 import { Entypo, Ionicons } from "@expo/vector-icons";
 import MaterialIcons from "@expo/vector-icons/MaterialIcons";
@@ -26,14 +28,24 @@ import MaterialIcons from "@expo/vector-icons/MaterialIcons";
 // import { images } from "../Constants";
 
 const BeerScreen = (props: BeerProps) => {
-  const [beer, setBeer] = useState({} as Beer | undefined);
-  const [userBeer, setUserBeer] = useState({} as UserBeer | undefined);
+  const beerId = props.route.params.beer_id;
+  // P0.3: beer data and the user's tried/liked state come from the typed
+  // API client via TanStack Query domain hooks (features/beers/hooks.ts).
+  // tried/liked are derived from the cached server row; the mutations
+  // keep that cache current (optimistic only for the user's own row —
+  // see features/beers/mutations.ts). Collection names below still use
+  // the legacy Requests helpers; that migration is tracked in
+  // docs/api-and-data.md.
+  const { data: beer } = useBeer(beerId);
+  const { data: userBeer } = useUserBeer(beerId);
+  const setUserBeer = useSetUserBeer();
+  const removeUserBeer = useRemoveUserBeer();
   const [collectionId, setCollectionId] = useState<number | undefined>(
     undefined,
   );
-  const [tried, setTried] = useState(false);
-  const [liked, setLiked] = useState(false);
   const [collectionNames, setCollectionNames] = useState([] as string[]);
+  const tried = !!userBeer;
+  const liked = !!userBeer?.liked;
 
   const customShare = async () => {
     // const beerUrl = Linking.createURL("beer", {
@@ -55,96 +67,20 @@ const BeerScreen = (props: BeerProps) => {
     }
   };
 
-  const handleTriedPress = async () => {
-    try {
-      const url = `${config.apiUrl}/api/userbeers/`;
-      const token = await auth.currentUser?.getIdToken();
-      const response = await fetch(url, {
-        method: "POST",
-        body: JSON.stringify({
-          beer_id: props.route.params.beer_id,
-          liked: false,
-          collection_id: collectionId,
-        }),
-        headers: {
-          "Content-Type": "application/json",
-          Authorization: "Bearer " + token,
-        },
-      });
-      const newUserBeer = await response.json();
-      setUserBeer(newUserBeer);
-      setTried(true);
-    } catch (error) {
-      console.log(error);
-    }
+  const handleTriedPress = () => {
+    setUserBeer.mutate({ beerId, liked: false, collectionId });
   };
 
-  const handleLikedPress = async () => {
-    try {
-      const url = `${config.apiUrl}/api/userbeers/`;
-      const token = await auth.currentUser?.getIdToken();
-      const response = await fetch(url, {
-        method: "POST",
-        body: JSON.stringify({
-          beer_id: props.route.params.beer_id,
-          liked: true,
-          collection_id: collectionId,
-        }),
-        headers: {
-          "Content-Type": "application/json",
-          Authorization: "Bearer " + token,
-        },
-      });
-      const newUserBeer = await response.json();
-      setUserBeer(newUserBeer);
-      setLiked(true);
-      setTried(true);
-    } catch (error) {
-      console.log(error);
-    }
+  const handleLikedPress = () => {
+    setUserBeer.mutate({ beerId, liked: true, collectionId });
   };
 
-  const handleUnLikedPress = async () => {
-    try {
-      const url = `${config.apiUrl}/api/userbeers/`;
-      const token = await auth.currentUser?.getIdToken();
-      const response = await fetch(url, {
-        method: "POST",
-        body: JSON.stringify({
-          beer_id: props.route.params.beer_id,
-          liked: false,
-          collection_id: collectionId,
-        }),
-        headers: {
-          "Content-Type": "application/json",
-          Authorization: "Bearer " + token,
-        },
-      });
-      const newUserBeer = await response.json();
-      setUserBeer(newUserBeer);
-      setLiked(false);
-    } catch (error) {
-      console.log(error);
-    }
+  const handleUnLikedPress = () => {
+    setUserBeer.mutate({ beerId, liked: false, collectionId });
   };
 
-  const handleUnTriedPress = async () => {
-    try {
-      const url = `${config.apiUrl}/api/userbeers/${userBeer?.beer_id}`;
-      const token = await auth.currentUser?.getIdToken();
-      await fetch(url, {
-        method: "DELETE",
-        headers: {
-          "Content-Type": "application/json",
-          Authorization: "Bearer " + token,
-        },
-      });
-      setUserBeer({} as UserBeer);
-      setTried(false);
-      setLiked(false);
-    } catch (error) {
-      console.log(error);
-    }
+  const handleUnTriedPress = () => {
+    removeUserBeer.mutate(beerId);
   };
 
   const updateCollectionNamesAndIds = (collectionBeers: CollectionBeer[]) => {
@@ -162,21 +98,15 @@ const BeerScreen = (props: BeerProps) => {
   };
 
   useEffect(() => {
-    const getAllBeerData = async () => {
-      const beer = await fetchBeer(props.route.params.beer_id);
-      setBeer(beer);
-      const userBeer = await fetchUserBeer(props.route.params.beer_id);
-      setUserBeer(userBeer);
-      if (userBeer && userBeer.liked) setLiked(true);
-      if (userBeer?.id) setTried(true);
-      const collectionBeers = await fetchCollectionBeersByBeerId(
-        props.route.params.beer_id,
-      );
+    // Beer and userBeer now load through the hooks above; only the
+    // collection names still load here (legacy helpers, see note above).
+    const getCollectionNames = async () => {
+      const collectionBeers = await fetchCollectionBeersByBeerId(beerId);
       updateCollectionNamesAndIds(collectionBeers);
     };
 
-    getAllBeerData();
-  }, [props.route.params.beer_id]);
+    getCollectionNames();
+  }, [beerId]);
 
   return (
     <ScrollView style={styles.container}>
