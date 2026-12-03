@@ -213,19 +213,6 @@ export const fetchFriends = async (): Promise<Friend[]> => {
   return friends;
 };
 
-export const deleteAccount = async (): Promise<void> => {
-  const url = `${config.apiUrl}/api/users/`;
-  const token = await auth.currentUser?.getIdToken();
-  await fetch(url, {
-    method: "DELETE",
-    headers: {
-      "Content-Type": "application/json",
-      Authorization: "Bearer " + token,
-    },
-  });
-  await auth.currentUser?.delete();
-};
-
 export const fetchAllUsers = async (): Promise<User[]> => {
   const url = `${config.apiUrl}/api/users`;
   const token = await auth.currentUser?.getIdToken();
