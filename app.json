@@ -5,6 +5,7 @@
         "backgroundColor": "#ffffff",
         "foregroundImage": "./assets/BeerIcon.png"
       },
+      "googleServicesFile": "./google-services.json",
       "package": "com.frank_pizz10.beerpassport",
       "predictiveBackGestureEnabled": false
     },
@@ -19,6 +20,7 @@
         "applinks:web.beer-passport.com"
       ],
       "bundleIdentifier": "com.beerpassport",
+      "googleServicesFile": "./GoogleService-Info.plist",
       "supportsTablet": true
     },
     "name": "Beer Passport",
@@ -38,6 +40,7 @@
       "favicon": "./assets/BeerIcon.png"
     },
     "plugins": [
+      "@react-native-firebase/app",
       [
         "expo-splash-screen",
         {

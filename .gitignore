@@ -35,6 +35,12 @@ yarn-error.*
 .env
 .env*.local
 
+# native Firebase config files for @react-native-firebase/app (P0.3a) —
+# local-only like .env: download from the Firebase console for local
+# builds, or provide as EAS file environment variables for cloud builds
+google-services.json
+GoogleService-Info.plist
+
 # typescript
 *.tsbuildinfo
 

@@ -17,6 +17,20 @@
  * `metadataHeaders()` currently returns NO headers. The moment the
  * backend agrees a name, sending it is a one-line change here — and only
  * here. Do not invent a header name anywhere else.
+ *
+ * P0.3a re-verified this status: §14.4 asks the client to send "agreed"
+ * metadata and to handle "documented" incompatibility responses, and
+ * §14.2 confirms the TD-6 version policy is still a proposal. No header
+ * name and no incompatibility response shape has been agreed with or
+ * implemented by the backend, so injection stays disabled and no
+ * incompatibility error kind exists in `api/errors.ts` yet. The P0.3a
+ * version gate (see `versionGate/`) is enforced client-side from
+ * Remote Config and does not depend on these headers. Activation
+ * point, when the backend agreement lands: return the agreed headers
+ * from `metadataHeaders()` below, and map the agreed incompatibility
+ * signal in `api/client.ts`'s `errorForStatus` to a dedicated
+ * non-retryable `ApiError` kind that the gate can route to its
+ * blocking screen. See docs/version-gate.md.
  */
 import { Platform } from "react-native";
 import * as Application from "expo-application";

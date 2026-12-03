@@ -72,6 +72,15 @@ the hub rules and Frank's direct instructions win.
   backend header names, versioned paths, or response fields: preserve
   the current contract and document discrepancies in
   `docs/api-and-data.md`.
+- **Version gate (P0.3a):** the app-entry gate in `versionGate/`
+  enforces the per-platform Remote Config version policy
+  (see `docs/version-gate.md`). It evaluates the **installed binary**
+  version from `expo-application`, never the OTA manifest version,
+  and it **fails open**: bundled defaults block nobody, and any
+  invalid or unavailable remote policy is discarded. Never change
+  live Remote Config values, and never make the gate a substitute
+  for server-side auth — the backend enforces authentication and
+  authorization on every request regardless of the gate.
 
 ## Before pushing (run the checks)
 
@@ -83,6 +92,7 @@ npm run typecheck   # tsc --noEmit
 npm run lint        # eslint . (non-mutating)
 npm run test:config # configuration validation scenarios
 npm run test:api    # API client + query layer scenarios (mock transport)
+npm run test:gate   # version-gate policy scenarios (fake Remote Config sources)
 ```
 
 Report exactly which checks ran and their outcomes. If a check cannot run in
