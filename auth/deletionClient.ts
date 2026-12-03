@@ -14,6 +14,16 @@
  *   nothing user-derived beyond the flow itself, so an app restart
  *   between the two steps resumes at the identity step.
  *
+ * UID binding: the flow passes the UID that initiated the deletion
+ * (`expectedUid`) to every dependency, and each implementation here
+ * re-verifies it against the live Firebase session at the point of
+ * the operation before doing anything destructive. That matters most
+ * for the backend step: the API client attaches the CURRENT user's ID
+ * token, so if the session changed to a different account after the
+ * flow's own check, an unguarded call would delete the wrong
+ * account's row. A failed check throws `auth/session-changed`, which
+ * the flow maps to its `abortedSessionChanged` state.
+ *
  * This module is only ever invoked from the delete-account UI after an
  * explicit user confirmation. Tests exercise the flow class against
  * mocks (`scripts/test-auth.mjs`); nothing here runs at import time.
@@ -22,12 +32,14 @@ import AsyncStorage from "@react-native-async-storage/async-storage";
 import {
   EmailAuthProvider,
   reauthenticateWithCredential,
+  type User,
 } from "firebase/auth";
 import { getAuthInstance } from "../Models/firebase";
 import { api } from "../api/index";
 import { deletedUserSchema } from "../api/schemas/user";
 import {
   AccountDeletionFlow,
+  SESSION_CHANGED_CODE,
   type AccountDeletionDeps,
   type DeletionStageStore,
 } from "./deletion";
@@ -46,28 +58,48 @@ const stageStore: DeletionStageStore = {
   },
 };
 
-function currentFirebaseUser() {
+function sessionChangedError(): Error {
+  return Object.assign(
+    new Error("The signed-in account changed during deletion."),
+    { code: SESSION_CHANGED_CODE },
+  );
+}
+
+/**
+ * The live Firebase user, verified to be the user the deletion flow
+ * is bound to. Throws `auth/session-changed` when signed out or when
+ * a different account is active, so no destructive operation ever
+ * runs under the wrong identity.
+ */
+function requireUserForUid(expectedUid: string): User {
   const user = getAuthInstance()?.currentUser ?? null;
-  if (!user) {
-    throw Object.assign(new Error("No signed-in user to delete."), {
-      code: "auth/no-current-user",
-    });
+  if (!user || user.uid !== expectedUid) {
+    throw sessionChangedError();
   }
   return user;
 }
 
 export const accountDeletionDeps: AccountDeletionDeps = {
-  async deleteBackendAccount() {
+  getCurrentUid() {
+    return getAuthInstance()?.currentUser?.uid ?? null;
+  },
+  async deleteBackendAccount(expectedUid: string) {
+    // Verify immediately before issuing the call: the typed client
+    // attaches the live session's token, so this is the last point
+    // where a session change can be caught before the request targets
+    // an account's row. (The flow additionally verifies the returned
+    // row's UID against expectedUid.)
+    requireUserForUid(expectedUid);
     const deleted = await api.delete("/api/users/", {
       schema: deletedUserSchema,
     });
     return { uid: deleted.uid };
   },
-  async deleteFirebaseUser() {
-    await currentFirebaseUser().delete();
+  async deleteFirebaseUser(expectedUid: string) {
+    await requireUserForUid(expectedUid).delete();
   },
-  async reauthenticateWithPassword(password: string) {
-    const user = currentFirebaseUser();
+  async reauthenticateWithPassword(expectedUid: string, password: string) {
+    const user = requireUserForUid(expectedUid);
     if (!user.email) {
       throw Object.assign(
         new Error("This account has no email address to re-authenticate with."),
@@ -77,11 +109,10 @@ export const accountDeletionDeps: AccountDeletionDeps = {
     const credential = EmailAuthProvider.credential(user.email, password);
     await reauthenticateWithCredential(user, credential);
   },
-  hasPasswordProvider() {
+  hasPasswordProvider(expectedUid: string) {
     const user = getAuthInstance()?.currentUser ?? null;
-    return (
-      user?.providerData.some((p) => p.providerId === "password") ?? false
-    );
+    if (!user || user.uid !== expectedUid) return false;
+    return user.providerData.some((p) => p.providerId === "password");
   },
   stageStore,
 };

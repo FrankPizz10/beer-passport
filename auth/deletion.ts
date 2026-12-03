@@ -30,6 +30,37 @@
  * step (which is not idempotent: a repeat call fails because the row,
  * and with it middleware authorization, is already gone).
  *
+ * **UID binding (P1 review fix).** Every step is bound to the Firebase
+ * UID that initiated the flow (`expectedUid`). It is passed to every
+ * dependency, and before EACH destructive operation (the backend
+ * delete call, the Firebase identity delete) and before
+ * re-authentication the flow verifies — via the injected
+ * `getCurrentUid()` — that the live session is still that same user.
+ * If the session changed (sign-out or account switch, including while
+ * the backend request was in flight), the flow aborts into
+ * `abortedSessionChanged` and performs no further destructive call:
+ * another account's backend row and identity are never targeted. The
+ * wiring (`auth/deletionClient.ts`) repeats the check at the point of
+ * each real operation and throws `auth/session-changed`, which the
+ * flow maps to the same abort state.
+ *
+ * **Stage persistence failure (P1 review fix).** Persisting the
+ * completed backend step can itself fail (storage error). That
+ * failure is an explicit state (`stagePersistenceFailed`), never
+ * swallowed: the backend success is known in memory for the life of
+ * this process, so the backend step is never re-run in-process
+ * regardless of persistence, and the user is told the data is deleted,
+ * the marker could not be saved, and the identity still needs removal,
+ * with an explicit action to continue at the identity step. If the app
+ * restarts with NO persisted marker after a backend success, the
+ * client cannot know the step already ran; a fresh backend attempt
+ * then fails with the middleware 401, which is indistinguishable from
+ * a genuine authorization failure. That case lands in
+ * `backendAmbiguous` (identity NOT deleted on an unverified backend
+ * state) and can only be closed by a backend change — an idempotency
+ * key or a deletion-status read — documented in
+ * `docs/auth-and-account-deletion.md`.
+ *
  * Firebase may refuse identity deletion with
  * `auth/requires-recent-login`. That is its own state: the user
  * re-authenticates with their existing email/password credential and
@@ -51,17 +82,30 @@ export interface DeletionStageStore {
 
 export interface AccountDeletionDeps {
   /**
-   * Delete the backend account through the typed API client and return
-   * the verified response body (the deleted user row). Throws on any
-   * failure (HTTP error, network, unverifiable body).
+   * The UID of the currently signed-in Firebase user, or null when
+   * signed out. Read live at each check; the flow compares it against
+   * the UID that initiated the deletion before every destructive step.
    */
-  deleteBackendAccount(): Promise<{ uid: string }>;
-  /** Delete the current Firebase user. Throws Firebase-style errors. */
-  deleteFirebaseUser(): Promise<void>;
-  /** Re-authenticate the current user with email + password. */
-  reauthenticateWithPassword(password: string): Promise<void>;
-  /** Whether the current user has an email/password credential. */
-  hasPasswordProvider(): boolean;
+  getCurrentUid(): string | null;
+  /**
+   * Delete the backend account of `expectedUid` through the typed API
+   * client and return the verified response body (the deleted user
+   * row). Throws on any failure (HTTP error, network, unverifiable
+   * body).
+   */
+  deleteBackendAccount(expectedUid: string): Promise<{ uid: string }>;
+  /**
+   * Delete the Firebase identity of `expectedUid`. Throws
+   * Firebase-style errors.
+   */
+  deleteFirebaseUser(expectedUid: string): Promise<void>;
+  /** Re-authenticate `expectedUid` with email + password. */
+  reauthenticateWithPassword(
+    expectedUid: string,
+    password: string,
+  ): Promise<void>;
+  /** Whether `expectedUid` has an email/password credential. */
+  hasPasswordProvider(expectedUid: string): boolean;
   stageStore: DeletionStageStore;
 }
 
@@ -70,7 +114,36 @@ export type DeletionState =
   | { status: "deletingBackend" }
   /** Backend step failed or was unverifiable. Retryable; identity untouched. */
   | { status: "backendFailed"; message: string }
+  /**
+   * The backend step failed with an authorization error (HTTP 401).
+   * Either the session is genuinely unauthorized, or the backend step
+   * already completed in a previous process and its stage marker was
+   * lost — the middleware answers both the same way, so the client
+   * cannot tell them apart. The identity is NOT deleted from this
+   * state; `message` carries the recovery guidance.
+   */
+  | { status: "backendAmbiguous"; message: string }
   | { status: "deletingIdentity" }
+  /**
+   * The backend step succeeded, but persisting that fact to the stage
+   * store failed. The success is known in memory: the backend step
+   * will not be re-run in this process, and the flow can continue at
+   * the identity step. `message` tells the user exactly that.
+   */
+  | { status: "stagePersistenceFailed"; message: string }
+  /**
+   * The signed-in account changed (sign-out or account switch) after
+   * the flow started, so it aborted before performing a destructive
+   * operation under the wrong identity. `backendDeleted` says whether
+   * the backend step had already completed for the initiating user;
+   * `stagePersisted` whether that completion is recorded on device.
+   */
+  | {
+      status: "abortedSessionChanged";
+      backendDeleted: boolean;
+      stagePersisted: boolean;
+      message: string;
+    }
   /**
    * Firebase requires a recent login before it will delete the
    * identity. The backend step is already complete at this point.
@@ -80,17 +153,33 @@ export type DeletionState =
   /**
    * Backend data is deleted but the Firebase identity still exists.
    * Retryable; retry resumes at the identity step only.
+   * `stagePersisted` says whether the completed backend step is
+   * recorded on device (false when the stage write failed, in which
+   * case a restart may not resume automatically).
    */
-  | { status: "partialFailure"; message: string }
+  | { status: "partialFailure"; stagePersisted: boolean; message: string }
   /** Terminal failure; `message` includes support guidance. */
   | { status: "failed"; message: string }
   | { status: "complete" };
 
 const REQUIRES_RECENT_LOGIN = "auth/requires-recent-login";
 
+/** Thrown by the wiring when its own point-of-operation UID check fails. */
+export const SESSION_CHANGED_CODE = "auth/session-changed";
+
 const SUPPORT_GUIDANCE =
   "Your account data has been deleted, but your sign-in could not be removed. " +
   "Please sign out, sign back in, and try again; if it still fails, contact support.";
+
+const AMBIGUOUS_BACKEND_MESSAGE =
+  "Your account data may already have been deleted, but that could not be verified, " +
+  "so your sign-in was not removed. Sign out, sign back in, and try deleting once more. " +
+  "If you see this message again, please contact support and tell them your account data may already be deleted.";
+
+const STAGE_PERSISTENCE_MESSAGE =
+  "Your account data has been deleted, but the app could not save its progress on this device. " +
+  "Tap Continue to remove your sign-in now. Please finish before closing the app: " +
+  "without the saved progress, deletion may not resume automatically after a restart.";
 
 function errorCode(error: unknown): string | null {
   const code = (error as { code?: unknown } | null)?.code;
@@ -102,10 +191,34 @@ function errorMessage(error: unknown, fallback: string): string {
   return fallback;
 }
 
+function isSessionChangedError(error: unknown): boolean {
+  return errorCode(error) === SESSION_CHANGED_CODE;
+}
+
+/**
+ * Whether a backend-step failure is an authorization failure (the API
+ * client's `authentication` kind / HTTP 401). After the client's own
+ * bounded token refresh, a surviving 401 from `DELETE /api/users/` is
+ * either a genuinely unauthorized session or the middleware rejecting
+ * an identity whose row is already deleted — indistinguishable.
+ */
+function isAuthenticationFailure(error: unknown): boolean {
+  const e = error as { kind?: unknown; status?: unknown } | null;
+  return e?.kind === "authentication" || e?.status === 401;
+}
+
 export class AccountDeletionFlow {
   private state: DeletionState = { status: "idle" };
   private uid: string | null = null;
   private reauthAttempted = false;
+  /**
+   * In-memory record that the backend step already succeeded for this
+   * UID in THIS process. Authoritative regardless of the stage store:
+   * while it is set, the non-idempotent backend step is never re-run.
+   */
+  private backendCompletedUid: string | null = null;
+  /** Whether the completed backend step is persisted on device. */
+  private stagePersisted = false;
   private onChange: ((state: DeletionState) => void) | null = null;
 
   constructor(private readonly deps: AccountDeletionDeps) {}
@@ -135,28 +248,112 @@ export class AccountDeletionFlow {
   }
 
   /**
+   * Whether the live session is still the user the flow is bound to.
+   * Fails closed: any doubt (signed out, different UID, a throwing
+   * provider) counts as a change, because the check guards destructive
+   * operations.
+   */
+  private sessionMatches(expectedUid: string): boolean {
+    try {
+      return this.deps.getCurrentUid() === expectedUid;
+    } catch {
+      return false;
+    }
+  }
+
+  /** Abort because the session no longer matches the initiating user. */
+  private abortSessionChanged(backendDeleted: boolean): void {
+    let message: string;
+    if (!backendDeleted) {
+      message =
+        "Deletion was stopped because the signed-in account changed. Nothing was deleted. " +
+        "Sign in as the account you want to delete and try again.";
+    } else if (this.stagePersisted) {
+      message =
+        "Your account data has been deleted, but removing your sign-in was stopped because the signed-in account changed. " +
+        "Sign back in as that account and open Delete Account again — it will resume at removing your sign-in.";
+    } else {
+      message =
+        "Your account data has been deleted, but removing your sign-in was stopped because the signed-in account changed, " +
+        "and the app could not save its progress on this device. Sign back in as that account and try again; " +
+        "if it cannot finish, contact support — your account data is already deleted.";
+    }
+    this.setState({
+      status: "abortedSessionChanged",
+      backendDeleted,
+      stagePersisted: this.stagePersisted,
+      message,
+    });
+  }
+
+  /** Persist the completed backend step; reports success, never throws. */
+  private async persistStage(uid: string): Promise<boolean> {
+    try {
+      await this.deps.stageStore.setBackendDeletedUid(uid);
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
+  /**
    * Begin (or restart) the deletion flow for `uid`. Safe to call again
-   * after `backendFailed`; a persisted stage marker skips the backend
-   * step for an identity whose data is already deleted.
+   * after `backendFailed`; a persisted stage marker — or this
+   * process's own record of a completed backend step — skips the
+   * backend step for an identity whose data is already deleted.
    */
   async start(uid: string): Promise<void> {
     if (this.busy || this.state.status === "complete") return;
     this.uid = uid;
     this.reauthAttempted = false;
 
+    // A backend step that already succeeded (in this process, or in a
+    // previous one per the persisted marker) is NEVER re-run.
+    if (this.backendCompletedUid === uid) {
+      await this.deleteIdentityStep();
+      return;
+    }
     const alreadyDeleted = await this.deps.stageStore
       .getBackendDeletedUid()
       .catch(() => null);
     if (alreadyDeleted === uid) {
+      this.backendCompletedUid = uid;
+      this.stagePersisted = true;
       await this.deleteIdentityStep();
+      return;
+    }
+    this.stagePersisted = false;
+
+    // UID binding: verify the live session is still the initiating
+    // user BEFORE the destructive backend call. A sign-out or account
+    // switch since the flow was requested aborts it here, so no other
+    // account's row is ever targeted.
+    if (!this.sessionMatches(uid)) {
+      this.abortSessionChanged(false);
       return;
     }
 
     this.setState({ status: "deletingBackend" });
     let deleted: { uid: string };
     try {
-      deleted = await this.deps.deleteBackendAccount();
+      deleted = await this.deps.deleteBackendAccount(uid);
     } catch (error) {
+      if (isSessionChangedError(error)) {
+        this.abortSessionChanged(false);
+        return;
+      }
+      if (isAuthenticationFailure(error)) {
+        // The 401 ambiguity: genuinely unauthorized, or the backend
+        // step already ran in a previous process whose stage marker
+        // was lost. Either way the backend state is unverified, so the
+        // identity is not deleted and the backend step is not blindly
+        // retried from here.
+        this.setState({
+          status: "backendAmbiguous",
+          message: AMBIGUOUS_BACKEND_MESSAGE,
+        });
+        return;
+      }
       this.setState({
         status: "backendFailed",
         message: errorMessage(
@@ -177,12 +374,36 @@ export class AccountDeletionFlow {
       return;
     }
 
+    // The backend step HAS succeeded for this UID. Record it in memory
+    // first: from here on, this process never re-runs it, whatever
+    // happens with persistence or the session.
+    this.backendCompletedUid = uid;
+
     // Persist the completed step BEFORE attempting the identity step,
     // so a crash or app restart between the steps resumes correctly.
-    await this.deps.stageStore.setBackendDeletedUid(uid).catch(() => {
-      // A failed stage write does not undo the verified backend
-      // deletion; the in-memory flow still proceeds in the right order.
-    });
+    // A failed write is an explicit outcome, handled below — never
+    // swallowed.
+    this.stagePersisted = await this.persistStage(uid);
+
+    // The session may have changed while the backend request was in
+    // flight. Re-verify before the identity step: the Firebase
+    // deletion must never run under a different session.
+    if (!this.sessionMatches(uid)) {
+      this.abortSessionChanged(true);
+      return;
+    }
+
+    if (!this.stagePersisted) {
+      // The user must be told the data is gone, the marker is not,
+      // and the identity still needs removal — with an explicit
+      // action (retry/continue) that proceeds in-process, where the
+      // completed step is known and cannot be re-run.
+      this.setState({
+        status: "stagePersistenceFailed",
+        message: STAGE_PERSISTENCE_MESSAGE,
+      });
+      return;
+    }
     await this.deleteIdentityStep();
   }
 
@@ -191,9 +412,16 @@ export class AccountDeletionFlow {
     if (!this.uid) return;
     if (this.state.status === "backendFailed") {
       await this.start(this.uid);
-    } else if (this.state.status === "partialFailure") {
+    } else if (
+      this.state.status === "partialFailure" ||
+      this.state.status === "stagePersistenceFailed"
+    ) {
       await this.deleteIdentityStep();
     }
+    // `backendAmbiguous` and `abortedSessionChanged` are deliberately
+    // not retryable in place: the first needs a fresh, explicit start
+    // (after re-signing-in), the second a fresh flow for the correct
+    // account.
   }
 
   /**
@@ -202,9 +430,21 @@ export class AccountDeletionFlow {
    */
   async reauthenticateAndResume(password: string): Promise<void> {
     if (this.state.status !== "requiresReauthentication" || this.busy) return;
+    const uid = this.uid;
+    if (!uid) return;
+    // UID binding: never re-authenticate a different (or signed-out)
+    // session than the one that initiated the deletion.
+    if (!this.sessionMatches(uid)) {
+      this.abortSessionChanged(true);
+      return;
+    }
     try {
-      await this.deps.reauthenticateWithPassword(password);
+      await this.deps.reauthenticateWithPassword(uid, password);
     } catch (error) {
+      if (isSessionChangedError(error)) {
+        this.abortSessionChanged(true);
+        return;
+      }
       this.setState({
         status: "requiresReauthentication",
         message: errorMessage(
@@ -219,16 +459,36 @@ export class AccountDeletionFlow {
   }
 
   private async deleteIdentityStep(): Promise<void> {
+    const uid = this.uid;
+    if (!uid) return;
+    // UID binding: verify the live session immediately before the
+    // destructive identity call, whoever entered this step (fresh
+    // flow, stage resume, retry, or post-re-authentication).
+    if (!this.sessionMatches(uid)) {
+      this.abortSessionChanged(this.backendCompletedUid === uid);
+      return;
+    }
     this.setState({ status: "deletingIdentity" });
     try {
-      await this.deps.deleteFirebaseUser();
+      await this.deps.deleteFirebaseUser(uid);
     } catch (error) {
+      if (isSessionChangedError(error)) {
+        this.abortSessionChanged(true);
+        return;
+      }
       if (errorCode(error) === REQUIRES_RECENT_LOGIN) {
+        // The session could have changed during the delete attempt;
+        // verify again before consulting providers or asking for a
+        // password.
+        if (!this.sessionMatches(uid)) {
+          this.abortSessionChanged(true);
+          return;
+        }
         if (this.reauthAttempted) {
           // Already re-authenticated once and Firebase still refuses:
           // do not loop. Terminal, with guidance.
           this.setState({ status: "failed", message: SUPPORT_GUIDANCE });
-        } else if (this.deps.hasPasswordProvider()) {
+        } else if (this.deps.hasPasswordProvider(uid)) {
           this.setState({ status: "requiresReauthentication", message: null });
         } else {
           // No email/password credential to re-authenticate with
@@ -240,9 +500,14 @@ export class AccountDeletionFlow {
       }
       this.setState({
         status: "partialFailure",
+        stagePersisted: this.stagePersisted,
         message:
           "Your account data has been deleted, but removing your sign-in failed. " +
-          "You are still signed in; retry to finish deleting your account.",
+          "You are still signed in; retry to finish deleting your account." +
+          (this.stagePersisted
+            ? ""
+            : " Note: the app could not save its progress on this device, so please finish now — " +
+              "if you close the app first, deletion may not resume automatically and support may need to help."),
       });
       return;
     }
@@ -255,6 +520,10 @@ export class AccountDeletionFlow {
     if (this.busy) return;
     this.uid = null;
     this.reauthAttempted = false;
+    // `backendCompletedUid` and `stagePersisted` are facts about the
+    // world, not UI state: forgetting them could only cause a harmful
+    // re-run of the non-idempotent backend step, so they survive a
+    // reset.
     this.setState({ status: "idle" });
   }
 }

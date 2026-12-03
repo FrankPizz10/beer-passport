@@ -121,6 +121,33 @@ live identity's token, and its middleware rejects requests once the
 row is gone — deleting the identity first would make the backend
 deletion unauthenticatable and unverifiable.
 
+### UID binding: the flow only ever acts on the initiating account
+
+The flow is bound to the Firebase UID that initiated it
+(`expectedUid`). That UID is passed to every dependency, and before
+EACH destructive operation — the backend delete call and the Firebase
+identity delete — and before re-authentication, the flow verifies
+against the live session (`getCurrentUid()`) that the signed-in user
+is still that same UID. The wiring repeats the check at the point of
+each real operation (the API client attaches the *current* user's
+token, so an unguarded backend call after a session change would
+delete the wrong account's row) and throws `auth/session-changed`,
+which the flow treats the same way.
+
+If the check fails — the user signed out, or a different account
+signed in, including while the backend request was in flight — the
+flow aborts into the `abortedSessionChanged` state and performs no
+further destructive call. The state records whether the backend step
+had already completed (`backendDeleted`) and whether that completion
+is persisted (`stagePersisted`), and its message gives the matching
+recovery path (sign back in as the original account; a persisted
+stage resumes at the identity step). Another account's backend row
+and identity are never targeted, and the flow's completion never
+signs out or navigates away a different session that started
+meanwhile. As a courtesy, the deletion UI also warns the user to stay
+signed in while deletion is in progress; the flow-level checks are
+the actual protection.
+
 ### Partial failure
 
 If step 1 succeeded but step 2 fails, the state is `partialFailure`
@@ -129,16 +156,50 @@ Retry resumes at step 2 only. This matters because **the backend step
 is not idempotent**: a repeat `DELETE /api/users/` after the row is
 gone fails in the middleware (401), so re-running it could never
 succeed. The persisted stage marker makes a retry after an app
-restart resume at the identity step as well.
+restart resume at the identity step as well. `partialFailure` also
+carries `stagePersisted`, so when the marker could not be saved (see
+below) the message warns that a restart may not resume automatically.
 
-Known limitation: if the stage marker is lost (app data cleared)
-after the backend step completed, a fresh flow will attempt the
-backend step, receive the middleware 401, and land in `backendFailed`;
-the response cannot distinguish "already deleted" from
-"unauthorized". Resolving that state today requires support
-verification. A backend change (an idempotent deletion endpoint, or a
-deletion-status read) would close this gap; it is a cross-repo
-follow-up, not something the client may guess at.
+### Stage persistence failure
+
+Persisting the completed backend step (the AsyncStorage stage
+marker) can itself fail. That failure is explicit, never swallowed:
+
+- The backend success is recorded in memory for the life of the
+  process, and **the backend step is never re-run in-process** once
+  its success is known — even if the marker write failed, and even if
+  the user re-starts the flow instead of using retry.
+- The flow stops in the `stagePersistenceFailed` state, which tells
+  the user their account data has been deleted, the progress marker
+  could not be saved on this device, and their sign-in still needs
+  removal — with an explicit Continue action that proceeds to the
+  identity step in-process (the identity step does not depend on the
+  persisted marker).
+- If the identity step then also fails, `partialFailure` reports both
+  facts (`stagePersisted: false` plus the data-deleted /
+  identity-remains message).
+
+### The restart-without-a-marker limit (backend dependency)
+
+If the app restarts with NO persisted marker after the backend step
+completed (marker write failed and the app was closed, or app data
+was cleared), the client cannot know the step already ran. A fresh
+flow attempts the backend step and receives the middleware 401 —
+which is byte-identical to a genuine authorization failure (the
+client's own token refresh already ran). The flow therefore lands in
+the dedicated `backendAmbiguous` state: it does NOT delete the
+Firebase identity on that unverified backend state, does not blindly
+retry, and tells the user their data may already be deleted, to sign
+out and back in and try once more, and to contact support if the
+message reappears.
+
+**The client cannot resolve this ambiguity safely on its own.**
+Closing it requires backend work (cross-repo follow-up, not yet
+built): either an **idempotency key** on `DELETE /api/users/` so a
+repeat call for an already-deleted row returns a verifiable success,
+or a **deletion-status read** the client can check before attempting
+the destructive call. Until one of those exists, `backendAmbiguous`
+plus support verification is the defined behavior.
 
 ### Recent-login requirement
 
@@ -172,5 +233,11 @@ machine, profile separation, cache coordination, expired-token and
 outage paths through the real API client, and the full deletion state
 machine against mocked dependencies — including backend rejection,
 unverifiable responses, partial failure and resume, the persisted
-stage, and the recent-login paths. No test touches a live account;
-deletion is never exercised outside mocks.
+stage, and the recent-login paths. The P1 review fixes added race
+scenarios (sign-out or account switch before the backend request,
+while it is pending, and after backend success, asserting the other
+account's row and identity are never targeted) and
+stage-persistence-failure scenarios (in-process continue, combined
+failure reporting, and the restart-without-a-marker ambiguity). No
+test touches a live account; deletion is never exercised outside
+mocks.

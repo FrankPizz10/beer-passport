@@ -9,7 +9,9 @@
  * - `auth/session.ts` — the explicit session state machine;
  * - `auth/profile.ts` — profile loading separated from identity;
  * - `auth/deletion.ts` — account deletion orchestration (all
- *   dependencies faked; NO live account is ever touched);
+ *   dependencies faked; NO live account is ever touched), including
+ *   the P1 review fixes: UID binding with sign-out/account-switch
+ *   race scenarios, and explicit stage-persistence failure handling;
  * - `api/client.ts` + `api/cacheIsolation.ts` + `api/queryClient.ts` —
  *   the P0.3 layer, exercised for the expired-token, outage, sign-out,
  *   and account-switch coordination the session model relies on.
@@ -84,27 +86,50 @@ function firebaseError(code, message = code) {
   return Object.assign(new Error(message), { code });
 }
 
-/** Fake deletion dependencies with call spies and an event order log. */
+/**
+ * Fake deletion dependencies with call spies and an event order log.
+ *
+ * The fake session (`auth.currentUid`) is mutable mid-flow so race
+ * scenarios can sign out or switch accounts at any point. Spies
+ * record the `expectedUid` argument every destructive dependency was
+ * invoked with, so tests can assert the flow's UID binding directly.
+ */
 function makeDeletionDeps(overrides = {}) {
   const events = [];
   const store = { value: null };
   const calls = { backend: 0, firebase: 0, reauth: 0 };
+  const backendArgs = [];
+  const firebaseArgs = [];
+  const reauthArgs = [];
+  const auth = {
+    currentUid:
+      overrides.initialUid === undefined ? "uid-a" : overrides.initialUid,
+  };
   const deps = {
-    async deleteBackendAccount() {
+    getCurrentUid() {
+      return auth.currentUid;
+    },
+    async deleteBackendAccount(expectedUid) {
       calls.backend += 1;
+      backendArgs.push(expectedUid);
       events.push("backend");
+      if (overrides.backendImpl) {
+        return overrides.backendImpl(expectedUid, calls.backend);
+      }
       if (overrides.backendError) throw overrides.backendError;
       return { uid: overrides.backendUid ?? "uid-a" };
     },
-    async deleteFirebaseUser() {
+    async deleteFirebaseUser(expectedUid) {
       calls.firebase += 1;
+      firebaseArgs.push(expectedUid);
       events.push("firebase");
       const impl = overrides.deleteFirebaseUser;
-      if (impl) return impl(calls.firebase);
+      if (impl) return impl(calls.firebase, expectedUid);
       return undefined;
     },
-    async reauthenticateWithPassword(password) {
+    async reauthenticateWithPassword(expectedUid, password) {
       calls.reauth += 1;
+      reauthArgs.push(expectedUid);
       events.push("reauth");
       if (overrides.reauthError) throw overrides.reauthError;
       if (password !== "correct-password") {
@@ -121,6 +146,8 @@ function makeDeletionDeps(overrides = {}) {
       },
       async setBackendDeletedUid(uid) {
         events.push("stage");
+        if (overrides.stageWriteError) throw overrides.stageWriteError;
+        if (overrides.onStageWrite) overrides.onStageWrite(uid);
         store.value = uid;
       },
       async clear() {
@@ -129,7 +156,24 @@ function makeDeletionDeps(overrides = {}) {
       },
     },
   };
-  return { deps, calls, events, store };
+  return { deps, calls, events, store, auth, backendArgs, firebaseArgs, reauthArgs };
+}
+
+/** An ApiError-shaped authorization failure, as the typed client throws it. */
+function apiAuthError() {
+  return Object.assign(new Error("Unauthorized"), {
+    name: "ApiError",
+    kind: "authentication",
+    status: 401,
+  });
+}
+
+/** Wait until a condition holds (for mid-flight race scenarios). */
+async function until(condition, tries = 100) {
+  for (let i = 0; i < tries && !condition(); i += 1) {
+    await new Promise((r) => setTimeout(r, 1));
+  }
+  if (!condition()) throw new Error("condition not reached in time");
 }
 
 // ---------- scenarios ----------
@@ -585,6 +629,221 @@ async function main() {
     check(
       "deletion: recent-login without a password credential is terminal with guidance",
       flow.getState().status === "failed" && calls.reauth === 0,
+    );
+  }
+
+  // ----- deletion race: sign-out BEFORE the backend request -----
+  {
+    const { deps, calls } = makeDeletionDeps({ initialUid: null });
+    const flow = new AccountDeletionFlow(deps);
+    await flow.start("uid-a");
+    check(
+      "deletion race: sign-out before the backend request aborts the flow",
+      flow.getState().status === "abortedSessionChanged" &&
+        flow.getState().backendDeleted === false,
+    );
+    check(
+      "deletion race: no destructive call runs after a pre-start sign-out",
+      calls.backend === 0 && calls.firebase === 0,
+    );
+  }
+
+  // ----- deletion race: account switch BEFORE the backend request -----
+  {
+    const { deps, calls, backendArgs } = makeDeletionDeps({
+      initialUid: "uid-b",
+    });
+    const flow = new AccountDeletionFlow(deps);
+    await flow.start("uid-a");
+    check(
+      "deletion race: an account switch before the backend request aborts the flow",
+      flow.getState().status === "abortedSessionChanged" &&
+        calls.backend === 0 &&
+        calls.firebase === 0,
+    );
+    check(
+      "deletion race: the other account's backend row is never targeted",
+      backendArgs.length === 0,
+    );
+  }
+
+  // ----- deletion race: sign-out WHILE the backend request is pending -----
+  {
+    let resolveBackend;
+    const { deps, calls, auth, backendArgs } = makeDeletionDeps({
+      backendImpl: () =>
+        new Promise((resolve) => {
+          resolveBackend = () => resolve({ uid: "uid-a" });
+        }),
+    });
+    const flow = new AccountDeletionFlow(deps);
+    const started = flow.start("uid-a");
+    await until(() => calls.backend === 1);
+    auth.currentUid = null; // sign out mid-flight
+    resolveBackend();
+    await started;
+    check(
+      "deletion race: sign-out while the backend request is pending aborts before the identity step",
+      flow.getState().status === "abortedSessionChanged" &&
+        flow.getState().backendDeleted === true &&
+        calls.firebase === 0,
+    );
+    check(
+      "deletion race: the backend step ran only for the initiating UID",
+      JSON.stringify(backendArgs) === JSON.stringify(["uid-a"]),
+    );
+  }
+
+  // ----- deletion race: account switch WHILE the backend request is pending -----
+  {
+    let resolveBackend;
+    const { deps, calls, auth, firebaseArgs } = makeDeletionDeps({
+      backendImpl: () =>
+        new Promise((resolve) => {
+          resolveBackend = () => resolve({ uid: "uid-a" });
+        }),
+    });
+    const flow = new AccountDeletionFlow(deps);
+    const started = flow.start("uid-a");
+    await until(() => calls.backend === 1);
+    auth.currentUid = "uid-b"; // a different account signs in mid-flight
+    resolveBackend();
+    await started;
+    check(
+      "deletion race: account switch while the backend request is pending aborts before the identity step",
+      flow.getState().status === "abortedSessionChanged" &&
+        flow.getState().backendDeleted === true &&
+        calls.firebase === 0,
+    );
+    check(
+      "deletion race: the other account's identity is never targeted",
+      firebaseArgs.length === 0,
+    );
+  }
+
+  // ----- deletion race: session change AFTER backend success, BEFORE identity -----
+  {
+    const fixture = makeDeletionDeps({
+      onStageWrite: () => {
+        // The session flips while the stage marker is being saved,
+        // i.e. after the backend step, before the identity step.
+        fixture.auth.currentUid = null;
+      },
+    });
+    const flow = new AccountDeletionFlow(fixture.deps);
+    await flow.start("uid-a");
+    check(
+      "deletion race: a session change after backend success stops the identity step",
+      flow.getState().status === "abortedSessionChanged" &&
+        flow.getState().backendDeleted === true &&
+        flow.getState().stagePersisted === true &&
+        fixture.calls.firebase === 0,
+    );
+    check(
+      "deletion race: the persisted stage survives for a later resume",
+      fixture.store.value === "uid-a",
+    );
+    // Recovery: the original user signs back in; a fresh flow resumes
+    // from the persisted stage and finishes without a backend call.
+    fixture.auth.currentUid = "uid-a";
+    const resumed = new AccountDeletionFlow(fixture.deps);
+    await resumed.start("uid-a");
+    check(
+      "deletion race: signing back in resumes at the identity step and completes",
+      resumed.getState().status === "complete" &&
+        fixture.calls.backend === 1 &&
+        fixture.calls.firebase === 1,
+    );
+  }
+
+  // ----- deletion race: wiring-level session-changed error mid-flow -----
+  {
+    const { deps, calls } = makeDeletionDeps({
+      backendImpl: async () => {
+        throw firebaseError("auth/session-changed");
+      },
+    });
+    const flow = new AccountDeletionFlow(deps);
+    await flow.start("uid-a");
+    check(
+      "deletion race: a session-changed error from a dependency aborts safely",
+      flow.getState().status === "abortedSessionChanged" &&
+        flow.getState().backendDeleted === false &&
+        calls.firebase === 0,
+    );
+  }
+
+  // ----- deletion: stage-write failure, identity completes in-process -----
+  {
+    const { deps, calls } = makeDeletionDeps({
+      stageWriteError: new Error("storage unavailable"),
+    });
+    const flow = new AccountDeletionFlow(deps);
+    await flow.start("uid-a");
+    check(
+      "deletion persistence: a failed stage write is an explicit state, not swallowed",
+      flow.getState().status === "stagePersistenceFailed" &&
+        calls.backend === 1 &&
+        calls.firebase === 0,
+    );
+    await flow.retry();
+    check(
+      "deletion persistence: continuing in-process completes without re-running the backend step",
+      flow.getState().status === "complete" &&
+        calls.backend === 1 &&
+        calls.firebase === 1,
+      `backend=${calls.backend} firebase=${calls.firebase}`,
+    );
+  }
+
+  // ----- deletion: stage-write failure + identity failure, honest combined state -----
+  {
+    let failOnce = true;
+    const { deps, calls } = makeDeletionDeps({
+      stageWriteError: new Error("storage unavailable"),
+      deleteFirebaseUser: async () => {
+        if (failOnce) {
+          failOnce = false;
+          throw new Error("network error during identity deletion");
+        }
+        return undefined;
+      },
+    });
+    const flow = new AccountDeletionFlow(deps);
+    await flow.start("uid-a");
+    await flow.retry(); // continue past the stage warning; identity fails
+    check(
+      "deletion persistence: stage-write failure plus identity failure reports both facts",
+      flow.getState().status === "partialFailure" &&
+        flow.getState().stagePersisted === false,
+    );
+    await flow.start("uid-a"); // an explicit re-start, not retry()
+    check(
+      "deletion persistence: re-starting in the same process never re-runs the backend step",
+      flow.getState().status === "complete" &&
+        calls.backend === 1 &&
+        calls.firebase === 2,
+      `backend=${calls.backend} firebase=${calls.firebase}`,
+    );
+  }
+
+  // ----- deletion: restart with NO persisted marker (the ambiguous 401) -----
+  {
+    const { deps, calls } = makeDeletionDeps({
+      backendError: apiAuthError(),
+    });
+    const flow = new AccountDeletionFlow(deps);
+    await flow.start("uid-a");
+    check(
+      "deletion persistence: restart without a marker surfaces the ambiguous state",
+      flow.getState().status === "backendAmbiguous" && calls.firebase === 0,
+    );
+    await flow.retry();
+    check(
+      "deletion persistence: the ambiguous state is not blindly retried and the identity is never deleted on it",
+      flow.getState().status === "backendAmbiguous" &&
+        calls.backend === 1 &&
+        calls.firebase === 0,
     );
   }
 }

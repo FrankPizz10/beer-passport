@@ -23,8 +23,14 @@ import type { DeletionState } from "../auth/deletion";
  * here — a failed backend step offers a retry and never touches the
  * identity; a partial failure (data deleted, identity remains) says
  * so and resumes at the identity step; Firebase's recent-login
- * requirement opens the re-authentication prompt below. There is no
- * success path until both steps have completed.
+ * requirement opens the re-authentication prompt below. The flow is
+ * bound to the UID that started it: if the signed-in account changes
+ * mid-deletion it aborts (`abortedSessionChanged`) rather than acting
+ * under the wrong identity; a failed save of the completed-step
+ * marker is its own state (`stagePersistenceFailed`) with an explicit
+ * Continue; and an unverifiable backend state after a restart is
+ * `backendAmbiguous`. There is no success path until both steps have
+ * completed.
  */
 const DeleteAccountButton = (props: CommonNavButtonProps) => {
   const navigation = useNavigation<(typeof props)["navigation"]>();
@@ -40,8 +46,12 @@ const DeleteAccountButton = (props: CommonNavButtonProps) => {
   useEffect(() => {
     if (flowState.status === "complete") {
       // The Firebase identity is gone; the auth observer moves the
-      // session to signedOut on its own. Just leave the account area.
-      navigation.replace("Login");
+      // session to signedOut on its own. Just leave the account area —
+      // unless a different account has signed in meanwhile, in which
+      // case this completion must not disturb that session.
+      if (!getAuthInstance()?.currentUser) {
+        navigation.replace("Login");
+      }
     }
   }, [flowState.status, navigation]);
 
@@ -61,7 +71,9 @@ const DeleteAccountButton = (props: CommonNavButtonProps) => {
 
   return (
     <View style={styles.container}>
-      {(flowState.status === "idle" || flowState.status === "backendFailed") && (
+      {(flowState.status === "idle" ||
+        flowState.status === "backendFailed" ||
+        flowState.status === "backendAmbiguous") && (
         <TouchableOpacity
           style={styles.button}
           onPress={handleDeleteAccount}
@@ -70,7 +82,9 @@ const DeleteAccountButton = (props: CommonNavButtonProps) => {
           <Text style={styles.buttonText} maxFontSizeMultiplier={1.2}>
             {flowState.status === "backendFailed"
               ? "Retry Delete"
-              : "Confirm Delete"}
+              : flowState.status === "backendAmbiguous"
+                ? "Try Again"
+                : "Confirm Delete"}
           </Text>
         </TouchableOpacity>
       )}
@@ -82,6 +96,10 @@ const DeleteAccountButton = (props: CommonNavButtonProps) => {
             {flowState.status === "deletingBackend"
               ? "Deleting your account data…"
               : "Removing your sign-in…"}
+          </Text>
+          <Text style={styles.statusText} maxFontSizeMultiplier={1.2}>
+            Stay signed in as this account until deletion finishes —
+            signing out or switching accounts will stop the deletion.
           </Text>
         </View>
       )}
@@ -96,6 +114,34 @@ const DeleteAccountButton = (props: CommonNavButtonProps) => {
         <Text style={styles.errorText} maxFontSizeMultiplier={1.2}>
           {flowState.message} Your sign-in was not removed.
         </Text>
+      )}
+
+      {flowState.status === "backendAmbiguous" && (
+        <Text style={styles.errorText} maxFontSizeMultiplier={1.2}>
+          {flowState.message}
+        </Text>
+      )}
+
+      {flowState.status === "abortedSessionChanged" && (
+        <Text style={styles.errorText} maxFontSizeMultiplier={1.2}>
+          {flowState.message}
+        </Text>
+      )}
+
+      {flowState.status === "stagePersistenceFailed" && (
+        <View style={styles.statusBox}>
+          <Text style={styles.errorText} maxFontSizeMultiplier={1.2}>
+            {flowState.message}
+          </Text>
+          <TouchableOpacity
+            style={styles.button}
+            onPress={() => flow.retry()}
+          >
+            <Text style={styles.buttonText} maxFontSizeMultiplier={1.2}>
+              Continue
+            </Text>
+          </TouchableOpacity>
+        </View>
       )}
 
       {flowState.status === "requiresReauthentication" && (

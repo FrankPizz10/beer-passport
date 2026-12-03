@@ -280,9 +280,17 @@ are preserved legacy behavior until their owning work package fixes them.
   — 200 + the deleted row's `uid` — before the identity is touched);
   the legacy function is removed. See
   `docs/auth-and-account-deletion.md`, including the one contract gap
-  that remains (the backend step is not idempotent, so a lost client
-  stage marker after a completed backend deletion cannot be
-  distinguished from an authorization failure).
+  that remains: the backend step is not idempotent, so after a
+  completed backend deletion whose client stage marker was never
+  persisted (or was lost), a restart cannot distinguish "already
+  deleted" from a genuine authorization failure — both are the
+  middleware 401. The client handles that case explicitly (the
+  `backendAmbiguous` state: the identity is not deleted on the
+  unverified backend state) but cannot resolve it alone. **Required
+  backend work (not yet built):** an idempotency key on
+  `DELETE /api/users/` so a repeat call for an already-deleted row
+  returns a verifiable success, or a deletion-status read endpoint
+  the client can check before attempting the destructive call.
 - **D10 — No version metadata contract yet.** See "Client metadata
   headers" above.
 - **D11 — Legacy error handling is inconsistent.** In `Requests.ts`,
