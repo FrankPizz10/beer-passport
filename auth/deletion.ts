@@ -68,6 +68,19 @@
  * recent login after a successful re-authentication, the flow ends in
  * a terminal `failed` state with support guidance instead of looping.
  *
+ * **Single-flight (P1 review fix).** Every public entry point
+ * (`start`, `retry`, `reauthenticateAndResume`) holds a synchronous
+ * in-flight guard from its first synchronous instant until the run
+ * fully settles. The state-based busy check alone was not enough:
+ * `start` reads the persisted stage store before it can enter a busy
+ * state, and `reauthenticateAndResume` awaits the re-authentication
+ * while still in a non-busy state, so two overlapping calls could
+ * both pass the check and both reach a destructive step — issuing
+ * the non-idempotent backend DELETE (or the identity delete) twice.
+ * With the guard, a duplicate call is turned away immediately and
+ * cannot reset, overwrite, or resurrect state: when the in-flight
+ * run completes, its outcome is the flow's final state.
+ *
  * Every dependency is injected, so the whole flow is exercised against
  * mocks in `scripts/test-auth.mjs`. Nothing in this module performs a
  * live operation.
@@ -219,6 +232,18 @@ export class AccountDeletionFlow {
   private backendCompletedUid: string | null = null;
   /** Whether the completed backend step is persisted on device. */
   private stagePersisted = false;
+  /**
+   * Synchronous single-flight guard: set at the top of every public
+   * entry point, before any asynchronous work, and held until the
+   * run settles. While it is set, overlapping entry-point calls are
+   * turned away, so no second run can reach a destructive step or
+   * clobber the in-flight run's state. The busy states
+   * (`deletingBackend` / `deletingIdentity`) are only ever entered
+   * under this guard, but they are entered after awaited work (the
+   * stage-store read, re-authentication), which is exactly the window
+   * this flag closes.
+   */
+  private inFlight = false;
   private onChange: ((state: DeletionState) => void) | null = null;
 
   constructor(private readonly deps: AccountDeletionDeps) {}
@@ -301,9 +326,24 @@ export class AccountDeletionFlow {
    * after `backendFailed`; a persisted stage marker — or this
    * process's own record of a completed backend step — skips the
    * backend step for an identity whose data is already deleted.
+   *
+   * Single-flight: the guard is taken synchronously, before the
+   * stage-store read below, so overlapping `start` calls (a double
+   * tap, a remount race) can never both reach the non-idempotent
+   * backend DELETE. A call that arrives while a run is in flight is
+   * ignored; the in-flight run's outcome stands.
    */
   async start(uid: string): Promise<void> {
-    if (this.busy || this.state.status === "complete") return;
+    if (this.inFlight || this.state.status === "complete") return;
+    this.inFlight = true;
+    try {
+      await this.runStart(uid);
+    } finally {
+      this.inFlight = false;
+    }
+  }
+
+  private async runStart(uid: string): Promise<void> {
     this.uid = uid;
     this.reauthAttempted = false;
 
@@ -409,14 +449,20 @@ export class AccountDeletionFlow {
 
   /** Retry from a retryable failure state, resuming at the right step. */
   async retry(): Promise<void> {
-    if (!this.uid) return;
+    if (!this.uid || this.inFlight) return;
     if (this.state.status === "backendFailed") {
+      // `start` takes the single-flight guard itself.
       await this.start(this.uid);
     } else if (
       this.state.status === "partialFailure" ||
       this.state.status === "stagePersistenceFailed"
     ) {
-      await this.deleteIdentityStep();
+      this.inFlight = true;
+      try {
+        await this.deleteIdentityStep();
+      } finally {
+        this.inFlight = false;
+      }
     }
     // `backendAmbiguous` and `abortedSessionChanged` are deliberately
     // not retryable in place: the first needs a fresh, explicit start
@@ -429,7 +475,26 @@ export class AccountDeletionFlow {
    * Only valid in the `requiresReauthentication` state.
    */
   async reauthenticateAndResume(password: string): Promise<void> {
-    if (this.state.status !== "requiresReauthentication" || this.busy) return;
+    if (
+      this.inFlight ||
+      this.busy ||
+      this.state.status !== "requiresReauthentication"
+    )
+      return;
+    // The state stays `requiresReauthentication` (not a busy state)
+    // while the re-authentication below is awaited, so the state
+    // check alone would let an overlapping call through to a second
+    // identity deletion. Hold the single-flight guard across the
+    // whole continuation instead.
+    this.inFlight = true;
+    try {
+      await this.runReauthenticateAndResume(password);
+    } finally {
+      this.inFlight = false;
+    }
+  }
+
+  private async runReauthenticateAndResume(password: string): Promise<void> {
     const uid = this.uid;
     if (!uid) return;
     // UID binding: never re-authenticate a different (or signed-out)
@@ -517,7 +582,11 @@ export class AccountDeletionFlow {
 
   /** Return to idle (e.g. the user backed out of the confirm UI). */
   reset(): void {
-    if (this.busy) return;
+    // Refused while a run is in flight, not only in a busy state: a
+    // run in its stage-read window has not entered a busy state yet,
+    // and resetting under it would orphan the run (it would still
+    // reach the backend step with no UI state owning it).
+    if (this.busy || this.inFlight) return;
     this.uid = null;
     this.reauthAttempted = false;
     // `backendCompletedUid` and `stagePersisted` are facts about the

@@ -148,6 +148,20 @@ meanwhile. As a courtesy, the deletion UI also warns the user to stay
 signed in while deletion is in progress; the flow-level checks are
 the actual protection.
 
+### Single-flight: one run at a time
+
+Every entry point (`start`, `retry`, `reauthenticateAndResume`) is
+single-flight: a synchronous in-flight guard is taken before any
+asynchronous work and held until the run settles. This matters
+because a run is not in a busy state for its whole life — `start`
+first awaits the persisted-stage read, and re-authentication is
+awaited in a non-busy state — so overlapping calls (a double tap, a
+remount race) could otherwise both slip through and both reach a
+destructive step, issuing the non-idempotent backend DELETE twice.
+A call that arrives while a run is in flight is ignored, and the
+in-flight run's outcome is the flow's final state; `reset` is
+likewise refused while a run is in flight.
+
 ### Partial failure
 
 If step 1 succeeded but step 2 fails, the state is `partialFailure`

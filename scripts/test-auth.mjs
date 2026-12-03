@@ -11,7 +11,8 @@
  * - `auth/deletion.ts` — account deletion orchestration (all
  *   dependencies faked; NO live account is ever touched), including
  *   the P1 review fixes: UID binding with sign-out/account-switch
- *   race scenarios, and explicit stage-persistence failure handling;
+ *   race scenarios, explicit stage-persistence failure handling, and
+ *   single-flight entry points under concurrent calls;
  * - `api/client.ts` + `api/cacheIsolation.ts` + `api/queryClient.ts` —
  *   the P0.3 layer, exercised for the expired-token, outage, sign-out,
  *   and account-switch coordination the session model relies on.
@@ -131,6 +132,9 @@ function makeDeletionDeps(overrides = {}) {
       calls.reauth += 1;
       reauthArgs.push(expectedUid);
       events.push("reauth");
+      if (overrides.reauthImpl) {
+        return overrides.reauthImpl(expectedUid, password);
+      }
       if (overrides.reauthError) throw overrides.reauthError;
       if (password !== "correct-password") {
         throw firebaseError("auth/wrong-password", "Wrong password.");
@@ -142,6 +146,7 @@ function makeDeletionDeps(overrides = {}) {
     },
     stageStore: {
       async getBackendDeletedUid() {
+        if (overrides.stageReadImpl) return overrides.stageReadImpl();
         return store.value;
       },
       async setBackendDeletedUid(uid) {
@@ -174,6 +179,17 @@ async function until(condition, tries = 100) {
     await new Promise((r) => setTimeout(r, 1));
   }
   if (!condition()) throw new Error("condition not reached in time");
+}
+
+/** A promise the test resolves by hand (for concurrency scenarios). */
+function deferred() {
+  let resolve;
+  let reject;
+  const promise = new Promise((res, rej) => {
+    resolve = res;
+    reject = rej;
+  });
+  return { promise, resolve, reject };
 }
 
 // ---------- scenarios ----------
@@ -844,6 +860,115 @@ async function main() {
       flow.getState().status === "backendAmbiguous" &&
         calls.backend === 1 &&
         calls.firebase === 0,
+    );
+  }
+
+  // ----- deletion single-flight: concurrent start during the stage read -----
+  {
+    const read = deferred();
+    let reads = 0;
+    const { deps, calls } = makeDeletionDeps({
+      stageReadImpl: () => {
+        reads += 1;
+        return read.promise;
+      },
+    });
+    const flow = new AccountDeletionFlow(deps);
+    const first = flow.start("uid-a");
+    const second = flow.start("uid-a");
+    const third = flow.start("uid-a");
+    check(
+      "deletion single-flight: overlapping starts during the stage read issue no second read",
+      reads === 1,
+      `reads=${reads}`,
+    );
+    read.resolve(null); // no persisted stage: the one run does the full flow
+    await Promise.all([first, second, third]);
+    check(
+      "deletion single-flight: exactly one backend deletion across concurrent starts",
+      calls.backend === 1 && calls.firebase === 1,
+      `backend=${calls.backend} firebase=${calls.firebase}`,
+    );
+    check(
+      "deletion single-flight: the in-flight run's outcome is the final state",
+      flow.getState().status === "complete",
+    );
+  }
+
+  // ----- deletion single-flight: concurrent start on the resume path -----
+  {
+    const read = deferred();
+    let reads = 0;
+    const { deps, calls } = makeDeletionDeps({
+      stageReadImpl: () => {
+        reads += 1;
+        return read.promise;
+      },
+    });
+    const flow = new AccountDeletionFlow(deps);
+    const first = flow.start("uid-a");
+    const second = flow.start("uid-a");
+    read.resolve("uid-a"); // the backend step already completed previously
+    await Promise.all([first, second]);
+    check(
+      "deletion single-flight: concurrent starts on the resume path never call the backend",
+      calls.backend === 0 && reads === 1,
+      `backend=${calls.backend} reads=${reads}`,
+    );
+    check(
+      "deletion single-flight: the identity step runs exactly once on the resume path",
+      calls.firebase === 1 && flow.getState().status === "complete",
+      `firebase=${calls.firebase} state=${flow.getState().status}`,
+    );
+  }
+
+  // ----- deletion single-flight: overlapping re-auth continuations -----
+  {
+    const reauth = deferred();
+    const { deps, calls } = makeDeletionDeps({
+      deleteFirebaseUser: async (n) => {
+        if (n === 1) throw firebaseError("auth/requires-recent-login");
+        return undefined;
+      },
+      reauthImpl: () => reauth.promise,
+    });
+    const flow = new AccountDeletionFlow(deps);
+    await flow.start("uid-a"); // lands in requiresReauthentication
+    const first = flow.reauthenticateAndResume("correct-password");
+    const second = flow.reauthenticateAndResume("correct-password");
+    reauth.resolve(undefined);
+    await Promise.all([first, second]);
+    check(
+      "deletion single-flight: overlapping re-auth continuations re-authenticate once",
+      calls.reauth === 1,
+      `reauth=${calls.reauth}`,
+    );
+    check(
+      "deletion single-flight: overlapping re-auth continuations delete the identity once",
+      calls.firebase === 2 && flow.getState().status === "complete",
+      `firebase=${calls.firebase} state=${flow.getState().status}`,
+    );
+  }
+
+  // ----- deletion single-flight: overlapping retries at the identity step -----
+  {
+    const identity = deferred();
+    const { deps, calls } = makeDeletionDeps({
+      stageWriteError: new Error("storage unavailable"),
+      deleteFirebaseUser: () => identity.promise,
+    });
+    const flow = new AccountDeletionFlow(deps);
+    await flow.start("uid-a"); // stagePersistenceFailed; backend already done
+    const first = flow.retry();
+    const second = flow.retry();
+    identity.resolve(undefined);
+    await Promise.all([first, second]);
+    check(
+      "deletion single-flight: overlapping retries issue exactly one identity deletion",
+      calls.firebase === 1 &&
+        calls.backend === 1 &&
+        flow.getState().status === "complete",
+      `backend=${calls.backend} firebase=${calls.firebase} state=${flow.getState().status}`,
     );
   }
 }
