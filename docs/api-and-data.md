@@ -58,7 +58,14 @@ Behavior guarantees:
   both with an error status AND inside an HTTP 200.
 - **Timeouts and cancellation.** Default timeout 15s per request
   (override with `timeoutMs`); caller AbortSignals are honored and
-  distinguished from timeouts (`cancelled` vs `timeout` errors).
+  distinguished from timeouts (`cancelled` vs `timeout` errors). The
+  timeout and the caller's signal stay armed until the response body
+  has been fully read, not just until `fetch()` returns headers, so a
+  body that stalls mid-download still maps to `timeout` (or
+  `cancelled` when the caller aborts during the read) instead of
+  hanging forever. Timer and listener cleanup happens once per attempt,
+  after the body is consumed or the attempt fails; each 401-retry
+  attempt gets its own full window.
 - **No logging, no leaks.** The client never logs. `ApiError` carries
   only the kind, the HTTP status, and the server's own short error
   message — never tokens, headers, request bodies, or payloads.
@@ -166,6 +173,13 @@ managed here. (Full auth remediation is P0.4.)
   all user-scoped caches and collection keys are invalidated.
 - `useRemoveUserBeer()` — DELETE `/api/userbeers/:beer_id` (un-try),
   with an optimistic clear of the user's own row and rollback on error.
+- `screens/BeerScreen.tsx` surfaces all of these states: a loading
+  indicator while the beer loads, a recoverable error view (message +
+  Retry wired to `refetch`) when either read fails (a userBeer 404 is
+  not an error — it is the normal untried state), the mutation error
+  message below the Try/Like buttons when a mutation fails, and the
+  buttons disabled while a mutation is in flight so a double tap
+  cannot double-submit. No query or mutation error is swallowed.
 
 ## Endpoint inventory (audited in P0.3)
 
@@ -295,11 +309,13 @@ follow-up PR on this layer, not a rewrite):
 ## Tests
 
 `npm run test:api` (scripts/test-api.mjs) compiles the data-layer
-modules standalone and runs 36 headless scenarios against a mock
+modules standalone and runs 38 headless scenarios against a mock
 transport: success, status mapping (401/403/404/400/429/5xx), the
 200-with-`{ Error }` case, missing token (transport never called),
 401 refresh success/failure, non-idempotent 401 not retried, malformed
-JSON, schema failure, network/timeout/cancellation, Retry-After
+JSON, schema failure, network/timeout/cancellation (including a body
+that stalls after headers, for both the timeout and the caller-abort
+cases), Retry-After
 parsing, retry-policy bounds, query caching and invalidation,
 offline retry bounds and recovery, optimistic rollback (set + remove),
 server-row storage on success, derived-cache invalidation, cache

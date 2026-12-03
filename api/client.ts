@@ -22,6 +22,10 @@
  *   taxonomy (`api/errors.ts`), including the backend's application-level
  *   `{ Error: "..." }` bodies — with an error status AND inside HTTP 200.
  * - Requests are cancellable via AbortSignal and time out (default 15s).
+ *   The timeout and the caller's signal stay armed until the response
+ *   body has been fully read, not just until headers arrive, so a body
+ *   that stalls mid-download still times out (`timeout`) or cancels
+ *   (`cancelled`) instead of hanging forever.
  * - The client never logs. Errors never contain tokens, headers, request
  *   bodies, or response payloads.
  */
@@ -261,7 +265,16 @@ export class ApiClient {
       callerSignal.addEventListener("abort", onCallerAbort);
     }
 
+    // The timeout timer and the caller-signal linkage stay armed across
+    // BOTH the fetch and the full body read, and are cleaned up exactly
+    // once, in `finally`, after the body has been consumed or the
+    // attempt has failed. Arming them only until fetch() resolves would
+    // leave a body that stalls after headers hanging forever, and a
+    // caller abort during the read would be ignored. Aborting the
+    // controller interrupts an in-progress body read because the read
+    // runs on the same signal that was passed to fetch.
     let response: Response;
+    let text: string;
     try {
       response = await this.fetchFn(this.buildUrl(request), {
         method,
@@ -270,6 +283,7 @@ export class ApiClient {
           request.body !== undefined ? JSON.stringify(request.body) : undefined,
         signal: controller.signal,
       });
+      text = await response.text();
     } catch (error) {
       if (isAbortError(error)) {
         if (timedOut) {
@@ -294,7 +308,6 @@ export class ApiClient {
       callerSignal?.removeEventListener("abort", onCallerAbort);
     }
 
-    const text = await response.text().catch(() => "");
     if (text.length === 0) {
       return { response, body: undefined, bodyParseFailed: false };
     }

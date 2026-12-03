@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from "react";
 import {
+  ActivityIndicator,
   Dimensions,
   ScrollView,
   StyleSheet,
@@ -21,7 +22,12 @@ import {
   useSetUserBeer,
   useUserBeer,
 } from "../features/beers/hooks";
-import { BackgroundColor, TryLikeButtonColor } from "../Styles/colors";
+import {
+  BackgroundColor,
+  ButtonColor,
+  TitleColor,
+  TryLikeButtonColor,
+} from "../Styles/colors";
 import { Entypo, Ionicons } from "@expo/vector-icons";
 import MaterialIcons from "@expo/vector-icons/MaterialIcons";
 // import * as Linking from "expo-linking";
@@ -36,10 +42,21 @@ const BeerScreen = (props: BeerProps) => {
   // see features/beers/mutations.ts). Collection names below still use
   // the legacy Requests helpers; that migration is tracked in
   // docs/api-and-data.md.
-  const { data: beer } = useBeer(beerId);
-  const { data: userBeer } = useUserBeer(beerId);
+  // Query and mutation states are surfaced, never swallowed: both reads
+  // render loading and recoverable error UI (with retry), and a failed
+  // Try/Like/Unlike/Un-try renders its error below the buttons. A
+  // userBeer 404 is NOT an error: the domain layer maps it to null
+  // ("not tried yet"), which is the normal untried state.
+  const beerQuery = useBeer(beerId);
+  const userBeerQuery = useUserBeer(beerId);
+  const beer = beerQuery.data;
+  const userBeer = userBeerQuery.data;
   const setUserBeer = useSetUserBeer();
   const removeUserBeer = useRemoveUserBeer();
+  const mutationPending = setUserBeer.isPending || removeUserBeer.isPending;
+  const mutationError = setUserBeer.error ?? removeUserBeer.error;
+  const mutationErrorMessage =
+    mutationError instanceof Error ? mutationError.message : null;
   const [collectionId, setCollectionId] = useState<number | undefined>(
     undefined,
   );
@@ -67,19 +84,25 @@ const BeerScreen = (props: BeerProps) => {
     }
   };
 
+  // While a mutation is in flight the buttons are disabled and the
+  // handlers no-op, so a double tap cannot double-submit.
   const handleTriedPress = () => {
+    if (mutationPending) return;
     setUserBeer.mutate({ beerId, liked: false, collectionId });
   };
 
   const handleLikedPress = () => {
+    if (mutationPending) return;
     setUserBeer.mutate({ beerId, liked: true, collectionId });
   };
 
   const handleUnLikedPress = () => {
+    if (mutationPending) return;
     setUserBeer.mutate({ beerId, liked: false, collectionId });
   };
 
   const handleUnTriedPress = () => {
+    if (mutationPending) return;
     removeUserBeer.mutate(beerId);
   };
 
@@ -110,6 +133,31 @@ const BeerScreen = (props: BeerProps) => {
 
   return (
     <ScrollView style={styles.container}>
+      {beerQuery.isPending && (
+        <View style={styles.statusContainer}>
+          <ActivityIndicator size="large" color={TitleColor} />
+          <Text style={styles.statusText} maxFontSizeMultiplier={1.2}>
+            Loading beer…
+          </Text>
+        </View>
+      )}
+      {beerQuery.isError && (
+        <View style={styles.statusContainer}>
+          <Text style={styles.errorText} maxFontSizeMultiplier={1.2}>
+            This beer could not be loaded. Check your connection and try
+            again.
+          </Text>
+          <TouchableOpacity
+            style={styles.button}
+            onPress={() => beerQuery.refetch()}
+          >
+            <Text style={styles.buttonText} maxFontSizeMultiplier={1.2}>
+              {" "}
+              Retry{" "}
+            </Text>
+          </TouchableOpacity>
+        </View>
+      )}
       {beer && (
         <View>
           <View style={styles.titleContainer}>
@@ -120,11 +168,33 @@ const BeerScreen = (props: BeerProps) => {
               {beer?.brewery?.name}
             </Text>
           </View>
+          {userBeerQuery.isLoading && (
+            <Text style={styles.statusText} maxFontSizeMultiplier={1.2}>
+              Loading your tried and liked status…
+            </Text>
+          )}
+          {userBeerQuery.isError && (
+            <View style={styles.statusContainer}>
+              <Text style={styles.errorText} maxFontSizeMultiplier={1.2}>
+                Your tried and liked status could not be loaded.
+              </Text>
+              <TouchableOpacity
+                style={styles.button}
+                onPress={() => userBeerQuery.refetch()}
+              >
+                <Text style={styles.buttonText} maxFontSizeMultiplier={1.2}>
+                  {" "}
+                  Retry{" "}
+                </Text>
+              </TouchableOpacity>
+            </View>
+          )}
           <View style={styles.interactives}>
             {!tried && (
               <TouchableOpacity
                 style={styles.button}
                 onPress={handleTriedPress}
+                disabled={mutationPending}
               >
                 <Ionicons name="checkbox-outline" size={24} color="#00FFFF" />
                 <Text style={styles.buttonText} maxFontSizeMultiplier={1.2}>
@@ -137,6 +207,7 @@ const BeerScreen = (props: BeerProps) => {
               <TouchableOpacity
                 style={styles.button}
                 onPress={handleUnTriedPress}
+                disabled={mutationPending}
               >
                 <Ionicons name="checkbox" size={24} color="#00FFFF" />
                 <Text style={styles.buttonText} maxFontSizeMultiplier={1.2}>
@@ -149,6 +220,7 @@ const BeerScreen = (props: BeerProps) => {
               <TouchableOpacity
                 style={styles.button}
                 onPress={handleLikedPress}
+                disabled={mutationPending}
               >
                 <Entypo name="star-outlined" size={24} color="gold" />
                 <Text style={styles.buttonText} maxFontSizeMultiplier={1.2}>
@@ -161,6 +233,7 @@ const BeerScreen = (props: BeerProps) => {
               <TouchableOpacity
                 style={styles.button}
                 onPress={handleUnLikedPress}
+                disabled={mutationPending}
               >
                 <Entypo name="star" size={24} color="gold" />
                 <Text style={styles.buttonText} maxFontSizeMultiplier={1.2}>
@@ -177,6 +250,13 @@ const BeerScreen = (props: BeerProps) => {
               </Text>
             </TouchableOpacity>
           </View>
+          {mutationErrorMessage && (
+            <View style={styles.statusContainer}>
+              <Text style={styles.errorText} maxFontSizeMultiplier={1.2}>
+                {mutationErrorMessage}
+              </Text>
+            </View>
+          )}
           {beer.style && (
             <View style={styles.styleContainer}>
               <Text style={styles.style} maxFontSizeMultiplier={1.2}>
@@ -222,6 +302,25 @@ const styles = StyleSheet.create({
     justifyContent: "center",
     marginBottom: 20,
     marginTop: 10,
+  },
+  statusContainer: {
+    alignItems: "center",
+    justifyContent: "center",
+    marginBottom: 20,
+    marginTop: 10,
+    paddingHorizontal: 20,
+  },
+  statusText: {
+    fontSize: Dimensions.get("window").width / 20,
+    textAlign: "center",
+    marginTop: 10,
+  },
+  errorText: {
+    fontSize: Dimensions.get("window").width / 20,
+    fontWeight: "bold",
+    color: ButtonColor,
+    textAlign: "center",
+    marginBottom: 10,
   },
   title: {
     fontSize: Dimensions.get("window").width / 10,

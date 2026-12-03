@@ -120,6 +120,31 @@ function hangingFetch({ onStart, onAbort } = {}) {
     });
 }
 
+/**
+ * A fetch stub whose headers resolve immediately but whose body never
+ * delivers any data. The body read rejects with an AbortError when the
+ * fetch signal aborts, exactly like a real fetch body stream, so a
+ * client that disarms its timeout/abort handling once headers arrive
+ * hangs forever against this stub.
+ */
+function stallingBodyFetch() {
+  return (_url, init) =>
+    Promise.resolve(
+      new Response(
+        new ReadableStream({
+          start(controller) {
+            init.signal.addEventListener("abort", () => {
+              controller.error(
+                new DOMException("The operation was aborted", "AbortError"),
+              );
+            });
+          },
+        }),
+        { status: 200, headers: { "Content-Type": "application/json" } },
+      ),
+    );
+}
+
 function makeProvider(tokenOrFn) {
   const calls = [];
   return {
@@ -394,6 +419,41 @@ async function main() {
     setTimeout(() => controller.abort(), 10);
     await expectApiError(
       "caller AbortSignal maps to cancelled error",
+      promise,
+      "cancelled",
+    );
+  }
+
+  // 17b. Body stalls after headers: the configured timeout is still
+  // armed during the body read and maps to a timeout error.
+  {
+    const client = new ApiClient({
+      baseUrl,
+      fetchFn: stallingBodyFetch(),
+      auth: makeProvider("t"),
+      defaultTimeoutMs: 30,
+    });
+    await expectApiError(
+      "body stalling after headers maps to timeout error",
+      client.get("/api/beers/42"),
+      "timeout",
+    );
+  }
+
+  // 17c. Body stalls after headers: a caller abort during the body
+  // read maps to a cancelled error (not a timeout, not a hang).
+  {
+    const controller = new AbortController();
+    const client = new ApiClient({
+      baseUrl,
+      fetchFn: stallingBodyFetch(),
+      auth: makeProvider("t"),
+      defaultTimeoutMs: 60_000,
+    });
+    const promise = client.get("/api/beers/42", { signal: controller.signal });
+    setTimeout(() => controller.abort(), 10);
+    await expectApiError(
+      "caller abort during the body read maps to cancelled error",
       promise,
       "cancelled",
     );
