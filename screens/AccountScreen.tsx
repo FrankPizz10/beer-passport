@@ -1,4 +1,4 @@
-import React, { useContext, useState } from "react";
+import React, { useState } from "react";
 import {
   View,
   Text,
@@ -22,7 +22,7 @@ import { BackgroundColor, MainHighlightColor } from "../Styles/colors";
 import { ProfanityMatcher } from "./CreateNewAccount";
 import { getErrorMessage } from "../utils";
 import { updateEmailInDB } from "../Models/Requests";
-import AuthContext, { checkUserExists } from "../Controllers/AuthContext";
+import { checkUserExists } from "../Controllers/AuthContext";
 
 const AccountScreen = (props: AccountProps) => {
   const navigation = useNavigation<(typeof props)["navigation"]>();
@@ -52,20 +52,13 @@ const AccountScreen = (props: AccountProps) => {
     usernameUpdated: boolean;
   }>({ emailUpdated: false, passwordUpdated: false, usernameUpdated: false });
 
-  const authContext = useContext(AuthContext);
-
-  // Ensure that authContext is defined
-  if (!authContext) {
-    throw new Error("useContext must be used within an AuthProvider");
-  }
-
-  const { setUser } = authContext;
-
   const handleLogout = () => {
     auth
       .signOut()
       .then(() => {
-        setUser(null);
+        // The auth observer moves the session to signedOut (and the
+        // query cache is cancelled + cleared) on its own; there is no
+        // local user state to clear here (P0.4).
         navigation.replace("Login");
       })
       .catch((error) => {

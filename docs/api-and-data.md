@@ -219,10 +219,10 @@ means the call still goes through `Models/Requests.ts` or an inline
 | GET `/api/users` | Requests.fetchAllUsers | User[] | Legacy |
 | GET `/api/users/:id` | Requests.fetchUserById | User | Legacy |
 | GET `/api/userbyname/:userName` | Requests.fetchUserByUserName | User | Legacy |
-| GET `/api/userbyuid` | HomeScreen.getUser | User (current) | Legacy |
+| GET `/api/userbyuid` | HomeScreen.getUser (screen data); AuthContext profile load | User (current) | Legacy (screen); Client (profile, P0.4) |
 | POST `/api/users/` | CreateNewAccount | Created user | Legacy |
 | PATCH `/api/users/email` `{email}` | Requests.updateEmailInDB | User | Legacy |
-| DELETE `/api/users/` | Requests.deleteAccount | — | Legacy (P0.4) |
+| DELETE `/api/users/` | auth/deletionClient (via typed client) | Deleted user row | Client (P0.4) |
 | GET `/api/friends/` | Requests.fetchFriends | Friend[] | Legacy |
 | GET `/api/friends/:user2` | OtherUserScreen | Friend status | Legacy |
 | POST `/api/friends/:user2` | Requests.addFriend | Pair row, or 202 + request row for private targets | Legacy |
@@ -272,11 +272,17 @@ are preserved legacy behavior until their owning work package fixes them.
 - **D8 — `/userexists/` lives outside `/api`.** Every other endpoint is
   under `/api`; the account-existence check is not. It works (the server
   mounts it there) but is an inconsistency to align in P0.4.
-- **D9 — Account deletion does not verify success (P0.4).**
-  `Requests.deleteAccount` deletes the database user without checking
-  the response status, then deletes the Firebase user regardless of the
-  API result. Untouched here by design; §14 assigns the recoverable
-  deletion orchestration to P0.4.
+- **D9 — Account deletion does not verify success (resolved in P0.4).**
+  Legacy `Requests.deleteAccount` deleted the database user without
+  checking the response status, then deleted the Firebase user
+  regardless of the API result. P0.4 replaced it with the verified,
+  ordered orchestration in `auth/deletion.ts` (backend result checked
+  — 200 + the deleted row's `uid` — before the identity is touched);
+  the legacy function is removed. See
+  `docs/auth-and-account-deletion.md`, including the one contract gap
+  that remains (the backend step is not idempotent, so a lost client
+  stage marker after a completed backend deletion cannot be
+  distinguished from an authorization failure).
 - **D10 — No version metadata contract yet.** See "Client metadata
   headers" above.
 - **D11 — Legacy error handling is inconsistent.** In `Requests.ts`,
@@ -293,8 +299,10 @@ Everything marked "Legacy" in the inventory still runs on
 `Models/Requests.ts` or inline `fetch`. Suggested order (each is a small
 follow-up PR on this layer, not a rewrite):
 
-1. HomeScreen reads (`/api/userbyuid`, counts, badge count) — they gate
-   the signed-in experience and feed AuthContext.
+1. HomeScreen reads (`/api/userbyuid`, counts, badge count) — they feed
+   the signed-in experience. (The AuthContext profile load already
+   reads `/api/userbyuid` through the client since P0.4; the screen's
+   own reads are still legacy.)
 2. YourBeers / YourBadges controllers (tried/liked lists, badges) —
    natural Query consumers, invalidated by the tried mutation already.
 3. Search and catalog lists (beers/basic, categories, breweries,
@@ -302,9 +310,8 @@ follow-up PR on this layer, not a rewrite):
 4. Collections screens (collection detail + beers).
 5. Notifications (list, unviewed, view) and the push-token post.
 6. Friends and user search (must handle D6's 202 state).
-7. Account creation, email update, `/userexists/`, and account deletion
-   — **with P0.4**, not before: they are entangled with the auth flows
-   that P0.4 remediates.
+7. Account creation, email update, and `/userexists/` — still legacy.
+   Account deletion moved to the client with P0.4 (see D9).
 
 ## Tests
 

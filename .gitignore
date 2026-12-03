@@ -58,3 +58,6 @@ firebase-debug.log
 
 # api test scratch output (scripts/test-api.mjs, normally self-cleaning)
 .tmp-api-test/
+
+# auth test scratch output (scripts/test-auth.mjs, normally self-cleaning)
+.tmp-auth-test/

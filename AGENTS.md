@@ -72,6 +72,21 @@ the hub rules and Frank's direct instructions win.
   backend header names, versioned paths, or response fields: preserve
   the current contract and document discrepancies in
   `docs/api-and-data.md`.
+- **Auth and session (P0.4):** identity is Firebase Auth and only
+  Firebase Auth. Read the session from the explicit state model
+  (`auth/session.ts`, exposed by `Controllers/AuthContext.tsx` as
+  `session`): never infer authentication from backend/profile data,
+  never let a failed profile or API request sign the user out or
+  replace the UID, and never gate identity on server reachability.
+  Profile loading is a separate, retryable concern (`auth/profile.ts`).
+  Firebase initialization is deterministic and recorded in
+  `Models/firebase.tsx` — use `getAuthInstance()` /
+  `onFirebaseAuthStateChanged()` in new code so an initialization
+  failure degrades explicitly instead of dereferencing an undefined
+  `auth`. Account deletion runs ONLY through the orchestration in
+  `auth/deletion.ts` (backend deletion verified before the identity is
+  touched); never reintroduce an unconditional delete. See
+  `docs/auth-and-account-deletion.md`.
 - **Version gate (P0.3a):** the app-entry gate in `versionGate/`
   enforces the per-platform Remote Config version policy
   (see `docs/version-gate.md`). It evaluates the **installed binary**
@@ -93,6 +108,7 @@ npm run lint        # eslint . (non-mutating)
 npm run test:config # configuration validation scenarios
 npm run test:api    # API client + query layer scenarios (mock transport)
 npm run test:gate   # version-gate policy scenarios (fake Remote Config sources)
+npm run test:auth   # auth lifecycle + deletion scenarios (mocked Firebase/transport)
 ```
 
 Report exactly which checks ran and their outcomes. If a check cannot run in

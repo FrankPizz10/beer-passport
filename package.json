@@ -55,6 +55,7 @@
     "lint": "eslint .",
     "test:config": "node scripts/test-config.mjs",
     "test:api": "node scripts/test-api.mjs",
+    "test:auth": "node scripts/test-auth.mjs",
     "test:gate": "node scripts/test-gate.mjs"
   },
   "private": true

@@ -45,8 +45,7 @@ const CreateNewAccount = (props: CreateAccountProps) => {
     throw new Error("useContext must be used within an AuthProvider");
   }
 
-  const { user, setCreateUser, serverConnected, setDeleteAccount } =
-    authContext;
+  const { user, setCreateUser, serverConnected } = authContext;
 
   const validateInputs = () => {
     if (email.length < 1) {
@@ -136,9 +135,22 @@ const CreateNewAccount = (props: CreateAccountProps) => {
           navigation.replace("BottomTabNavigator");
         }
       } else {
-        alert("Account creation failed");
-        console.log("FORCED DELETE");
-        setDeleteAccount(true);
+        // The Firebase identity was created but the backend profile
+        // was not, so roll the identity back explicitly and now —
+        // leaving it would orphan an account that can sign in but has
+        // no profile (and the backend rejects it on every route).
+        // (Pre-P0.4 this set a context flag and a later auth-observer
+        // pass deleted the user as a side effect; the rollback is a
+        // deliberate step of this flow instead.)
+        try {
+          await userCredentials.user.delete();
+          alert("Account creation failed");
+        } catch (rollbackError) {
+          console.log("Account creation rollback failed: ", rollbackError);
+          alert(
+            "Account creation failed and the incomplete account could not be removed. Please contact support.",
+          );
+        }
       }
     } catch (error: any) {
       const errorCode = error.code;
