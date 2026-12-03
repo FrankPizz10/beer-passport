@@ -30,6 +30,7 @@ import BreweryScreen from "./screens/BreweryScreen";
 import { AuthProvider } from "./Controllers/AuthContext";
 import { DeepLinkProvider } from "./Controllers/DeepLinkContext";
 import { QueryProvider } from "./api/QueryProvider";
+import { VersionGate } from "./versionGate/VersionGate";
 
 Notifications.setNotificationHandler({
   handleNotification: async () => ({
@@ -110,6 +111,7 @@ const Stack = createNativeStackNavigator<RootStackParamList>();
 export default function App() {
   return (
     <QueryProvider>
+      <VersionGate>
       <AuthProvider>
       <NavigationContainer linking={linking}>
         <DeepLinkProvider>
@@ -153,6 +155,7 @@ export default function App() {
         </DeepLinkProvider>
       </NavigationContainer>
       </AuthProvider>
+      </VersionGate>
     </QueryProvider>
   );
 }
