@@ -1,5 +1,5 @@
 // This is develop branch
-import { EXPO_PUBLIC_API_URL } from "@env";
+import { config } from "../Constants/env";
 import {
   Beer,
   Collection,
@@ -14,7 +14,7 @@ import {
 import { auth } from "../Models/firebase";
 
 export const fetchAllBeers = async (): Promise<BasicBeer[]> => {
-  const url = `${EXPO_PUBLIC_API_URL}/api/beers/basic`;
+  const url = `${config.apiUrl}/api/beers/basic`;
   const token = await auth.currentUser?.getIdToken();
   const response = await fetch(url, {
     headers: {
@@ -30,7 +30,7 @@ export const fetchAllBreweries = async (): Promise<
   BasicBrewery[] | undefined
 > => {
   try {
-    const url = `${EXPO_PUBLIC_API_URL}/api/breweries/basic`;
+    const url = `${config.apiUrl}/api/breweries/basic`;
     const token = await auth.currentUser?.getIdToken();
     const response = await fetch(url, {
       headers: {
@@ -49,7 +49,7 @@ export const fetchMostPopularBreweries = async (): Promise<
   BasicBrewery[] | undefined
 > => {
   try {
-    const url = `${EXPO_PUBLIC_API_URL}/api/breweries/popular`;
+    const url = `${config.apiUrl}/api/breweries/popular`;
     const token = await auth.currentUser?.getIdToken();
     const response = await fetch(url, {
       headers: {
@@ -66,7 +66,7 @@ export const fetchMostPopularBreweries = async (): Promise<
 
 export const fetchNewestBeer = async (): Promise<number | undefined> => {
   try {
-    const url = `${EXPO_PUBLIC_API_URL}/api/beers/newest`;
+    const url = `${config.apiUrl}/api/beers/newest`;
     const token = await auth.currentUser?.getIdToken();
     const response = await fetch(url, {
       headers: {
@@ -83,7 +83,7 @@ export const fetchNewestBeer = async (): Promise<number | undefined> => {
 
 export const fetchBeer = async (beer_id: number): Promise<Beer | undefined> => {
   try {
-    const url = `${EXPO_PUBLIC_API_URL}/api/beers/${beer_id}/?includeBrewery=true&includeStyle=true`;
+    const url = `${config.apiUrl}/api/beers/${beer_id}/?includeBrewery=true&includeStyle=true`;
     const token = await auth.currentUser?.getIdToken();
     const response = await fetch(url, {
       headers: {
@@ -103,7 +103,7 @@ export const fetchUserBeer = async (
   beer_id: number,
 ): Promise<UserBeer | undefined> => {
   try {
-    const url = `${EXPO_PUBLIC_API_URL}/api/userbeer/${beer_id}`;
+    const url = `${config.apiUrl}/api/userbeer/${beer_id}`;
     const token = await auth.currentUser?.getIdToken();
     const response = await fetch(url, {
       headers: {
@@ -125,7 +125,7 @@ export const fetchCollectionBeer = async (
 ): Promise<CollectionBeer | undefined> => {
   if (!collection_id) return;
   try {
-    const url = `${EXPO_PUBLIC_API_URL}/api/collectionbeer/${collection_id}/${beer_id}`;
+    const url = `${config.apiUrl}/api/collectionbeer/${collection_id}/${beer_id}`;
     const token = await auth.currentUser?.getIdToken();
     const response = await fetch(url, {
       headers: {
@@ -142,7 +142,7 @@ export const fetchCollectionBeer = async (
 };
 
 export const fetchAllCollections = async (): Promise<Collection[]> => {
-  const url = `${EXPO_PUBLIC_API_URL}/api/collections`;
+  const url = `${config.apiUrl}/api/collections`;
   const token = await auth.currentUser?.getIdToken();
   const response = await fetch(url, {
     headers: {
@@ -157,7 +157,7 @@ export const fetchAllCollections = async (): Promise<Collection[]> => {
 export const fetchCollection = async (
   collectionId: number,
 ): Promise<Collection | undefined> => {
-  const url = `${EXPO_PUBLIC_API_URL}/api/collections/${collectionId}`;
+  const url = `${config.apiUrl}/api/collections/${collectionId}`;
   const token = await auth.currentUser?.getIdToken();
   const response = await fetch(url, {
     headers: {
@@ -173,7 +173,7 @@ export const fetchCollection = async (
 export const fetchCollectionBeersByCollectionId = async (
   collectionId: number,
 ): Promise<CollectionBeer[]> => {
-  const url = `${EXPO_PUBLIC_API_URL}/api/collections/${collectionId}/beers/`;
+  const url = `${config.apiUrl}/api/collections/${collectionId}/beers/`;
   const token = await auth.currentUser?.getIdToken();
   const response = await fetch(url, {
     headers: {
@@ -188,7 +188,7 @@ export const fetchCollectionBeersByCollectionId = async (
 export const fetchCollectionBeersByBeerId = async (
   beerId: number,
 ): Promise<CollectionBeer[]> => {
-  const url = `${EXPO_PUBLIC_API_URL}/api/beers/${beerId}/collections/`;
+  const url = `${config.apiUrl}/api/beers/${beerId}/collections/`;
   const token = await auth.currentUser?.getIdToken();
   const response = await fetch(url, {
     headers: {
@@ -201,7 +201,7 @@ export const fetchCollectionBeersByBeerId = async (
 };
 
 export const fetchFriends = async (): Promise<Friend[]> => {
-  const url = `${EXPO_PUBLIC_API_URL}/api/friends/`;
+  const url = `${config.apiUrl}/api/friends/`;
   const token = await auth.currentUser?.getIdToken();
   const response = await fetch(url, {
     headers: {
@@ -214,7 +214,7 @@ export const fetchFriends = async (): Promise<Friend[]> => {
 };
 
 export const deleteAccount = async (): Promise<void> => {
-  const url = `${EXPO_PUBLIC_API_URL}/api/users/`;
+  const url = `${config.apiUrl}/api/users/`;
   const token = await auth.currentUser?.getIdToken();
   await fetch(url, {
     method: "DELETE",
@@ -227,7 +227,7 @@ export const deleteAccount = async (): Promise<void> => {
 };
 
 export const fetchAllUsers = async (): Promise<User[]> => {
-  const url = `${EXPO_PUBLIC_API_URL}/api/users`;
+  const url = `${config.apiUrl}/api/users`;
   const token = await auth.currentUser?.getIdToken();
   const response = await fetch(url, {
     headers: {
@@ -240,7 +240,7 @@ export const fetchAllUsers = async (): Promise<User[]> => {
 };
 
 export const addFriend = async (user2: number): Promise<void> => {
-  const url = `${EXPO_PUBLIC_API_URL}/api/friends/${user2}`;
+  const url = `${config.apiUrl}/api/friends/${user2}`;
   const token = await auth.currentUser?.getIdToken();
   const response = await fetch(url, {
     method: "POST",
@@ -253,7 +253,7 @@ export const addFriend = async (user2: number): Promise<void> => {
 };
 
 export const removeFriend = async (user2: number): Promise<void> => {
-  const url = `${EXPO_PUBLIC_API_URL}/api/friends/${user2}`;
+  const url = `${config.apiUrl}/api/friends/${user2}`;
   const token = await auth.currentUser?.getIdToken();
   await fetch(url, {
     method: "DELETE",
@@ -265,7 +265,7 @@ export const removeFriend = async (user2: number): Promise<void> => {
 };
 
 export const fetchUserById = async (userId: number): Promise<User> => {
-  const url = `${EXPO_PUBLIC_API_URL}/api/users/${userId}`;
+  const url = `${config.apiUrl}/api/users/${userId}`;
   const token = await auth.currentUser?.getIdToken();
   const response = await fetch(url, {
     headers: {
@@ -278,7 +278,7 @@ export const fetchUserById = async (userId: number): Promise<User> => {
 };
 
 export const fetchNotifications = async (): Promise<Notification[]> => {
-  const url = `${EXPO_PUBLIC_API_URL}/api/notifications`;
+  const url = `${config.apiUrl}/api/notifications`;
   const token = await auth.currentUser?.getIdToken();
   const response = await fetch(url, {
     headers: {
@@ -291,7 +291,7 @@ export const fetchNotifications = async (): Promise<Notification[]> => {
 };
 
 export const fetchUserByUserName = async (userName: string): Promise<User> => {
-  const url = `${EXPO_PUBLIC_API_URL}/api/userbyname/${userName}`;
+  const url = `${config.apiUrl}/api/userbyname/${userName}`;
   const token = await auth.currentUser?.getIdToken();
   const response = await fetch(url, {
     headers: {
@@ -305,7 +305,7 @@ export const fetchUserByUserName = async (userName: string): Promise<User> => {
 
 export const checkServerConnected = async () => {
   try {
-    const url = `${EXPO_PUBLIC_API_URL}/`;
+    const url = `${config.apiUrl}/`;
     const response = await fetch(url);
     return response.status === 200;
   } catch (error) {
@@ -316,7 +316,7 @@ export const checkServerConnected = async () => {
 
 export const updateEmailInDB = async (email: string) => {
   try {
-    const url = `${EXPO_PUBLIC_API_URL}/api/users/email`;
+    const url = `${config.apiUrl}/api/users/email`;
     const token = await auth.currentUser?.getIdToken();
     const response = await fetch(url, {
       method: "PATCH",

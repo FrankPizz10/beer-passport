@@ -1,4 +1,4 @@
-import { EXPO_PUBLIC_API_URL } from "@env";
+import { config } from "../Constants/env";
 import { BasicBeer, Category } from "../Models/SQLData";
 import { CategoryProps } from "../props";
 import { useEffect, useState } from "react";
@@ -24,7 +24,7 @@ const CategoryScreen = (props: CategoryProps) => {
   useEffect(() => {
     const fetchCategory = async () => {
       try {
-        const url = `${EXPO_PUBLIC_API_URL}/api/categories/${props.route.params.cat_id}`;
+        const url = `${config.apiUrl}/api/categories/${props.route.params.cat_id}`;
         const token = await auth.currentUser?.getIdToken();
         const response = await fetch(url, {
           headers: {
@@ -41,7 +41,7 @@ const CategoryScreen = (props: CategoryProps) => {
     fetchCategory();
     const fetchCategoryBeers = async () => {
       try {
-        const url = `${EXPO_PUBLIC_API_URL}/api/categories/${props.route.params.cat_id}/beers`;
+        const url = `${config.apiUrl}/api/categories/${props.route.params.cat_id}/beers`;
         const token = await auth.currentUser?.getIdToken();
         const response = await fetch(url, {
           headers: {

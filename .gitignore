@@ -46,3 +46,6 @@ yarn-error.*
 firepit-log.txt
 ui-debug.log
 firebase-debug.log
+
+# config test scratch output (scripts/test-config.mjs, normally self-cleaning)
+.tmp-config-test/

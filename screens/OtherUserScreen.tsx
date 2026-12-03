@@ -14,7 +14,7 @@ import { User } from "../Models/SQLData";
 import { addFriend, fetchUserById, removeFriend } from "../Models/Requests";
 import { useYourBeers } from "../Controllers/YourBeersController";
 import { useYourBadges } from "../Controllers/YourBadgesController";
-import { EXPO_PUBLIC_API_URL } from "@env";
+import { config } from "../Constants/env";
 import {
   BackgroundColor,
   MainButtonColor,
@@ -69,7 +69,7 @@ const OtherUserScreen = (props: FriendProfileProps) => {
       setUser(friendData);
     };
     const getFriendshipStatus = async () => {
-      const url = `${EXPO_PUBLIC_API_URL}/api/friends/${props.route.params.friend_id}`;
+      const url = `${config.apiUrl}/api/friends/${props.route.params.friend_id}`;
       const token = await auth.currentUser?.getIdToken();
       const response = await fetch(url, {
         headers: {

@@ -51,6 +51,15 @@ the hub rules and Frank's direct instructions win.
   Build one with `npx expo run:ios` / `npx expo run:android` locally, or
   `eas build --profile development`. Day-to-day: `npx expo start`.
 - TypeScript is **strict** (`tsconfig.json`). Keep it that way.
+- **Configuration:** runtime config is read in exactly one place,
+  `Constants/env.ts` (Expo `EXPO_PUBLIC_*` variables, Zod-validated at
+  startup). Never read `process.env` elsewhere in app code, and never
+  reintroduce `react-native-dotenv` / `@env` imports. Remember that every
+  `EXPO_PUBLIC_*` value is public (embedded in the bundle): no privileged
+  credential may ever use that prefix. Build profiles, environments, and
+  update channels are defined in `eas.json` and documented in
+  `docs/environments-and-builds.md`; application identifiers never vary by
+  environment.
 
 ## Before pushing (run the checks)
 
@@ -60,6 +69,7 @@ npx expo install --check
 npx expo-doctor
 npm run typecheck   # tsc --noEmit
 npm run lint        # eslint . (non-mutating)
+npm run test:config # configuration validation scenarios
 ```
 
 Report exactly which checks ran and their outcomes. If a check cannot run in

@@ -4,7 +4,7 @@ import { auth } from "../Models/firebase";
 import { getUser } from "../screens/HomeScreen";
 import { checkServerConnected } from "../Models/Requests";
 import { isUser } from "../utils";
-import { EXPO_PUBLIC_API_URL } from "@env";
+import { config } from "../Constants/env";
 
 export interface UserExists {
   exists: boolean;
@@ -15,7 +15,7 @@ export const checkUserExists = async (
   email: string,
   username: string,
 ): Promise<UserExists> => {
-  const userExistsURL = `${EXPO_PUBLIC_API_URL}/userexists/`;
+  const userExistsURL = `${config.apiUrl}/userexists/`;
   const userExists = await fetch(userExistsURL, {
     method: "POST",
     headers: {

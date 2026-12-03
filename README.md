@@ -23,16 +23,30 @@ cp .env.example .env   # then fill in the values (see below)
 
 ### Environment variables
 
-The app reads configuration from a local `.env` file through
-`react-native-dotenv` (imported in code as `@env`; keys are declared in
-`env.d.ts`). `.env` is **gitignored and must never be committed** —
-`.env.example` lists the keys only. Ask Frank for the values (they are the
-Firebase web config for the existing project, the API base URL, and the
-environment name). With no `.env`, the app still bundles (values are
-`undefined`), but sign-in and API calls will not work.
+The app uses Expo's built-in environment handling. Configuration is read
+in exactly one place, **`Constants/env.ts`**, which reads `EXPO_PUBLIC_*`
+variables, validates them at startup (Zod), and exports a typed `config`
+object. If a required value is missing or invalid, the app refuses to
+start with an error naming the variable and the fix — there are no silent
+`undefined` values. `.env.example` documents every variable (purpose,
+required or optional, where to get it); copy it to `.env` for local
+development. `.env` is **gitignored and must never be committed**.
 
-Set `EXPO_PUBLIC_ENV=DEV` and `EXPO_PUBLIC_FIREBASE_EMULATOR` to use the
-local Firebase Auth emulator:
+> **Every `EXPO_PUBLIC_*` value is public.** Expo embeds these values in
+> plain text in the compiled app bundle, where anyone can extract them.
+> The Firebase values are project identifiers, not secrets. A privileged
+> credential must never use the `EXPO_PUBLIC_` prefix or be placed in
+> `.env`.
+
+For EAS cloud builds, the same variables come from the matching **EAS
+environment** (development / preview / production) in the Expo dashboard —
+see `docs/environments-and-builds.md`, which also has the manual dashboard
+setup checklist. `npm run test:config` runs the configuration scenario
+tests (valid/missing/invalid values and the environment guards).
+
+To use the local Firebase Auth emulator, set
+`EXPO_PUBLIC_APP_ENV=development` and
+`EXPO_PUBLIC_FIREBASE_EMULATOR=http://localhost:9099` in `.env`, then:
 
 ```bash
 firebase emulators:start   # Auth emulator on port 9099 (see firebase.json)
@@ -62,7 +76,24 @@ Other scripts:
 npm run web          # web target via Metro
 npm run typecheck    # tsc --noEmit
 npm run lint         # eslint . (non-mutating)
+npm run test:config  # configuration validation scenarios
 ```
+
+### Build profiles (EAS)
+
+`eas.json` defines three profiles, each bound to an EAS environment and an
+update channel of the same name. Full details, the update/rollback
+procedures, and the manual dashboard setup checklist are in
+`docs/environments-and-builds.md`.
+
+```bash
+eas build --profile development   # dev client, internal distribution
+eas build --profile preview       # internal testing build
+eas build --profile production    # store submission build (auto-increments build number)
+```
+
+Cloud builds and OTA publishes require Frank's approval; do not run them
+as part of routine development.
 
 ## Checks (run before opening a PR)
 
@@ -72,6 +103,7 @@ npx expo install --check   # dependency versions aligned with the SDK
 npx expo-doctor            # project health checks
 npm run typecheck
 npm run lint
+npm run test:config        # configuration validation scenarios
 ```
 
 ## Project layout
@@ -82,10 +114,12 @@ npm run lint
 | `screens/` | Route screens (React Navigation native-stack + bottom-tabs) |
 | `Controllers/` | Context providers and screen controllers (auth, deep links, data) |
 | `Models/` | API client (`Requests.ts`), data types (`SQLData.ts`), Firebase init (`firebase.tsx`) |
-| `components/`, `Styles/`, `Constants/` | Shared components, style constants, asset exports |
+| `components/`, `Styles/`, `Constants/` | Shared components, style constants, asset exports; `Constants/env.ts` is the validated configuration module |
 | `assets/` | Brand assets (app icon, splash, logos) |
-| `app.json` | Expo config: identity, scheme, EAS project, plugins |
-| `eas.json` | EAS Build profiles: `development` (dev client), `preview`, `production` |
+| `app.json` + `app.config.ts` | Expo config: static identity/scheme/EAS project/plugins in `app.json`; environment-aware display name in `app.config.ts` |
+| `eas.json` | EAS Build profiles: `development` (dev client), `preview`, `production`, each bound to an environment and update channel |
+| `docs/` | `environments-and-builds.md`: environment/profile mapping, update and rollback procedures, dashboard setup checklist |
+| `scripts/` | `test-config.mjs`: configuration validation scenario tests |
 
 Native `ios/` and `android/` folders are **generated** (Continuous Native
 Generation) and gitignored — configure native behavior in `app.json`, never

@@ -20,7 +20,7 @@ import {
 } from "../Models/Requests";
 import { useSearchFilter } from "../Controllers/SearchController";
 import { BackgroundColor, MainHighlightColor } from "../Styles/colors";
-import { EXPO_PUBLIC_API_URL } from "@env";
+import { config } from "../Constants/env";
 import { auth } from "../Models/firebase";
 import SimpleCard from "../components/SimpleCard";
 
@@ -84,7 +84,7 @@ const SearchScreen = (props: SearchBeersProps) => {
   useFocusEffect(
     useCallback(() => {
       const getMostPopularBeers = async () => {
-        const url = `${EXPO_PUBLIC_API_URL}/api/toplikedbeers`;
+        const url = `${config.apiUrl}/api/toplikedbeers`;
         const token = await auth.currentUser?.getIdToken();
         const response = await fetch(url, {
           headers: {
@@ -99,7 +99,7 @@ const SearchScreen = (props: SearchBeersProps) => {
         });
       };
       const getAllCategories = async () => {
-        const url = `${EXPO_PUBLIC_API_URL}/api/categories`;
+        const url = `${config.apiUrl}/api/categories`;
         const token = await auth.currentUser?.getIdToken();
         const response = await fetch(url, {
           headers: {

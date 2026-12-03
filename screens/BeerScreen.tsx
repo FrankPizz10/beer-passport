@@ -9,7 +9,7 @@ import {
   Share,
   // Image,
 } from "react-native";
-import { EXPO_PUBLIC_API_URL } from "@env";
+import { config } from "../Constants/env";
 import { Beer, CollectionBeer, UserBeer } from "../Models/SQLData";
 import { BeerProps } from "../props";
 import {
@@ -57,7 +57,7 @@ const BeerScreen = (props: BeerProps) => {
 
   const handleTriedPress = async () => {
     try {
-      const url = `${EXPO_PUBLIC_API_URL}/api/userbeers/`;
+      const url = `${config.apiUrl}/api/userbeers/`;
       const token = await auth.currentUser?.getIdToken();
       const response = await fetch(url, {
         method: "POST",
@@ -81,7 +81,7 @@ const BeerScreen = (props: BeerProps) => {
 
   const handleLikedPress = async () => {
     try {
-      const url = `${EXPO_PUBLIC_API_URL}/api/userbeers/`;
+      const url = `${config.apiUrl}/api/userbeers/`;
       const token = await auth.currentUser?.getIdToken();
       const response = await fetch(url, {
         method: "POST",
@@ -106,7 +106,7 @@ const BeerScreen = (props: BeerProps) => {
 
   const handleUnLikedPress = async () => {
     try {
-      const url = `${EXPO_PUBLIC_API_URL}/api/userbeers/`;
+      const url = `${config.apiUrl}/api/userbeers/`;
       const token = await auth.currentUser?.getIdToken();
       const response = await fetch(url, {
         method: "POST",
@@ -130,7 +130,7 @@ const BeerScreen = (props: BeerProps) => {
 
   const handleUnTriedPress = async () => {
     try {
-      const url = `${EXPO_PUBLIC_API_URL}/api/userbeers/${userBeer?.beer_id}`;
+      const url = `${config.apiUrl}/api/userbeers/${userBeer?.beer_id}`;
       const token = await auth.currentUser?.getIdToken();
       await fetch(url, {
         method: "DELETE",
