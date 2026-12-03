@@ -12,7 +12,7 @@ import { auth } from "../Models/firebase";
 import { useNavigation, useFocusEffect } from "@react-navigation/native";
 import { HomeProps } from "../props";
 import { User } from "../Models/SQLData";
-import { EXPO_PUBLIC_API_URL, EXPO_PUBLIC_EXPO_PROJECT_ID } from "@env";
+import { config } from "../Constants/env";
 import {
   BackgroundColor,
   MainButtonColor,
@@ -26,7 +26,7 @@ import { sendEmailVerification } from "firebase/auth";
 
 export const getUser = async (): Promise<User | undefined> => {
   try {
-    const url = `${EXPO_PUBLIC_API_URL}/api/userbyuid`;
+    const url = `${config.apiUrl}/api/userbyuid`;
     const token = await auth.currentUser?.getIdToken();
     const response = await fetch(url, {
       headers: {
@@ -53,7 +53,7 @@ async function registerForPushNotificationsAsync() {
   }
   const token = (
     await Notifications.getExpoPushTokenAsync({
-      projectId: EXPO_PUBLIC_EXPO_PROJECT_ID,
+      projectId: config.expoProjectId,
     })
   ).data;
   return token;
@@ -61,7 +61,7 @@ async function registerForPushNotificationsAsync() {
 
 const sendPushTokenToServer = async (notificationToken: string) => {
   try {
-    const url = `${EXPO_PUBLIC_API_URL}/api/notification-token`;
+    const url = `${config.apiUrl}/api/notification-token`;
     const token = await auth.currentUser?.getIdToken();
     const response = await fetch(url, {
       method: "POST",
@@ -109,7 +109,7 @@ const HomeScreen = (props: HomeProps) => {
   useFocusEffect(() => {
     const getBadgeCount = async () => {
       try {
-        const url = `${EXPO_PUBLIC_API_URL}/api/userbadges/completedcount`;
+        const url = `${config.apiUrl}/api/userbadges/completedcount`;
         const token = await auth.currentUser?.getIdToken();
         const response = await fetch(url, {
           headers: {
@@ -125,7 +125,7 @@ const HomeScreen = (props: HomeProps) => {
     getBadgeCount();
     const getLikedAndTriedBeersCount = async () => {
       try {
-        const url = `${EXPO_PUBLIC_API_URL}/api/userbeers/count`;
+        const url = `${config.apiUrl}/api/userbeers/count`;
         const token = await auth.currentUser?.getIdToken();
         const response = await fetch(url, {
           headers: {

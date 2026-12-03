@@ -14,7 +14,7 @@ import {
   Dimensions,
 } from "react-native";
 import { auth } from "../Models/firebase";
-import { EXPO_PUBLIC_API_URL } from "@env";
+import { config } from "../Constants/env";
 import { getErrorMessage } from "../utils";
 import { MainHighlightColor } from "../Styles/colors";
 import {
@@ -111,7 +111,7 @@ const CreateNewAccount = (props: CreateAccountProps) => {
         password,
       );
       const userUID = userCredentials.user.uid;
-      const url = `${EXPO_PUBLIC_API_URL}/api/users/`;
+      const url = `${config.apiUrl}/api/users/`;
       const token = await auth.currentUser?.getIdToken();
       const response = await fetch(url, {
         method: "POST",
