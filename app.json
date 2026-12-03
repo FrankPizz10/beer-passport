@@ -8,9 +8,6 @@
       "package": "com.frank_pizz10.beerpassport",
       "predictiveBackGestureEnabled": false
     },
-    "assetBundlePatterns": [
-      "**/*"
-    ],
     "extra": {
       "eas": {
         "projectId": "451c62c3-bd28-4fc1-8724-1571c640478c"
@@ -28,14 +25,14 @@
     "orientation": "portrait",
     "owner": "frank_pizz10",
     "runtimeVersion": {
-      "policy": "appVersion"
+      "policy": "fingerprint"
     },
     "scheme": "beerpassport",
     "slug": "beerpassport",
     "updates": {
       "url": "https://u.expo.dev/451c62c3-bd28-4fc1-8724-1571c640478c"
     },
-    "userInterfaceStyle": "dark",
+    "userInterfaceStyle": "light",
     "version": "1.0.12",
     "web": {
       "favicon": "./assets/BeerIcon.png"

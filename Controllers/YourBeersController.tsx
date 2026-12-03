@@ -1,6 +1,6 @@
 import { useCallback, useState } from "react";
 import { Beer, UserBeer } from "../Models/SQLData";
-import { EXPO_PUBLIC_API_URL } from "@env";
+import { config } from "../Constants/env";
 import { auth } from "../Models/firebase";
 import { useFocusEffect } from "@react-navigation/native";
 
@@ -35,8 +35,8 @@ export const useYourBeers = (userId: number | undefined) => {
 
   useFocusEffect(
     useCallback(() => {
-      const triedUrl = `${EXPO_PUBLIC_API_URL}/api/triedbeers/${userId}`;
-      const likedUrl = `${EXPO_PUBLIC_API_URL}/api/likedbeers/${userId}`;
+      const triedUrl = `${config.apiUrl}/api/triedbeers/${userId}`;
+      const likedUrl = `${config.apiUrl}/api/likedbeers/${userId}`;
       fetchBeersHelper(triedUrl, true);
       fetchBeersHelper(likedUrl, false);
     }, []),
