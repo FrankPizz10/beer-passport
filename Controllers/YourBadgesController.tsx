@@ -9,7 +9,7 @@ export const useYourBadges = (userId?: number) => {
   const fetchBadges = async () => {
     try {
       const badgesurl = userId
-        ? `${config.apiUrl}/api/userbadges/${userId}}`
+        ? `${config.apiUrl}/api/userbadges/${userId}`
         : `${config.apiUrl}/api/userbadges/`;
       const token = await auth.currentUser?.getIdToken();
       const response = await fetch(badgesurl, {
