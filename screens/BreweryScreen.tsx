@@ -1,4 +1,4 @@
-import { EXPO_PUBLIC_API_URL } from "@env";
+import { config } from "../Constants/env";
 import { BasicBeer, Brewery } from "../Models/SQLData";
 import { BreweryProps } from "../props";
 import { useEffect, useState } from "react";
@@ -24,7 +24,7 @@ const BreweryScreen = (props: BreweryProps) => {
   useEffect(() => {
     const fetchBrewery = async () => {
       try {
-        const url = `${EXPO_PUBLIC_API_URL}/api/breweries/${props.route.params.brewery_id}`;
+        const url = `${config.apiUrl}/api/breweries/${props.route.params.brewery_id}`;
         const token = await auth.currentUser?.getIdToken();
         const response = await fetch(url, {
           headers: {
@@ -41,7 +41,7 @@ const BreweryScreen = (props: BreweryProps) => {
     fetchBrewery();
     const fetchBreweryBeers = async () => {
       try {
-        const url = `${EXPO_PUBLIC_API_URL}/api/breweries/${props.route.params.brewery_id}/beers`;
+        const url = `${config.apiUrl}/api/breweries/${props.route.params.brewery_id}/beers`;
         const token = await auth.currentUser?.getIdToken();
         const response = await fetch(url, {
           headers: {
