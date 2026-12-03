@@ -78,6 +78,8 @@ npm run typecheck    # tsc --noEmit
 npm run lint         # eslint . (non-mutating)
 npm run test:config  # configuration validation scenarios
 npm run test:api     # API client + query layer scenarios (mock transport)
+npm run test:gate    # version-gate policy scenarios (fake Remote Config sources)
+npm run test:auth    # auth lifecycle + deletion scenarios (mocked Firebase/transport)
 ```
 
 ### Build profiles (EAS)
@@ -106,6 +108,8 @@ npm run typecheck
 npm run lint
 npm run test:config        # configuration validation scenarios
 npm run test:api           # API client + query layer scenarios
+npm run test:gate          # version-gate policy scenarios
+npm run test:auth          # auth lifecycle + deletion scenarios
 ```
 
 ## Project layout
@@ -117,13 +121,14 @@ npm run test:api           # API client + query layer scenarios
 | `Controllers/` | Context providers and screen controllers (auth, deep links, data) |
 | `Models/` | Legacy request helpers (`Requests.ts`, being migrated), data types (`SQLData.ts`), Firebase init (`firebase.tsx`) |
 | `api/` | Typed API client, error taxonomy, TanStack Query client/provider, lifecycle + cache-isolation wiring (P0.3) |
+| `auth/` | Session state model, profile loader, account deletion orchestration + wiring (P0.4) |
 | `features/` | Domain features on the data layer: endpoint factories, query keys, hooks, mutations (`features/beers/` is the reference implementation) |
 | `components/`, `Styles/`, `Constants/` | Shared components, style constants, asset exports; `Constants/env.ts` is the validated configuration module |
 | `assets/` | Brand assets (app icon, splash, logos) |
 | `app.json` + `app.config.ts` | Expo config: static identity/scheme/EAS project/plugins in `app.json`; environment-aware display name in `app.config.ts` |
 | `eas.json` | EAS Build profiles: `development` (dev client), `preview`, `production`, each bound to an environment and update channel |
-| `docs/` | `environments-and-builds.md`: environment/profile mapping, update and rollback procedures, dashboard setup checklist. `api-and-data.md`: API client usage, endpoint inventory, contract discrepancies, legacy migration plan |
-| `scripts/` | `test-config.mjs`: configuration validation scenarios. `test-api.mjs`: API client + query layer scenarios |
+| `docs/` | `environments-and-builds.md`: environment/profile mapping, update and rollback procedures, dashboard setup checklist. `api-and-data.md`: API client usage, endpoint inventory, contract discrepancies, legacy migration plan. `auth-and-account-deletion.md`: session states, recovery behavior, deletion ordering and limitations. `version-gate.md`: Remote Config version policy |
+| `scripts/` | `test-config.mjs`: configuration validation scenarios. `test-api.mjs`: API client + query layer scenarios. `test-gate.mjs`: version-gate scenarios. `test-auth.mjs`: auth lifecycle + deletion scenarios |
 
 Native `ios/` and `android/` folders are **generated** (Continuous Native
 Generation) and gitignored — configure native behavior in `app.json`, never

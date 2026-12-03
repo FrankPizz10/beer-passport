@@ -2,24 +2,38 @@
  * Firebase-backed auth adapter for the API client (P0.3).
  *
  * This is the ONLY place the data layer touches Firebase Auth for API
- * purposes. Identity/session state itself stays where it already lives
- * (Firebase Auth + `Controllers/AuthContext.tsx`); this adapter merely
- * answers "what is the current ID token / UID" for the client and the
- * query-key scoping. The full authentication remediation is P0.4.
+ * purposes. Identity/session state itself lives in Firebase Auth plus
+ * the explicit session model (`auth/session.ts`, surfaced by
+ * `Controllers/AuthContext.tsx`); this adapter merely answers "what is
+ * the current ID token / UID" for the client and the query-key
+ * scoping.
+ *
+ * P0.4: the adapter reads the Auth instance through
+ * `getAuthInstance()` and subscribes through
+ * `onFirebaseAuthStateChanged`, so a Firebase initialization failure
+ * degrades to "no token" (the client raises its typed `authentication`
+ * error before any request) instead of dereferencing an undefined
+ * `auth`. Token expiry is handled by the client: on a 401 it asks this
+ * provider for a force-refreshed token exactly once (see
+ * `api/client.ts`); a refresh failure surfaces as a typed error and
+ * never signs the user out — the session belongs to Firebase, not to
+ * the API layer.
  */
 import { useEffect, useState } from "react";
-import { onAuthStateChanged } from "firebase/auth";
-import { auth } from "../Models/firebase";
+import {
+  getAuthInstance,
+  onFirebaseAuthStateChanged,
+} from "../Models/firebase";
 import type { AuthTokenProvider } from "./types";
 
 export const firebaseAuthTokenProvider: AuthTokenProvider = {
   async getIdToken(forceRefresh = false) {
-    const user = auth.currentUser;
+    const user = getAuthInstance()?.currentUser;
     if (!user) return null;
     return user.getIdToken(forceRefresh);
   },
   getCurrentUserId() {
-    return auth.currentUser?.uid ?? null;
+    return getAuthInstance()?.currentUser?.uid ?? null;
   },
 };
 
@@ -30,10 +44,10 @@ export const firebaseAuthTokenProvider: AuthTokenProvider = {
  */
 export function useAuthUid(): string | null {
   const [uid, setUid] = useState<string | null>(
-    () => auth.currentUser?.uid ?? null,
+    () => getAuthInstance()?.currentUser?.uid ?? null,
   );
   useEffect(() => {
-    const unsubscribe = onAuthStateChanged(auth, (user) => {
+    const unsubscribe = onFirebaseAuthStateChanged((user) => {
       setUid(user?.uid ?? null);
     });
     return unsubscribe;
