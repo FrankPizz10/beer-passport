@@ -77,6 +77,7 @@ npm run web          # web target via Metro
 npm run typecheck    # tsc --noEmit
 npm run lint         # eslint . (non-mutating)
 npm run test:config  # configuration validation scenarios
+npm run test:api     # API client + query layer scenarios (mock transport)
 ```
 
 ### Build profiles (EAS)
@@ -104,6 +105,7 @@ npx expo-doctor            # project health checks
 npm run typecheck
 npm run lint
 npm run test:config        # configuration validation scenarios
+npm run test:api           # API client + query layer scenarios
 ```
 
 ## Project layout
@@ -113,13 +115,15 @@ npm run test:config        # configuration validation scenarios
 | `App.tsx`, `index.ts` | App entry: navigation container, providers, root component registration |
 | `screens/` | Route screens (React Navigation native-stack + bottom-tabs) |
 | `Controllers/` | Context providers and screen controllers (auth, deep links, data) |
-| `Models/` | API client (`Requests.ts`), data types (`SQLData.ts`), Firebase init (`firebase.tsx`) |
+| `Models/` | Legacy request helpers (`Requests.ts`, being migrated), data types (`SQLData.ts`), Firebase init (`firebase.tsx`) |
+| `api/` | Typed API client, error taxonomy, TanStack Query client/provider, lifecycle + cache-isolation wiring (P0.3) |
+| `features/` | Domain features on the data layer: endpoint factories, query keys, hooks, mutations (`features/beers/` is the reference implementation) |
 | `components/`, `Styles/`, `Constants/` | Shared components, style constants, asset exports; `Constants/env.ts` is the validated configuration module |
 | `assets/` | Brand assets (app icon, splash, logos) |
 | `app.json` + `app.config.ts` | Expo config: static identity/scheme/EAS project/plugins in `app.json`; environment-aware display name in `app.config.ts` |
 | `eas.json` | EAS Build profiles: `development` (dev client), `preview`, `production`, each bound to an environment and update channel |
-| `docs/` | `environments-and-builds.md`: environment/profile mapping, update and rollback procedures, dashboard setup checklist |
-| `scripts/` | `test-config.mjs`: configuration validation scenario tests |
+| `docs/` | `environments-and-builds.md`: environment/profile mapping, update and rollback procedures, dashboard setup checklist. `api-and-data.md`: API client usage, endpoint inventory, contract discrepancies, legacy migration plan |
+| `scripts/` | `test-config.mjs`: configuration validation scenarios. `test-api.mjs`: API client + query layer scenarios |
 
 Native `ios/` and `android/` folders are **generated** (Continuous Native
 Generation) and gitignored — configure native behavior in `app.json`, never

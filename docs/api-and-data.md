@@ -1,0 +1,325 @@
+# API client and data layer
+
+How the app talks to the BeerPassport API (established in P0.3). Read this
+before adding an endpoint, a query, or a mutation — and before touching
+`api/`, `features/`, or `Models/Requests.ts`.
+
+The layering (hub decision §13.1): **screens consume domain hooks; hooks
+consume TanStack Query; Query consumes the typed API client.** New code
+must not call `fetch` directly, and must not add new functions to
+`Models/Requests.ts` (the legacy module; see "Remaining legacy migration"
+below).
+
+```
+screens ──> features/<domain>/hooks.ts ──> @tanstack/react-query
+                                              │            │
+                                     features/<domain>/api.ts
+                                              │
+                                         api/client.ts ──> api/errors.ts
+                                              │
+                              api/auth.ts (Firebase ID token adapter)
+                              Constants/env.ts (base URL, P0.2)
+```
+
+## The API client (`api/client.ts`)
+
+`ApiClient` wraps native `fetch` (no Axios). The app-wide instance is
+`api` in `api/index.ts`, wired to `config.apiUrl` from
+`Constants/env.ts` and to the Firebase token adapter. Everything is
+dependency-injected, which is what the tests in `scripts/test-api.mjs`
+use with a mock transport.
+
+```ts
+import { api } from "../api";
+
+const beer = await api.get<BeerResponse>(`/api/beers/${id}`, {
+  query: { includeBrewery: true },
+  schema: beerSchema,          // runtime validation (Zod)
+  signal,                      // caller cancellation (Query passes its own)
+});
+```
+
+Behavior guarantees:
+
+- **Auth.** Authenticated requests (the default) fetch a Firebase ID
+  token through the adapter in `api/auth.ts`. If there is no token, the
+  request fails with an `authentication` error BEFORE any network call.
+  `Bearer undefined` — a real V1 bug, produced by `"Bearer " + token`
+  when `auth.currentUser` was null — is impossible by construction.
+- **401 handling.** On an HTTP 401 the client force-refreshes the token
+  ONCE and retries the request ONCE, only for idempotent methods
+  (GET/HEAD) or requests that opt in with `retryOnAuthRefresh: true`
+  (reserved for server operations that are idempotent in effect, like
+  the userbeers upsert). If the refresh fails or returns the same token,
+  the original 401 surfaces. There are no retry loops.
+- **Status validation.** Every response status is checked and mapped
+  onto the error taxonomy below — including the backend's
+  application-level errors: a body of `{ Error: "..." }` is a failure
+  both with an error status AND inside an HTTP 200.
+- **Timeouts and cancellation.** Default timeout 15s per request
+  (override with `timeoutMs`); caller AbortSignals are honored and
+  distinguished from timeouts (`cancelled` vs `timeout` errors). The
+  timeout and the caller's signal stay armed until the response body
+  has been fully read, not just until `fetch()` returns headers, so a
+  body that stalls mid-download still maps to `timeout` (or
+  `cancelled` when the caller aborts during the read) instead of
+  hanging forever. Timer and listener cleanup happens once per attempt,
+  after the body is consumed or the attempt fails; each 401-retry
+  attempt gets its own full window.
+- **No logging, no leaks.** The client never logs. `ApiError` carries
+  only the kind, the HTTP status, and the server's own short error
+  message — never tokens, headers, request bodies, or payloads.
+
+### Error taxonomy (`api/errors.ts`)
+
+| Kind | Meaning | Query auto-retry? |
+|---|---|---|
+| `network` | Transport failure (offline, DNS, TLS) | Yes (max 2) |
+| `timeout` | Exceeded the request timeout | Yes |
+| `cancelled` | Caller/Query aborted the request | No |
+| `authentication` | No token, token retrieval failed, or HTTP 401 | No |
+| `authorization` | HTTP 403 (e.g. a private account) | No |
+| `notFound` | HTTP 404 | No |
+| `validation` | HTTP 400/422, unparseable JSON, or a response failing its Zod schema | No |
+| `rateLimit` | HTTP 429 (`retryAfterMs` set from Retry-After) | Yes, honoring Retry-After |
+| `server` | HTTP 5xx | Yes |
+| `application` | `{ Error }` body inside an HTTP 200 | No |
+| `unexpected` | Any other non-2xx status | No |
+
+The server sends errors as `{ Error: "..." }` from route handlers and
+`{ message: "..." }` from the auth middleware; the client reads both.
+
+### Client metadata headers — pending agreement
+
+The plan is for the app to report its version with requests (adoption
+measurement now, the P0.3a version gate later), but **no header name has
+been agreed with the backend, and the server currently reads none**.
+`api/metadata.ts` collects version/build/platform from
+`expo-application` and the client accepts an injectable header provider,
+but the provider currently sends nothing. When the backend agrees a
+name, sending it is a one-line change in `api/metadata.ts` — do not
+invent a header name anywhere else.
+
+## TanStack Query setup (`api/queryClient.ts`, `api/QueryProvider.tsx`)
+
+- One `QueryClient`, created by `createQueryClient()`, provided at the
+  app root by `QueryProvider` (mounted in `App.tsx`). The cache is
+  **memory-only — never persisted to device storage**.
+- Defaults: `staleTime` 60s, `gcTime` 10 minutes, query retries per the
+  table above (exponential backoff from 1s, capped at 30s; Retry-After
+  wins on 429s), **mutation retries: 0** (mutations are not assumed
+  idempotent; the client's 401-refresh retry is the only bounded retry).
+- Lifecycle (`api/lifecycle.ts`, per the official TanStack Query React
+  Native guide): `focusManager` is driven by AppState (stale queries
+  refetch on return to foreground; nothing refetches while backgrounded),
+  and `onlineManager` by `expo-network` (queries pause offline, stale
+  ones refetch on reconnect). No polling anywhere. Subscriptions are
+  removed when the provider unmounts.
+
+### Query keys (`features/beers/keys.ts`)
+
+Keys come only from the factories — never hand-assembled — so prefix
+invalidation stays predictable:
+
+- Catalog data is global: `beerKeys.detail(id)` → `["beers","detail",id]`,
+  `collectionKeys.*` likewise.
+- User data is scoped by Firebase UID: `userKeys.userBeer(uid, beerId)` →
+  `["user", uid, "userBeers", beerId]`, with `userKeys.root(uid)` as the
+  prefix covering everything derived from that user's state (tried/liked
+  lists, counts, badges).
+
+### Cache isolation (`api/cacheIsolation.ts`)
+
+User-specific hooks take their UID from `useAuthUid()` (`api/auth.ts`)
+and are `enabled` only when signed in. On sign-out or account switch,
+the provider's auth listener cancels all in-flight queries and clears
+the entire cache: a previous user's data — including a late response
+from their session, which is aborted through the client's signal
+plumbing — can never surface for the next user. Session state itself
+stays in Firebase Auth + AuthContext; only the server-state cache is
+managed here. (Full auth remediation is P0.4.)
+
+### Adding a query or mutation
+
+1. Add the endpoint function to `features/<domain>/api.ts` via
+   `createBeersApi`-style factory: path + method + Zod schema from
+   `api/schemas/`, built on the injected client. Preserve the current
+   backend contract exactly (paths, parameters, body shape); document
+   discrepancies instead of silently "fixing" them here.
+2. Add keys to the domain's `keys.ts` factory.
+3. Add the hook to `features/<domain>/hooks.ts` (`useQuery` with the
+   factory key and the Query `signal`; `enabled: uid !== null` for
+   user-specific data). Put mutation cache logic in
+   `features/<domain>/mutations.ts` so it stays headlessly testable.
+4. Optimistic updates: only the current user's own rows, only when
+   trivially reversible, always with rollback on error. **Badges,
+   stamps, completion, counts, and lists are server-authoritative** —
+   invalidate and refetch them; never fabricate them optimistically.
+5. Extend `scripts/test-api.mjs` when the new behavior is testable
+   headlessly.
+
+### Representative implementation (this PR)
+
+`features/beers/` demonstrates the full pattern against live contracts:
+
+- `useBeer(beerId)` — GET `/api/beers/:id` with brewery+style, schema
+  validated, 5-minute stale time. Consumed by `screens/BeerScreen.tsx`.
+- `useUserBeer(beerId)` — GET `/api/userbeer/:beer_id`; the backend's
+  404 ("not tried yet") is mapped to `null` at the domain layer.
+- `useSetUserBeer()` — POST `/api/userbeers/` (the Tried/Liked upsert).
+  Optimistic only for flipping `liked` on an existing cached row;
+  creation is not optimistic (there is no row to show until the server
+  answers); the server row replaces the cache on success; on settle,
+  all user-scoped caches and collection keys are invalidated.
+- `useRemoveUserBeer()` — DELETE `/api/userbeers/:beer_id` (un-try),
+  with an optimistic clear of the user's own row and rollback on error.
+- `screens/BeerScreen.tsx` surfaces all of these states: a loading
+  indicator while the beer loads, a recoverable error view (message +
+  Retry wired to `refetch`) when either read fails (a userBeer 404 is
+  not an error — it is the normal untried state), the mutation error
+  message below the Try/Like buttons when a mutation fails, and the
+  buttons disabled while a mutation is in flight so a double tap
+  cannot double-submit. No query or mutation error is swallowed.
+
+## Endpoint inventory (audited in P0.3)
+
+Every call the app makes today. All endpoints require a Firebase Bearer
+token except the root connectivity check and `/userexists/`. "Legacy"
+means the call still goes through `Models/Requests.ts` or an inline
+`fetch` in a screen/controller; "Client" means it runs on the new layer.
+
+| Method & path | Used by | Returns | Layer |
+|---|---|---|---|
+| GET `/api/beers/:id?includeBrewery&includeStyle` | BeerScreen | Beer row + brewery/style | **Client** |
+| GET `/api/userbeer/:beer_id` | BeerScreen | UserBeer row (404 if none) | **Client** |
+| POST `/api/userbeers/` `{beer_id, liked, collection_id}` | BeerScreen (Try/Like) | UserBeer row (upsert) | **Client** |
+| DELETE `/api/userbeers/:beer_id` | BeerScreen (un-try) | Deleted row | **Client** |
+| GET `/api/beers/basic` | Requests.fetchAllBeers | BasicBeer[] | Legacy |
+| GET `/api/beers/newest` | Requests.fetchNewestBeer | `{ lastMod }` | Legacy |
+| POST `/api/beers/cat` `{cat}` | CategoryController | Beer[] | Legacy |
+| GET `/api/beers/:id/collections/` | Requests.fetchCollectionBeersByBeerId | CollectionBeer[] | Legacy |
+| GET `/api/collections` | Requests.fetchAllCollections | Collection[] | Legacy |
+| GET `/api/collections/:id` | Requests.fetchCollection | Collection | Legacy |
+| GET `/api/collections/:id/beers/` | Requests.fetchCollectionBeersByCollectionId | CollectionBeer[] | Legacy |
+| GET `/api/collectionbeer/:collection_id/:beer_id` | Requests.fetchCollectionBeer | CollectionBeer | Legacy |
+| GET `/api/breweries/basic` | Requests.fetchAllBreweries | BasicBrewery[] | Legacy |
+| GET `/api/breweries/popular` | Requests.fetchMostPopularBreweries | BasicBrewery[] | Legacy |
+| GET `/api/breweries/:id` | BreweryScreen | Brewery | Legacy |
+| GET `/api/breweries/:id/beers` | BreweryScreen | Beer[] | Legacy |
+| GET `/api/categories` | SearchScreen | Category[] | Legacy |
+| GET `/api/categories/:id` | CategoryScreen | Category | Legacy |
+| GET `/api/categories/:id/beers` | CategoryScreen | Beer[] | Legacy |
+| GET `/api/userbeers/:id` | (list variant; see discrepancies) | UserBeer[] | Legacy |
+| GET `/api/userbeers/count` | HomeScreen | `{ likedBeersCount, triedBeersCount }` | Legacy |
+| GET `/api/triedbeers/:userId` | YourBeersController | Tried beer rows | Legacy |
+| GET `/api/likedbeers/:userId` | YourBeersController | Liked beer rows | Legacy |
+| GET `/api/userbadges/:userId`, GET `/api/userbadges/` | YourBadgesController | Badge rows | Legacy |
+| GET `/api/userbadges/completedcount` | HomeScreen | `{ badgeCount }` | Legacy |
+| GET `/api/toplikedbeers` | SearchScreen | Beer[] | Legacy |
+| GET `/api/users` | Requests.fetchAllUsers | User[] | Legacy |
+| GET `/api/users/:id` | Requests.fetchUserById | User | Legacy |
+| GET `/api/userbyname/:userName` | Requests.fetchUserByUserName | User | Legacy |
+| GET `/api/userbyuid` | HomeScreen.getUser | User (current) | Legacy |
+| POST `/api/users/` | CreateNewAccount | Created user | Legacy |
+| PATCH `/api/users/email` `{email}` | Requests.updateEmailInDB | User | Legacy |
+| DELETE `/api/users/` | Requests.deleteAccount | — | Legacy (P0.4) |
+| GET `/api/friends/` | Requests.fetchFriends | Friend[] | Legacy |
+| GET `/api/friends/:user2` | OtherUserScreen | Friend status | Legacy |
+| POST `/api/friends/:user2` | Requests.addFriend | Pair row, or 202 + request row for private targets | Legacy |
+| DELETE `/api/friends/:user2` | Requests.removeFriend | — | Legacy |
+| GET `/api/notifications` | Requests.fetchNotifications | Notification[] | Legacy |
+| GET `/api/notifications/unviewed` | BottomTabNavigator | Unviewed notifications | Legacy |
+| POST `/api/notifications/view` | BottomTabNavigator | — | Legacy |
+| POST `/api/notification-token` | HomeScreen | — | Legacy |
+| POST `/userexists/` `{email, user_name}` | AuthContext.checkUserExists | `{ exists, type }` | Legacy (P0.4) |
+| GET `/` | Requests.checkServerConnected | Connectivity probe (no auth) | Legacy |
+
+## Contract discrepancies found in the audit
+
+Documented, not silently changed. The new layer handles D1–D4; the rest
+are preserved legacy behavior until their owning work package fixes them.
+
+- **D1 — Wrong "not found" signal in legacy code.** Legacy read
+  functions check HTTP 204 for missing beers/user-beers/collections,
+  but the server returns **404 with `{ Error: "..." }`**. Legacy code
+  then parsed the error body and returned it cast as the entity — an
+  `{ Error }` object could be rendered as a Beer. The client maps 404
+  to a `notFound` error; `getUserBeer` maps it to `null` (not tried).
+- **D2 — Two error body conventions.** Route handlers send
+  `{ Error: string }`; the auth middleware sends `{ message: string }`
+  (401/403/500). The client reads both.
+- **D3 — Application errors inside HTTP 200.** The backend's
+  `{ Error }` convention appears without an error status on some paths;
+  the client treats any 2xx `{ Error }` body as an `application` error
+  rather than data.
+- **D4 — `upc` type drift.** `Models/SQLData.ts` declares `upc: number`;
+  the current database schema stores it as a string (hub decision 002,
+  fix F-2). The beer schema accepts both.
+- **D5 — `collection_id` is sent but ignored.** The legacy Try/Like
+  request (and now the client, preserving the shape) sends
+  `collection_id`, but the current `POST /api/userbeers/` route's upsert
+  takes only `beer_id` + `liked`. If per-collection attribution is
+  expected, that is a backend change; the frontend keeps sending the
+  legacy shape meanwhile.
+- **D6 — Friend requests on private accounts are invisible in V1.**
+  Since the server-side privacy work, `POST /api/friends/:user2` can
+  return **202 with a follow-request row** instead of creating the pair.
+  Legacy `addFriend` discards the body and assumes success. Preserved
+  for now; the friends migration must surface the pending state.
+- **D7 — Overlapping read endpoints.** `/api/userbeers/:id` (list),
+  `/api/triedbeers/:id`, and `/api/likedbeers/:id` overlap; the frontend
+  uses all three in different places. No contract change proposed here.
+- **D8 — `/userexists/` lives outside `/api`.** Every other endpoint is
+  under `/api`; the account-existence check is not. It works (the server
+  mounts it there) but is an inconsistency to align in P0.4.
+- **D9 — Account deletion does not verify success (P0.4).**
+  `Requests.deleteAccount` deletes the database user without checking
+  the response status, then deletes the Firebase user regardless of the
+  API result. Untouched here by design; §14 assigns the recoverable
+  deletion orchestration to P0.4.
+- **D10 — No version metadata contract yet.** See "Client metadata
+  headers" above.
+- **D11 — Legacy error handling is inconsistent.** In `Requests.ts`,
+  some functions throw raw failures (no try/catch at all) while others
+  catch, `console.log`, and return `undefined`;
+  `updateEmailInDB` even throws inside its own try and swallows the
+  throw in its catch, so callers cannot distinguish failure from
+  success. The client layer's typed errors replace this pattern as
+  endpoints migrate.
+
+## Remaining legacy migration
+
+Everything marked "Legacy" in the inventory still runs on
+`Models/Requests.ts` or inline `fetch`. Suggested order (each is a small
+follow-up PR on this layer, not a rewrite):
+
+1. HomeScreen reads (`/api/userbyuid`, counts, badge count) — they gate
+   the signed-in experience and feed AuthContext.
+2. YourBeers / YourBadges controllers (tried/liked lists, badges) —
+   natural Query consumers, invalidated by the tried mutation already.
+3. Search and catalog lists (beers/basic, categories, breweries,
+   toplikedbeers) — mostly staleTime-friendly catalog queries.
+4. Collections screens (collection detail + beers).
+5. Notifications (list, unviewed, view) and the push-token post.
+6. Friends and user search (must handle D6's 202 state).
+7. Account creation, email update, `/userexists/`, and account deletion
+   — **with P0.4**, not before: they are entangled with the auth flows
+   that P0.4 remediates.
+
+## Tests
+
+`npm run test:api` (scripts/test-api.mjs) compiles the data-layer
+modules standalone and runs 38 headless scenarios against a mock
+transport: success, status mapping (401/403/404/400/429/5xx), the
+200-with-`{ Error }` case, missing token (transport never called),
+401 refresh success/failure, non-idempotent 401 not retried, malformed
+JSON, schema failure, network/timeout/cancellation (including a body
+that stalls after headers, for both the timeout and the caller-abort
+cases), Retry-After
+parsing, retry-policy bounds, query caching and invalidation,
+offline retry bounds and recovery, optimistic rollback (set + remove),
+server-row storage on success, derived-cache invalidation, cache
+isolation on account switch, and the late-response-from-a-previous-
+session case. The lifecycle wiring (`api/lifecycle.ts`) imports React
+Native and is verified by typecheck and the provider's construction,
+not headlessly.

@@ -60,6 +60,18 @@ the hub rules and Frank's direct instructions win.
   update channels are defined in `eas.json` and documented in
   `docs/environments-and-builds.md`; application identifiers never vary by
   environment.
+- **Data layer (P0.3):** all API traffic goes through the typed client in
+  `api/` and TanStack Query domain hooks in `features/<domain>/`
+  (see `docs/api-and-data.md`). Never call `fetch` directly in screens,
+  controllers, or new modules, and never add new functions to the legacy
+  `Models/Requests.ts` — migrate its endpoints onto the client instead.
+  Query keys come only from the factories in `features/<domain>/keys.ts`;
+  user-specific keys are scoped by Firebase UID. Never fabricate
+  server-authoritative state (badges, stamps, completion) optimistically,
+  and never persist the query cache to device storage. Do not invent
+  backend header names, versioned paths, or response fields: preserve
+  the current contract and document discrepancies in
+  `docs/api-and-data.md`.
 
 ## Before pushing (run the checks)
 
@@ -70,6 +82,7 @@ npx expo-doctor
 npm run typecheck   # tsc --noEmit
 npm run lint        # eslint . (non-mutating)
 npm run test:config # configuration validation scenarios
+npm run test:api    # API client + query layer scenarios (mock transport)
 ```
 
 Report exactly which checks ran and their outcomes. If a check cannot run in

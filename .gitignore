@@ -49,3 +49,6 @@ firebase-debug.log
 
 # config test scratch output (scripts/test-config.mjs, normally self-cleaning)
 .tmp-config-test/
+
+# api test scratch output (scripts/test-api.mjs, normally self-cleaning)
+.tmp-api-test/
