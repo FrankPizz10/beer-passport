@@ -19,7 +19,7 @@
  */
 
 export interface ConnectivitySnapshot {
-  /** False only when the device reports no connection at all. */
+  /** False when the device reports no network connection. */
   isConnected: boolean | null;
   /** False when connected to a network with no internet route. */
   isInternetReachable: boolean | null;
@@ -42,12 +42,15 @@ export function toConnectivitySnapshot(state: {
 }
 
 /**
- * Offline means "definitely no connection". An unknown (null) state
- * is NOT offline: the app assumes connectivity until told otherwise,
- * matching the onlineManager seeding in `api/lifecycle.ts`.
+ * Offline means the device has no network connection or explicitly
+ * cannot reach the internet. Unknown readings remain online so a failed
+ * reachability probe does not strand the app in offline mode.
  */
 export function isOffline(snapshot: ConnectivitySnapshot): boolean {
-  return snapshot.isConnected === false;
+  return (
+    snapshot.isConnected === false ||
+    snapshot.isInternetReachable === false
+  );
 }
 
 export function didTransitionToOffline(
@@ -61,5 +64,9 @@ export function didTransitionToOnline(
   previous: ConnectivitySnapshot,
   next: ConnectivitySnapshot,
 ): boolean {
-  return isOffline(previous) && next.isConnected === true;
+  return (
+    isOffline(previous) &&
+    !isOffline(next) &&
+    (next.isConnected === true || next.isInternetReachable === true)
+  );
 }
