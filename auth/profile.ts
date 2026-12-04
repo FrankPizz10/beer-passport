@@ -17,7 +17,7 @@
  *
  * This module is free of Firebase/React Native imports (the fetcher is
  * injected) so the behavior is headlessly testable; the app wiring
- * lives in `Controllers/AuthContext.tsx`.
+ * lives in `auth/AuthContext.tsx`.
  */
 
 /** The backend user row, as returned by `GET /api/userbyuid`. */

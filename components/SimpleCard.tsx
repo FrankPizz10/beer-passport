@@ -1,5 +1,5 @@
 import { Text, View, TouchableOpacity } from "react-native";
-import { standardStyles } from "../Styles/styles";
+import { standardStyles } from "../theme/styles";
 
 type CardT = {
   id: number;
