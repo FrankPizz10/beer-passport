@@ -1,0 +1,8 @@
+# Maestro launch smoke flow — iOS (P0.7). See launch-android.yaml
+# for the shared rationale; only the app id differs (iOS bundle ID).
+appId: com.beerpassport
+---
+- launchApp
+- extendedWaitUntil:
+    visible: "BEER PASSPORT"
+    timeout: 30000

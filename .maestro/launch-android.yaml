@@ -1,0 +1,24 @@
+# Maestro launch smoke flows (P0.7).
+#
+# Each flow launches the installed dev client and asserts the first
+# stable signed-out surface: the "BEER PASSPORT" wordmark, which is
+# present on the version-gate checking view and in the app header
+# above the login screen. No sign-in, no network data, no production
+# backend interaction beyond what a cold launch does.
+#
+# The two platforms need separate files because the app id differs:
+# Android uses the package name, iOS the bundle ID. App identity is
+# frozen by AGENTS.md; do not "unify" these ids.
+#
+# Run locally against a booted emulator/simulator with the dev
+# client installed:
+#   maestro test .maestro/launch-android.yaml
+#   maestro test .maestro/launch-ios.yaml
+# Or via the manual "Smoke (Maestro, manual)" GitHub workflow.
+# Prerequisites and blockers: docs/ci-and-testing.md.
+appId: com.frank_pizz10.beerpassport
+---
+- launchApp
+- extendedWaitUntil:
+    visible: "BEER PASSPORT"
+    timeout: 30000
