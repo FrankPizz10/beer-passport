@@ -11,8 +11,9 @@
  * - Below `minimum_version`, the blocking update screen renders
  *   INSTEAD of the children, so the navigation tree — and with it all
  *   deep-link handling — is never mounted. A deep link cannot bypass
- *   the gate; the existing providers handle the link normally once
- *   the app is allowed in (the OS / React Navigation retain it).
+ *   the gate; the P0.5 intake (mounted above the gate) captures and
+ *   holds the link, and the deep-link coordinator delivers it once
+ *   the app is allowed in.
  * - Between minimum and latest, the app renders with a dismissible
  *   update banner over it.
  * - At or above latest (and on ANY failure anywhere in the check), the
@@ -32,7 +33,9 @@
  */
 import React, {
   ReactNode,
+  createContext,
   useCallback,
+  useContext,
   useEffect,
   useRef,
   useState,
@@ -56,6 +59,25 @@ const OPEN_EVALUATION: GateEvaluation = {
   policy: DEFAULT_POLICY,
   installedVersion: "",
 };
+
+/**
+ * The gate's PUBLIC render state (added in P0.5). Consumers that must
+ * coordinate with the gate — the deep-link pipeline is the first —
+ * read this context instead of reaching into the gate's internals.
+ * The value is exactly the `GateRender` the gate computed for itself:
+ * "loading" | "blocked" | "app" | "app-with-prompt". Note the context
+ * is provided on every branch, including "blocked", but the blocked
+ * branch renders no children, so consumers observe the blocked state
+ * by being unmounted (their cleanup runs) and observe recovery by
+ * remounting under "app" / "app-with-prompt".
+ */
+const VersionGateContext = createContext<
+  ReturnType<typeof resolveGateRender>
+>("loading");
+
+export function useVersionGateRender(): ReturnType<typeof resolveGateRender> {
+  return useContext(VersionGateContext);
+}
 
 export function VersionGate({ children }: { children: ReactNode }) {
   const [evaluation, setEvaluation] = useState<GateEvaluation | null>(null);
@@ -120,27 +142,33 @@ export function VersionGate({ children }: { children: ReactNode }) {
   });
 
   if (render === "loading") {
-    return <GateCheckingView />;
+    return (
+      <VersionGateContext.Provider value={render}>
+        <GateCheckingView />
+      </VersionGateContext.Provider>
+    );
   }
 
   if (render === "blocked" && evaluation !== null) {
     return (
-      <UpdateRequiredScreen
-        policy={evaluation.policy}
-        installedVersion={evaluation.installedVersion}
-        rechecking={rechecking}
-        onRecheck={() => {
-          void runCheck();
-        }}
-        onUpdate={() => {
-          void Linking.openURL(evaluation.policy.updateUrl);
-        }}
-      />
+      <VersionGateContext.Provider value={render}>
+        <UpdateRequiredScreen
+          policy={evaluation.policy}
+          installedVersion={evaluation.installedVersion}
+          rechecking={rechecking}
+          onRecheck={() => {
+            void runCheck();
+          }}
+          onUpdate={() => {
+            void Linking.openURL(evaluation.policy.updateUrl);
+          }}
+        />
+      </VersionGateContext.Provider>
     );
   }
 
   return (
-    <>
+    <VersionGateContext.Provider value={render}>
       {children}
       {render === "app-with-prompt" && evaluation !== null && (
         <UpdateAvailableBanner
@@ -153,6 +181,6 @@ export function VersionGate({ children }: { children: ReactNode }) {
           }}
         />
       )}
-    </>
+    </VersionGateContext.Provider>
   );
 }
