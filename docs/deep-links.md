@@ -191,3 +191,126 @@ contents live in `docs/deep-link-association/`:
 5. Store-signed link check (after a store build exists): links must
    be re-verified against the store-signed binary, whose signing
    identity is what both association files describe.
+
+## Companion website requirements (hub PR #24)
+
+Hub PR #24 ("docs: add social sign-in and styling system to P0",
+merged 2026-12-04) expanded the P0.5 row of
+`operations/BeerPassport_P0_Implementation.md`: the website is part
+of P0.5 scope, not an afterthought. Its words: the site must "host
+raw association files and provide minimum support, privacy, terms,
+account-deletion, and share landing pages on the existing site", and
+§14.5 adds: "raw, correctly served AASA and Android asset-links
+JSON; public privacy, terms, support, and account-deletion
+information; and useful beer/collection share landing pages with
+app-opening and browser fallbacks... Avoid redirects or HTML
+wrappers on association JSON endpoints." The plan's sequencing note
+states it plainly: "Link association hosting, public
+compliance/support pages, and recoverable account deletion are
+cross-repo dependencies, not frontend-only fixes."
+
+The website is `FrankPizz10/beer-passport-web`: a Vite + React SPA
+(react-router) deployed to Netlify as `web.beer-passport.com`. Its
+only Netlify configuration in-repo is `public/_redirects` with a
+single **unforced** catch-all (`/* /index.html 200`), so files that
+actually exist in `public/` are served as files and only missing
+paths fall through to the SPA. There is no `netlify.toml` and no
+`_headers` file. Inspected 2026-12-04.
+
+### (a) Association-file hosting: requirements and status
+
+Requirements: both files served as raw JSON at their
+`/.well-known/` paths, `application/json`, no redirect, no HTML
+wrapper (see "Association files the website must serve" above for
+the canonical contents).
+
+How the site serves them today (repo inspection, 2026-12-04):
+
+- The AASA exists as a real static file,
+  `public/.well-known/apple-app-site-association`, with the correct
+  appID but only the `/beers/*` path. Because the file exists, the
+  unforced catch-all does not swallow it; this is the file behind
+  the live status recorded above (valid JSON, `text/plain`).
+- The app also carries a React-route fallback: `src/App.tsx` routes
+  `/apple-app-site-association` and
+  `/.well-known/apple-app-site-association` to a `Rewriter` page
+  that renders `src/assets/apple-app-site-association.json` inside
+  a `<pre>` (an HTML wrapper, and the stale single-path content).
+  This is the "association document served through a React route"
+  PR #24 calls out. It only renders if the SPA fallback ever serves
+  those paths, but it must not be the mechanism of record.
+- `assetlinks.json` does not exist anywhere in the repo, so the
+  catch-all serves `index.html` for it (the live status above).
+
+Web-repo changes specified for the companion branch
+(`feature/p05-association-files` in `beer-passport-web`):
+
+1. Replace the contents of
+   `public/.well-known/apple-app-site-association` with the
+   canonical five-path file from `docs/deep-link-association/`.
+2. Add `public/.well-known/assetlinks.json` with the canonical
+   contents from `docs/deep-link-association/`.
+3. Add `public/_headers` setting `Content-Type: application/json`
+   for both `/.well-known/` paths (the AASA filename has no `.json`
+   extension, so the header rule is what fixes today's
+   `text/plain`).
+4. Sync `src/assets/apple-app-site-association.json` to the same
+   canonical contents so the legacy React-route fallback can never
+   serve stale single-path data.
+5. No `_redirects` change: the catch-all is unforced, so real files
+   win. Never add the force flag (`200!`) to that rule; it would
+   swallow the association files into the SPA.
+
+Status: **specified, not yet landed.** As of 2026-12-04 these
+changes exist on no web branch; preparing them was blocked during
+the P0.5 companion pass and they remain an owner-executed (or
+owner-approved) web-repo change. Remaining owner-side items after
+the web branch lands:
+
+- Replace the `REPLACE_WITH_PLAY_APP_SIGNING_SHA256_FINGERPRINT`
+  placeholder in `assetlinks.json` with the real Play App Signing
+  certificate SHA-256 (Play Console > Release > Setup > App
+  signing). Until then Android App Links cannot verify, no matter
+  how correct everything else is. The Apple Team ID is **not** a
+  blocker: `29QUQCCQ87` is confirmed by the file the site already
+  serves.
+- Deploy the web branch on Netlify (owner's action) and re-run the
+  `curl` checks in the verification checklist above against the
+  live well-known URLs.
+- Confirm Netlify serves the `_headers` rules as expected in the
+  production deploy context (no plan or config blocker is known;
+  this is a verify-after-deploy item, along with CDN cache
+  behavior on the well-known paths).
+
+### (b) Tracked website page requirements (PR #24) — not implemented by P0.5
+
+These pages are required by store policy and by the share-link
+flow. P0.5 tracks and validates them; it does **not** build them
+(beyond the association files above). Status per the 2026-12-04
+web-repo inspection (the site has exactly two pages today: the
+home/download page and the AASA `Rewriter`):
+
+| Page | Purpose in the link / store flow | Status |
+| --- | --- | --- |
+| Privacy policy | Required by both stores' listings; linked from the store pages and the app. | **Absent** — no route or page in the web repo. |
+| Terms of service | Store listing and account terms surface. | **Absent**. |
+| Support | Public support/contact page both stores expect; destination for users who hit a bad or unsupported link in a browser. | **Absent**. |
+| Account deletion | Google Play requires a web account-deletion page/URL for apps with account creation; it is also the browser-side companion to the in-app P0.4 deletion flow. | **Absent**. |
+| Beer share landing page | Browser fallback when a `/beers/<id>` link is opened without the app: show the beer and offer the app-open/store path instead of a generic page. | **Partial** — `/beers/*` routes to the generic home/download page (store buttons, no beer content, no per-beer app-open affordance). |
+| Collection share landing page | Same fallback role for `/collections/<id>` links. | **Absent** — no `/collections/*` route exists; the path falls through to the SPA shell. |
+
+### (c) Cross-repo dependency
+
+Mobile PR #51 (this pipeline) is verifiable on its own, but full
+Universal Link / App Link verification is a cross-repo dependency:
+it requires the `beer-passport-web` companion changes above to be
+merged and deployed on Netlify **and** the real Play App Signing
+SHA-256 in `assetlinks.json`. Until then, iOS claims only
+`/beers/*`, Android App Links do not verify, and on-device link
+verification stays blocked regardless of the app build. Wording
+for both PR descriptions: "P0.5 app-side deep-link work depends on
+the beer-passport-web association-file changes
+(feature/p05-association-files) being deployed to
+web.beer-passport.com, plus the owner-supplied Play App Signing
+SHA-256 fingerprint, before universal-link/App-Link behavior can
+be verified on a device."
