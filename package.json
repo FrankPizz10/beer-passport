@@ -15,6 +15,7 @@
     "@react-navigation/bottom-tabs": "^7.22.0",
     "@react-navigation/native": "^7.5.2",
     "@react-navigation/native-stack": "^7.21.1",
+    "@sentry/react-native": "~8.28.1",
     "@tanstack/react-query": "^5.108.4",
     "babel-preset-expo": "~58.0.0",
     "expo": "~58.1.1",
@@ -64,11 +65,12 @@
     "format:write": "prettier --write package.json tsconfig.json app.json \"*.config.{js,ts}\" App.tsx index.ts \"{Constants,api,auth,versionGate,deepLinks,features}/**/*.{ts,tsx}\" \"scripts/**/*.mjs\" \"__tests__/**/*.{ts,tsx}\" \".github/**/*.yml\" \".maestro/**/*.yaml\"",
     "test:config": "node scripts/test-config.mjs",
     "test:jest": "jest",
-    "test": "npm run test:config && npm run test:api && npm run test:gate && npm run test:auth && npm run test:links && npm run test:jest",
+    "test": "npm run test:config && npm run test:api && npm run test:gate && npm run test:auth && npm run test:links && npm run test:monitoring && npm run test:jest",
     "test:api": "node scripts/test-api.mjs",
     "test:auth": "node scripts/test-auth.mjs",
     "test:gate": "node scripts/test-gate.mjs",
-    "test:links": "node scripts/test-links.mjs"
+    "test:links": "node scripts/test-links.mjs",
+    "test:monitoring": "node scripts/test-monitoring.mjs"
   },
   "private": true
 }

@@ -57,6 +57,20 @@ const envSchema = z.object({
   firebaseEmulatorUrl: z.url({ error: "must be a valid URL" }).optional(),
   /** Expo project id used for push notifications. Required. */
   expoProjectId: z.string().min(1),
+  /**
+   * Sentry DSN for error monitoring (P0.6). Optional: when unset,
+   * monitoring is disabled and the app behaves exactly as it did
+   * before P0.6. A DSN is a project identifier with a write-only
+   * ingest key, not a privileged credential; it is still only ever
+   * supplied through the environment, never committed as a literal.
+   */
+  sentryDsn: z.url({ error: "must be a valid Sentry DSN URL" }).optional(),
+  /**
+   * Controlled render-failure trigger for P0.6 acceptance testing.
+   * Only the literal "true" enables it, and the guards below refuse
+   * it outside development builds.
+   */
+  crashTest: z.enum(["true", "false"]).optional(),
 });
 
 type EnvInput = z.infer<typeof envSchema>;
@@ -74,6 +88,8 @@ const rawEnv = {
   firebaseMeasurementId: process.env.EXPO_PUBLIC_MEASUREMENT_ID,
   firebaseEmulatorUrl: process.env.EXPO_PUBLIC_FIREBASE_EMULATOR,
   expoProjectId: process.env.EXPO_PUBLIC_EXPO_PROJECT_ID,
+  sentryDsn: process.env.EXPO_PUBLIC_SENTRY_DSN,
+  crashTest: process.env.EXPO_PUBLIC_CRASH_TEST,
 };
 
 /** Maps each schema field back to the environment variable that feeds it. */
@@ -90,6 +106,8 @@ const variableNames: Record<keyof typeof rawEnv, string> = {
   firebaseMeasurementId: "EXPO_PUBLIC_MEASUREMENT_ID",
   firebaseEmulatorUrl: "EXPO_PUBLIC_FIREBASE_EMULATOR",
   expoProjectId: "EXPO_PUBLIC_EXPO_PROJECT_ID",
+  sentryDsn: "EXPO_PUBLIC_SENTRY_DSN",
+  crashTest: "EXPO_PUBLIC_CRASH_TEST",
 };
 
 function urlOrigin(value: string): string {
@@ -150,6 +168,15 @@ function checkGuards(env: EnvInput): string[] {
         `"${env.appEnv}". The Firebase emulator may only be used in the ` +
         `development environment. Remove EXPO_PUBLIC_FIREBASE_EMULATOR from ` +
         `the ${env.appEnv} configuration.`,
+    );
+  }
+
+  if (env.crashTest === "true" && env.appEnv !== "development") {
+    problems.push(
+      `EXPO_PUBLIC_CRASH_TEST is "true", but EXPO_PUBLIC_APP_ENV is ` +
+        `"${env.appEnv}". The controlled crash-test trigger (P0.6) may ` +
+        `only be enabled in development builds. Remove EXPO_PUBLIC_CRASH_TEST ` +
+        `from the ${env.appEnv} configuration.`,
     );
   }
 
@@ -218,6 +245,17 @@ export const config = {
   firebaseEmulatorUrl: parsed.firebaseEmulatorUrl,
   /** Expo project id for push notifications. */
   expoProjectId: parsed.expoProjectId,
+  /**
+   * Sentry DSN for error monitoring (P0.6); `undefined` disables
+   * monitoring. Read only by `monitoring/index.ts`.
+   */
+  sentryDsn: parsed.sentryDsn,
+  /**
+   * Whether the controlled crash-test trigger (P0.6 acceptance) is
+   * armed. Can only be true in development builds; the guards above
+   * refuse the flag in preview/production configuration.
+   */
+  crashTestEnabled: parsed.crashTest === "true",
 } as const;
 
 export type AppConfig = typeof config;

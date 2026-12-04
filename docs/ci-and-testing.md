@@ -33,9 +33,9 @@ own:
 | Auth scenarios   | `npm run test:auth`     | Auth lifecycle + account deletion, mocked Firebase         |
 | Links scenarios  | `npm run test:links`    | Deep-link pipeline + association-file config               |
 | Jest render      | `npm run test:jest`     | jest-expo + React Native Testing Library render tests      |
-| Monitoring       | `npm run test:monitoring` | P0.6 suite; lands with PR #52 and joins CI automatically |
+| Monitoring       | `npm run test:monitoring` | P0.6 scrubbing, classification, recovery, boundaries, telemetry |
 
-The five `scripts/test-*.mjs` suites are plain-node scenario suites.
+The six `scripts/test-*.mjs` suites are plain-node scenario suites.
 They are not Jest tests and are not being ported to Jest; the two
 systems coexist (see "Jest conventions").
 
@@ -201,6 +201,12 @@ Every PR follows the template in `.github/pull_request_template.md`:
 3. Frank merges. Agents stop at a green, reviewed PR.
 
 ## Known blockers and follow-ups
+
+- Review finding: the manual smoke workflow builds Debug dev clients but
+  does not start Metro or provide an embedded JavaScript bundle. A clean
+  runner therefore cannot reach the app surface asserted by Maestro.
+  Supply a development server or a self-contained simulator/emulator build
+  before treating these flows as runnable acceptance evidence.
 
 - Device evidence for the Maestro smoke (above) — needs the manual
   workflow or a local dev-client run on a machine with the SDKs.

@@ -36,6 +36,12 @@ const mockRemoteState: {
 
 afterEach(cleanup);
 
+// Monitoring has its own scenario suite; keep gate renders independent of
+// runtime environment configuration and external telemetry transports.
+jest.mock("../../monitoring/index", () => ({
+  monitoring: { reportEvent: jest.fn() },
+}));
+
 jest.mock("../../versionGate/remoteConfig", () => ({
   getGatePlatform: () => mockRemoteState.platform,
   getInstalledAppVersion: () => mockRemoteState.installedVersion,

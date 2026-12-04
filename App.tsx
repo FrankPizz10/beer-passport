@@ -31,6 +31,9 @@ import { AuthProvider } from "./Controllers/AuthContext";
 import { DeepLinkIntake, DeepLinkProvider } from "./deepLinks/DeepLinkProvider";
 import { QueryProvider } from "./api/QueryProvider";
 import { VersionGate } from "./versionGate/VersionGate";
+import { AppErrorBoundary } from "./monitoring/ErrorBoundary";
+import { ConnectivityProvider } from "./monitoring/connectivity";
+import { CrashTestTrigger } from "./monitoring/CrashTestTrigger";
 
 Notifications.setNotificationHandler({
   handleNotification: async () => ({
@@ -108,60 +111,85 @@ export default function App() {
           the deepLinks/ pipeline is the single owner of inbound
           links. */}
       <DeepLinkIntake />
-      <VersionGate>
-        <AuthProvider>
-          <NavigationContainer>
-            <DeepLinkProvider>
-              <Stack.Navigator
-                initialRouteName="Login"
-                screenOptions={{
-                  header: () => <CustomHeaderWithBack />,
-                }}
-              >
-                <Stack.Screen
-                  name="Login"
-                  component={LoginScreen}
-                  options={{
-                    header: () => <CustomHeader />,
-                  }}
-                />
-                <Stack.Screen
-                  name="CreateNewAccount"
-                  component={CreatNewAccount}
-                />
-                <Stack.Screen name="Category" component={CategoryScreen} />
-                <Stack.Screen name="Beer" component={BeerScreen} />
-                <Stack.Screen name="Brewery" component={BreweryScreen} />
-                <Stack.Screen name="YourBeers" component={YourBeersScreen} />
-                <Stack.Screen name="YourBadges" component={YourBadgesScreen} />
-                <Stack.Screen name="Collection" component={CollectionScreen} />
-                <Stack.Screen name="Friends" component={FriendScreen} />
-                <Stack.Screen
-                  name="SearchUsers"
-                  component={SearchUsersScreen}
-                />
-                <Stack.Screen
-                  name="FriendProfile"
-                  component={OtherUserScreen}
-                />
-                <Stack.Screen name="Profile" component={ProfileScreen} />
-                <Stack.Screen
-                  name="AllCollections"
-                  component={AllCollectionsScreen}
-                />
-                <Stack.Screen name="Account" component={AccountScreen} />
-                <Stack.Screen
-                  name="BottomTabNavigator"
-                  component={BottomTabNavigator}
-                  options={{
-                    header: () => <CustomHeader />,
-                  }}
-                />
-              </Stack.Navigator>
-            </DeepLinkProvider>
-          </NavigationContainer>
-        </AuthProvider>
-      </VersionGate>
+      {/* P0.6 error boundaries, two layers on purpose (see
+          monitoring/ErrorBoundary.tsx): the outer boundary keeps a
+          crash in the gate/banner layer from killing the app; the
+          inner boundary contains screen crashes so the version gate
+          above it — including its blocking state — is never taken
+          down by an app failure, and the gate never masks a crash. */}
+      <AppErrorBoundary boundaryName="root">
+        <ConnectivityProvider>
+          <VersionGate>
+            <AppErrorBoundary boundaryName="app">
+              <CrashTestTrigger />
+              <AuthProvider>
+                <NavigationContainer>
+                  <DeepLinkProvider>
+                    <Stack.Navigator
+                      initialRouteName="Login"
+                      screenOptions={{
+                        header: () => <CustomHeaderWithBack />,
+                      }}
+                    >
+                      <Stack.Screen
+                        name="Login"
+                        component={LoginScreen}
+                        options={{
+                          header: () => <CustomHeader />,
+                        }}
+                      />
+                      <Stack.Screen
+                        name="CreateNewAccount"
+                        component={CreatNewAccount}
+                      />
+                      <Stack.Screen
+                        name="Category"
+                        component={CategoryScreen}
+                      />
+                      <Stack.Screen name="Beer" component={BeerScreen} />
+                      <Stack.Screen name="Brewery" component={BreweryScreen} />
+                      <Stack.Screen
+                        name="YourBeers"
+                        component={YourBeersScreen}
+                      />
+                      <Stack.Screen
+                        name="YourBadges"
+                        component={YourBadgesScreen}
+                      />
+                      <Stack.Screen
+                        name="Collection"
+                        component={CollectionScreen}
+                      />
+                      <Stack.Screen name="Friends" component={FriendScreen} />
+                      <Stack.Screen
+                        name="SearchUsers"
+                        component={SearchUsersScreen}
+                      />
+                      <Stack.Screen
+                        name="FriendProfile"
+                        component={OtherUserScreen}
+                      />
+                      <Stack.Screen name="Profile" component={ProfileScreen} />
+                      <Stack.Screen
+                        name="AllCollections"
+                        component={AllCollectionsScreen}
+                      />
+                      <Stack.Screen name="Account" component={AccountScreen} />
+                      <Stack.Screen
+                        name="BottomTabNavigator"
+                        component={BottomTabNavigator}
+                        options={{
+                          header: () => <CustomHeader />,
+                        }}
+                      />
+                    </Stack.Navigator>
+                  </DeepLinkProvider>
+                </NavigationContainer>
+              </AuthProvider>
+            </AppErrorBoundary>
+          </VersionGate>
+        </ConnectivityProvider>
+      </AppErrorBoundary>
     </QueryProvider>
   );
 }

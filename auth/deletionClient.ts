@@ -35,6 +35,7 @@ import {
   type User,
 } from "firebase/auth";
 import { getAuthInstance } from "../Models/firebase";
+import { monitoring } from "../monitoring/index";
 import { api } from "../api/index";
 import { deletedUserSchema } from "../api/schemas/user";
 import {
@@ -117,11 +118,61 @@ export const accountDeletionDeps: AccountDeletionDeps = {
   stageStore,
 };
 
+/**
+ * Deletion states that are operational failures worth an error event
+ * (P0.6): the ones where account data and identity have diverged, the
+ * stage marker could not be persisted, the backend state is
+ * ambiguous, the session changed mid-flow, or the flow failed
+ * terminally. Expected states are deliberately absent:
+ * `requiresReauthentication` is a normal Firebase requirement, and
+ * `backendFailed` is a retryable failure whose underlying API error
+ * already flows through the API client's own monitoring hook.
+ */
+const REPORTABLE_DELETION_STATES: ReadonlySet<string> = new Set([
+  "partialFailure",
+  "stagePersistenceFailed",
+  "backendAmbiguous",
+  "abortedSessionChanged",
+  "failed",
+]);
+
 /** Create a deletion flow bound to the real app dependencies. */
 export function createAccountDeletionFlow(
   onChange?: (state: import("./deletion").DeletionState) => void,
 ): AccountDeletionFlow {
   const flow = new AccountDeletionFlow(accountDeletionDeps);
+  // P0.6 reporting: report each entry into a reportable state once.
+  // Only the state name and the flow's own boolean flags are attached
+  // — never the user-facing message text, a UID, or an email.
+  let lastReportedStatus: string | null = null;
+  flow.subscribe((state) => {
+    if (REPORTABLE_DELETION_STATES.has(state.status)) {
+      if (lastReportedStatus !== state.status) {
+        lastReportedStatus = state.status;
+        monitoring.reportError(
+          Object.assign(
+            new Error(`Account deletion reached the ${state.status} state.`),
+            { name: "AccountDeletionFailure" },
+          ),
+          {
+            area: "account-deletion",
+            deletionState: state.status,
+            stagePersisted:
+              state.status === "partialFailure" ||
+              state.status === "abortedSessionChanged"
+                ? state.stagePersisted
+                : undefined,
+            backendDeleted:
+              state.status === "abortedSessionChanged"
+                ? state.backendDeleted
+                : undefined,
+          },
+        );
+      }
+    } else if (state.status === "idle" || state.status === "complete") {
+      lastReportedStatus = null;
+    }
+  });
   if (onChange) {
     flow.subscribe(onChange);
   }
