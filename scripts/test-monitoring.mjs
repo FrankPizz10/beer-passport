@@ -376,12 +376,19 @@ async function main() {
       "reporter: ignored classifications produce no events",
       apiTransport.events.length === 0,
     );
-    apiReporter.reportApiError(
-      new ApiError("server", "Server error", { status: 500 }),
-      { finalAttempt: false, source: "client", method: "GET", route: "/api/beers/123" },
-    );
+    const serverError = new ApiError("server", "Server error", { status: 500 });
+    apiReporter.reportApiError(serverError, {
+      finalAttempt: false,
+      source: "client",
+      method: "GET",
+      route: "/api/beers/123",
+    });
+    apiReporter.reportApiError(serverError, {
+      finalAttempt: true,
+      source: "query",
+    });
     check(
-      "reporter: server error event carries allowlisted fields only",
+      "reporter: client and final query hooks dedupe with the same safe route",
       apiTransport.events.length === 1 &&
         apiTransport.events[0].context.errorKind === "server" &&
         apiTransport.events[0].context.status === 500 &&
@@ -682,6 +689,11 @@ async function main() {
       "connectivity: unknown is not offline; explicit false is",
       connectivity.isOffline(connectivity.UNKNOWN_CONNECTIVITY) === false &&
         connectivity.isOffline({ isConnected: false, isInternetReachable: null }) === true &&
+        connectivity.isOffline({ isConnected: true, isInternetReachable: false }) === true &&
+        connectivity.didTransitionToOnline(
+          { isConnected: true, isInternetReachable: false },
+          { isConnected: true, isInternetReachable: true },
+        ) === true &&
         connectivity.didTransitionToOnline(
           { isConnected: false, isInternetReachable: false },
           { isConnected: true, isInternetReachable: true },
