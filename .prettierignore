@@ -11,13 +11,5 @@ android/
 # Lockfile is machine-managed by npm; never hand-format it
 package-lock.json
 
-# Legacy V1 sources are not yet under the format gate (P0.7 scoping;
-# see docs/ci-and-testing.md). P0-owned areas are enforced.
-screens/
-Controllers/
-Models/
-Styles/
-components/
-props.tsx
-utils.ts
-types/
+# Binary and asset payloads
+assets/
