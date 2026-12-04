@@ -4,9 +4,11 @@ How the app reports operational failures, recovers from them, and how
 updates are rolled back safely. Implemented in `monitoring/`, wired
 into the API client, TanStack Query, the version gate, the auth
 lifecycle, and the app root. This PR **publishes nothing and changes
-no production configuration**: no OTA update was published, no Remote
-Config value was touched, and no Sentry project exists yet — the
-checklist below is what Frank runs when he wants monitoring live.
+no production configuration**: no OTA update was published and no
+Remote Config value was touched. The Sentry project was created during
+review as `frank-pizzella/beer-passport-mobile` on the Expo platform.
+The DSN and build secrets still need to be configured in EAS before
+events or source maps can be delivered from app builds.
 
 ## Architecture
 
@@ -71,8 +73,9 @@ build — see Blockers.
 **Setup checklist (Frank; variable NAMES only — values live in the
 Sentry UI and EAS secrets, never in this repo)**
 
-- [ ] Create the Sentry organization/project (platform: React Native)
-      and note the project DSN.
+- [x] Create the Sentry organization/project. Created in the Sentry UI
+      as `frank-pizzella/beer-passport-mobile` on the Expo platform
+      (React Native SDK); its DSN is available in project settings.
 - [ ] Set `EXPO_PUBLIC_SENTRY_DSN` in each EAS environment
       (development / preview / production) that should report.
 - [ ] For source-map/debug-symbol upload in EAS builds, set the
