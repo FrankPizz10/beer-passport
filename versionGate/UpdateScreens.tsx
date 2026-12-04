@@ -69,8 +69,8 @@ export function UpdateRequiredScreen({
       </Text>
       <Text style={styles.body}>
         This version of Beer Passport ({installedVersion}) is no longer
-        supported. Please update to version {policy.minimumVersion} or
-        newer to keep using the app.
+        supported. Please update to version {policy.minimumVersion} or newer to
+        keep using the app.
       </Text>
       {policy.updateUrl !== "" && (
         <TouchableOpacity
@@ -118,8 +118,8 @@ export function UpdateAvailableBanner({
   return (
     <View style={styles.banner} accessibilityLabel="An app update is available">
       <Text style={styles.bannerText}>
-        Beer Passport {policy.latestVersion} is available. Update for the
-        latest beers and fixes.
+        Beer Passport {policy.latestVersion} is available. Update for the latest
+        beers and fixes.
       </Text>
       <View style={styles.bannerActions}>
         {policy.updateUrl !== "" && (

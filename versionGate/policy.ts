@@ -136,8 +136,7 @@ const rawPolicySchema = z.object({
 });
 
 export type PolicyValidation =
-  | { ok: true; policy: VersionPolicy }
-  | { ok: false; reason: string };
+  { ok: true; policy: VersionPolicy } | { ok: false; reason: string };
 
 function isAllowlistedStoreUrl(platform: GatePlatform, raw: string): boolean {
   let url: URL;
@@ -146,7 +145,9 @@ function isAllowlistedStoreUrl(platform: GatePlatform, raw: string): boolean {
   } catch {
     return false;
   }
-  return url.protocol === "https:" && STORE_HOSTS[platform].includes(url.hostname);
+  return (
+    url.protocol === "https:" && STORE_HOSTS[platform].includes(url.hostname)
+  );
 }
 
 /**
@@ -167,12 +168,18 @@ export function validatePolicy(
 ): PolicyValidation {
   const parsed = rawPolicySchema.safeParse(raw);
   if (!parsed.success) {
-    return { ok: false, reason: parsed.error.issues[0]?.message ?? "malformed policy" };
+    return {
+      ok: false,
+      reason: parsed.error.issues[0]?.message ?? "malformed policy",
+    };
   }
   const policy = parsed.data;
   const ordering = compareVersions(policy.minimumVersion, policy.latestVersion);
   if (ordering === null || ordering > 0) {
-    return { ok: false, reason: "minimum_version is greater than latest_version" };
+    return {
+      ok: false,
+      reason: "minimum_version is greater than latest_version",
+    };
   }
   const floor = DEFAULT_POLICY.minimumVersion;
   const canDirectUsers =
@@ -180,7 +187,10 @@ export function validatePolicy(
     compareVersions(policy.latestVersion, floor) !== 0;
   if (policy.updateUrl === "") {
     if (canDirectUsers) {
-      return { ok: false, reason: "update_url is missing for an active policy" };
+      return {
+        ok: false,
+        reason: "update_url is missing for an active policy",
+      };
     }
   } else if (!isAllowlistedStoreUrl(platform, policy.updateUrl)) {
     return { ok: false, reason: "update_url is not an allowlisted store URL" };
