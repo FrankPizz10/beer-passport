@@ -13,3 +13,6 @@ package-lock.json
 
 # Binary and asset payloads
 assets/
+
+# Canonical deployment artifact shared byte-for-byte with the companion site
+docs/deep-link-association/assetlinks.json

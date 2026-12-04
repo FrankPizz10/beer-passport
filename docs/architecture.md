@@ -51,22 +51,22 @@ docs/                    runbooks (api, auth, gate, links, monitoring,
 
 Rules that keep the graph acyclic and reviewable:
 
-- **Features never import another feature's internals.** The one
-  known exception is documented under "Remaining exceptions" below.
-  If two features need the same thing, it moves to `components/`,
-  `shared/`, or the owning infrastructure module.
-- **Infrastructure modules (`api/`, `auth/`, `versionGate/`,
-  `deepLinks/`, `monitoring/`) never import from `features/` or
-  `app/`.** They expose seams (injected dependencies, contexts,
-  hooks) that composition wires up.
+- **Features may consume another feature's domain hooks or reusable UI.**
+  The catalog uses the beers data hooks, social uses the library hooks and
+  search button, and the tab shell composes screens from several features.
+  Avoid importing helpers declared inside another feature's screen. The
+  remaining screen-to-screen helper imports are listed below.
+- **Infrastructure must stay independent of screen and app composition
+  implementations.** Shared navigation types in `app/navigationTypes.ts`
+  are a type-only dependency for deep links, features and shared components.
 - **Pure modules stay pure.** `auth/session.ts`, `auth/profile.ts`,
   `auth/deletion.ts`, `deepLinks/parse.ts`, `deepLinks/coordinator.ts`,
   `versionGate/policy.ts`, `monitoring/classify.ts` and friends take
   injected dependencies and import no React Native / Firebase code —
   that is what lets the node suites in `scripts/` exercise them
   headlessly. Do not add platform imports to them.
-- **Config is read in exactly one place** (`Constants/env.ts`).
-  Nothing else reads `process.env`.
+- **App runtime config is read through `Constants/env.ts`.** Expo build
+  config and test tooling resolve their own environment inputs.
 
 ### Feature map
 
@@ -213,6 +213,13 @@ Adding, say, a "breweries near me" screen:
   callers.
 
 ## Remaining exceptions
+
+- `features/account/AccountScreen.tsx` reuses the profanity matcher exported
+  by the signup screen. If that shared validation changes, give the matcher
+  a separate module rather than adding exports to the screen.
+- Library fetch results belong to the requested profile. Changes in
+  focus or profile discard superseded responses. The friend profile
+  remounts when the route's profile ID changes so its local state stays scoped.
 
 - **`features/search/SearchUsersScreen.tsx` imports `getUser` from
   `features/home/HomeScreen.tsx`** — a cross-feature import of a

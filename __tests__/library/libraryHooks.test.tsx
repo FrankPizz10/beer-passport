@@ -25,7 +25,12 @@ import {
   it,
   jest,
 } from "@jest/globals";
-import { cleanup, renderHook, waitFor } from "@testing-library/react-native";
+import {
+  act,
+  cleanup,
+  renderHook,
+  waitFor,
+} from "@testing-library/react-native";
 import { useYourBeers } from "../../features/library/useYourBeers";
 import { useYourBadges } from "../../features/library/useYourBadges";
 
@@ -42,10 +47,8 @@ jest.mock("../../auth/firebase", () => ({
 }));
 
 jest.mock("@react-navigation/native", () => ({
-  useFocusEffect: (callback: () => void) => {
-    mockReact.useEffect(() => {
-      callback();
-    }, [callback]);
+  useFocusEffect: (callback: () => void | (() => void)) => {
+    mockReact.useEffect(callback, [callback]);
   },
 }));
 
@@ -133,4 +136,39 @@ describe("useYourBadges", () => {
       expect(fetchedUrls).toContain("https://api.test/api/userbadges/9");
     });
   });
+});
+
+it("ignores late beer and badge responses from the previous profile", async () => {
+  const previous: (() => void)[] = [];
+  globalThis.fetch = jest.fn((input: RequestInfo | URL) => {
+    const url = String(input);
+    const bodyFor = (id: number) =>
+      url.includes("userbadges") ? [{ id }] : [beerRow(id, "Ale")];
+    const response = (id: number) =>
+      ({ json: async () => bodyFor(id) }) as Response;
+    if (url.endsWith("/5")) {
+      return new Promise<Response>((resolve) => {
+        previous.push(() => resolve(response(5)));
+      });
+    }
+    return Promise.resolve(response(9));
+  });
+
+  const { result, rerender } = await renderHook(
+    ({ userId }: { userId: number }) => ({
+      ...useYourBeers(userId),
+      badges: useYourBadges(userId),
+    }),
+    { initialProps: { userId: 5 } },
+  );
+  await waitFor(() => expect(previous).toHaveLength(3));
+  await rerender({ userId: 9 });
+  const expectCurrentProfile = () => {
+    expect(result.current.triedBeers?.[0]?.id).toBe(9);
+    expect(result.current.likedBeers?.[0]?.id).toBe(9);
+    expect(result.current.badges[0]?.id).toBe(9);
+  };
+  await waitFor(expectCurrentProfile);
+  await act(async () => previous.forEach((finish) => finish()));
+  expectCurrentProfile();
 });

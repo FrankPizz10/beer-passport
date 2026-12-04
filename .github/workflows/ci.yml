@@ -29,19 +29,8 @@ jobs:
           node-version-file: .nvmrc
           cache: npm
       - run: npm ci
-      # Gating: zero findings allowed in P0-owned code (api/, auth/,
-      # versionGate/, deepLinks/, Constants/, features/, scripts/,
-      # __tests__/, root configs). See docs/ci-and-testing.md.
-      - name: Lint (strict, P0-owned paths)
-        run: npm run lint:strict
-      # Informational: the full-repo lint still carries the tracked
-      # legacy baseline (1 error + 8 warnings in V1 screens/ and
-      # Controllers/, assigned to a later cleanup package, not P0.7).
-      # This step surfaces regressions in that count without blocking
-      # on the known baseline.
-      - name: Lint (full repo, legacy baseline — informational)
+      - name: Lint (whole repository)
         run: npm run lint
-        continue-on-error: true
       - name: Format check (enforced scope)
         run: npm run format:check
       - name: Typecheck (strict)

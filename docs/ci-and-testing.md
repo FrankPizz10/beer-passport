@@ -95,6 +95,10 @@ manual-only and is **not** part of CI gating; see "Maestro smoke".
   `--write`, run `--write` once more; the converged result is
   stable.
 
+The Android association JSON is a canonical deployment artifact shared
+with the companion site. Its bytes are preserved and Prettier skips it.
+The link scenario suite still checks its contents.
+
 ## Jest conventions
 
 - Home: `__tests__/**/*.test.{ts,tsx}` (the `testMatch` in

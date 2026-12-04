@@ -4,33 +4,42 @@ import { config } from "../../Constants/env";
 import { auth } from "../../auth/firebase";
 import { useFocusEffect } from "@react-navigation/native";
 
+const EMPTY_BADGES: UserBadge[] = [];
+
 export const useYourBadges = (userId?: number) => {
-  const [badges, setBadges] = useState([] as UserBadge[]);
-  const fetchBadges = useCallback(async () => {
-    try {
-      const badgesurl = userId
-        ? `${config.apiUrl}/api/userbadges/${userId}`
-        : `${config.apiUrl}/api/userbadges/`;
-      const token = await auth.currentUser?.getIdToken();
-      const response = await fetch(badgesurl, {
-        headers: {
-          Accept: "application/json",
-          "Content-Type": "application/json",
-          Authorization: "Bearer " + token,
-        },
-      });
-      const badges = await response.json();
-      setBadges(badges);
-    } catch (error) {
-      console.log(error);
-    }
-  }, [userId]);
+  const [result, setResult] = useState<{
+    userId?: number;
+    badges: UserBadge[];
+  }>();
 
   useFocusEffect(
     useCallback(() => {
-      fetchBadges();
-    }, [fetchBadges]),
+      let active = true;
+      const fetchBadges = async () => {
+        try {
+          const url = `${config.apiUrl}/api/userbadges/${userId || ""}`;
+          const token = await auth.currentUser?.getIdToken();
+          const response = await fetch(url, {
+            headers: {
+              Accept: "application/json",
+              "Content-Type": "application/json",
+              Authorization: "Bearer " + token,
+            },
+          });
+          const badges: UserBadge[] = await response.json();
+          if (active) setResult({ userId, badges });
+        } catch (error) {
+          if (active) console.log(error);
+        }
+      };
+      void fetchBadges();
+      return () => {
+        active = false;
+      };
+    }, [userId]),
   );
 
-  return badges;
+  return result?.userId === userId
+    ? (result?.badges ?? EMPTY_BADGES)
+    : EMPTY_BADGES;
 };

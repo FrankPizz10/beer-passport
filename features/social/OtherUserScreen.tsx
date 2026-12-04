@@ -29,7 +29,11 @@ import { standardStyles } from "../../theme/styles";
 import Badge from "../../components/Badge";
 import SimpleCard from "../../components/SimpleCard";
 
-const OtherUserScreen = (props: FriendProfileProps) => {
+const OtherUserScreen = (props: FriendProfileProps) => (
+  <FriendProfile key={props.route.params.friend_id} {...props} />
+);
+
+const FriendProfile = (props: FriendProfileProps) => {
   const navigation = useNavigation<(typeof props)["navigation"]>();
   const [user, setUser] = useState<User>({} as User);
   const [triedPressed, setTriedPressed] = useState(true);
