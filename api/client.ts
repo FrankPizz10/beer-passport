@@ -30,11 +30,7 @@
  *   bodies, or response payloads.
  */
 import { ApiError } from "./errors";
-import type {
-  ApiClientOptions,
-  HttpMethod,
-  RequestOptions,
-} from "./types";
+import type { ApiClientOptions, HttpMethod, RequestOptions } from "./types";
 
 const IDEMPOTENT_METHODS: ReadonlySet<HttpMethod> = new Set(["GET", "HEAD"]);
 
@@ -83,10 +79,14 @@ function errorForStatus(
   const detail = serverMessage ?? `HTTP ${status}`;
   switch (status) {
     case 401:
-      return new ApiError("authentication", `Authentication failed: ${detail}`, {
-        status,
-        serverMessage,
-      });
+      return new ApiError(
+        "authentication",
+        `Authentication failed: ${detail}`,
+        {
+          status,
+          serverMessage,
+        },
+      );
     case 403:
       return new ApiError("authorization", `Not allowed: ${detail}`, {
         status,
@@ -116,10 +116,14 @@ function errorForStatus(
           serverMessage,
         });
       }
-      return new ApiError("unexpected", `Unexpected HTTP status ${status}: ${detail}`, {
-        status,
-        serverMessage,
-      });
+      return new ApiError(
+        "unexpected",
+        `Unexpected HTTP status ${status}: ${detail}`,
+        {
+          status,
+          serverMessage,
+        },
+      );
   }
 }
 
@@ -187,7 +191,10 @@ export class ApiClient {
     return this.request<T>({ ...options, method: "PATCH", path });
   }
 
-  delete<T>(path: string, options?: Omit<RequestOptions<T>, "method" | "path">) {
+  delete<T>(
+    path: string,
+    options?: Omit<RequestOptions<T>, "method" | "path">,
+  ) {
     return this.request<T>({ ...options, method: "DELETE", path });
   }
 
@@ -248,7 +255,8 @@ export class ApiClient {
       headers.Authorization = `Bearer ${token}`;
     }
 
-    const timeoutMs = request.timeoutMs ?? this.options.defaultTimeoutMs ?? 15_000;
+    const timeoutMs =
+      request.timeoutMs ?? this.options.defaultTimeoutMs ?? 15_000;
     const controller = new AbortController();
     let timedOut = false;
     const timer = setTimeout(() => {
@@ -359,7 +367,9 @@ export class ApiClient {
       const parsed = request.schema.safeParse(body);
       if (!parsed.success) {
         const summary = parsed.error.issues
-          .map((issue) => `${issue.path.join(".") || "(root)"}: ${issue.message}`)
+          .map(
+            (issue) => `${issue.path.join(".") || "(root)"}: ${issue.message}`,
+          )
           .join("; ");
         throw new ApiError(
           "validation",

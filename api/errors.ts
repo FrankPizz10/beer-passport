@@ -61,7 +61,11 @@ export class ApiError extends Error {
   /** Parsed Retry-After delay for HTTP 429 responses. */
   readonly retryAfterMs?: number;
 
-  constructor(kind: ApiErrorKind, message: string, options: ApiErrorOptions = {}) {
+  constructor(
+    kind: ApiErrorKind,
+    message: string,
+    options: ApiErrorOptions = {},
+  ) {
     super(message);
     this.name = "ApiError";
     this.kind = kind;

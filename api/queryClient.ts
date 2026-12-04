@@ -36,7 +36,10 @@ const BASE_RETRY_DELAY_MS = 1_000;
  * Whether TanStack Query should retry a failed query. Exported for tests
  * and for hooks that need the same rule.
  */
-export function shouldRetryQuery(failureCount: number, error: unknown): boolean {
+export function shouldRetryQuery(
+  failureCount: number,
+  error: unknown,
+): boolean {
   if (failureCount >= MAX_QUERY_RETRIES) return false;
   if (error instanceof ApiError) return isRetryableApiError(error);
   // Errors that did not come from the API client should not occur for
@@ -46,7 +49,11 @@ export function shouldRetryQuery(failureCount: number, error: unknown): boolean 
 
 /** Backoff for query retries; honors Retry-After on 429 responses. */
 export function queryRetryDelay(failureCount: number, error: unknown): number {
-  if (error instanceof ApiError && error.kind === "rateLimit" && error.retryAfterMs) {
+  if (
+    error instanceof ApiError &&
+    error.kind === "rateLimit" &&
+    error.retryAfterMs
+  ) {
     return Math.min(error.retryAfterMs, MAX_RETRY_DELAY_MS);
   }
   return Math.min(BASE_RETRY_DELAY_MS * 2 ** failureCount, MAX_RETRY_DELAY_MS);
