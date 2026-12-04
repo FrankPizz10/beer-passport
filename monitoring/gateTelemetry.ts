@@ -26,10 +26,7 @@ import type { ReportContext } from "./types";
 export const GATE_OUTCOME_EVENT_NAME = "version_gate_outcome";
 
 export type GateFailureClass =
-  | "fetch-failed"
-  | "fetch-timeout"
-  | "policy-invalid"
-  | "source-unavailable";
+  "fetch-failed" | "fetch-timeout" | "policy-invalid" | "source-unavailable";
 
 export interface GateOutcomeInput {
   /** Platform the policy was loaded for; null when it could not be read. */

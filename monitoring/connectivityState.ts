@@ -48,8 +48,7 @@ export function toConnectivitySnapshot(state: {
  */
 export function isOffline(snapshot: ConnectivitySnapshot): boolean {
   return (
-    snapshot.isConnected === false ||
-    snapshot.isInternetReachable === false
+    snapshot.isConnected === false || snapshot.isInternetReachable === false
   );
 }
 
