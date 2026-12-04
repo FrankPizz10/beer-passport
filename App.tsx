@@ -28,7 +28,10 @@ import {
 } from "react-native";
 import BreweryScreen from "./screens/BreweryScreen";
 import { AuthProvider } from "./Controllers/AuthContext";
-import { DeepLinkProvider } from "./Controllers/DeepLinkContext";
+import {
+  DeepLinkIntake,
+  DeepLinkProvider,
+} from "./deepLinks/DeepLinkProvider";
 import { QueryProvider } from "./api/QueryProvider";
 import { VersionGate } from "./versionGate/VersionGate";
 
@@ -41,15 +44,6 @@ Notifications.setNotificationHandler({
     shouldSetBadge: true,
   }),
 });
-
-const linking = {
-  prefixes: ["beerpassport://", "https://web.beer-passport.com/"],
-  config: {
-    screens: {
-      Beer: "beers/:id",
-    },
-  },
-};
 
 const CustomHeader = () => {
   const screenHeight = Dimensions.get("window").height;
@@ -111,9 +105,15 @@ const Stack = createNativeStackNavigator<RootStackParamList>();
 export default function App() {
   return (
     <QueryProvider>
+      {/* P0.5: link intake lives above the gate so links are captured
+          (and held by the coordinator) even while the gate blocks.
+          NavigationContainer deliberately gets NO `linking` prop:
+          the deepLinks/ pipeline is the single owner of inbound
+          links. */}
+      <DeepLinkIntake />
       <VersionGate>
       <AuthProvider>
-      <NavigationContainer linking={linking}>
+      <NavigationContainer>
         <DeepLinkProvider>
           <Stack.Navigator
             initialRouteName="Login"

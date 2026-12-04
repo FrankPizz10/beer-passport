@@ -87,6 +87,15 @@ the hub rules and Frank's direct instructions win.
   `auth/deletion.ts` (backend deletion verified before the identity is
   touched); never reintroduce an unconditional delete. See
   `docs/auth-and-account-deletion.md`.
+- **Deep links (P0.5):** all inbound links go through the single
+  typed pipeline in `deepLinks/` (see `docs/deep-links.md`).
+  `NavigationContainer` must NOT get a `linking` prop and no other
+  code may read `Linking` URLs or navigate from raw link strings:
+  URLs are parsed and validated by `deepLinks/parse.ts` against the
+  route table in `deepLinks/routes.ts`, and delivered by the
+  coordinator exactly once, after the version gate and sign-in allow
+  access. New link shapes are added to the route table (with tests),
+  never as one-off parsing in screens.
 - **Version gate (P0.3a):** the app-entry gate in `versionGate/`
   enforces the per-platform Remote Config version policy
   (see `docs/version-gate.md`). It evaluates the **installed binary**
@@ -109,6 +118,7 @@ npm run test:config # configuration validation scenarios
 npm run test:api    # API client + query layer scenarios (mock transport)
 npm run test:gate   # version-gate policy scenarios (fake Remote Config sources)
 npm run test:auth   # auth lifecycle + deletion scenarios (mocked Firebase/transport)
+npm run test:links  # deep-link pipeline scenarios (fake sinks/clock) + association config
 ```
 
 Report exactly which checks ran and their outcomes. If a check cannot run in
