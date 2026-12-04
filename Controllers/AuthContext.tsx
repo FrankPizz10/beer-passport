@@ -23,6 +23,7 @@ import {
   type SessionState,
 } from "../auth/session";
 import { ProfileLoader, type ProfileState } from "../auth/profile";
+import { monitoring } from "../monitoring/index";
 import { config } from "../Constants/env";
 import { ButtonColor, TitleColor } from "../Styles/colors";
 
@@ -119,6 +120,32 @@ export const AuthProvider = ({ children }: AuthProviderProps) => {
     profileLoaderRef.current = new ProfileLoader(fetchProfile);
   }
   const unsubscribeRef = useRef<(() => void) | null>(null);
+
+  // P0.6: a Firebase initialization failure (the session's
+  // recoverableFailure state) is an operational event — it means this
+  // binary could not start its identity layer at all. Reported once
+  // per entry into the state, with no message content: the failure
+  // text can carry configuration detail, and the state itself is the
+  // signal. Profile/API failures are NOT reported here; they are
+  // retryable UI states (and API failures already flow through the
+  // API client's monitoring hook with their own classification).
+  const initFailureReportedRef = useRef(false);
+  useEffect(() => {
+    if (session.status === "recoverableFailure") {
+      if (!initFailureReportedRef.current) {
+        initFailureReportedRef.current = true;
+        monitoring.reportError(
+          Object.assign(
+            new Error("Firebase Auth initialization failed."),
+            { name: "AuthInitializationFailure" },
+          ),
+          { area: "auth" },
+        );
+      }
+    } else {
+      initFailureReportedRef.current = false;
+    }
+  }, [session.status]);
 
   // The auth observer is attached exactly once for the provider's
   // lifetime. Its callback touches only stable setters, the session

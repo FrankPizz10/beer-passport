@@ -34,6 +34,9 @@ import {
 } from "./deepLinks/DeepLinkProvider";
 import { QueryProvider } from "./api/QueryProvider";
 import { VersionGate } from "./versionGate/VersionGate";
+import { AppErrorBoundary } from "./monitoring/ErrorBoundary";
+import { ConnectivityProvider } from "./monitoring/connectivity";
+import { CrashTestTrigger } from "./monitoring/CrashTestTrigger";
 
 Notifications.setNotificationHandler({
   handleNotification: async () => ({
@@ -111,7 +114,17 @@ export default function App() {
           the deepLinks/ pipeline is the single owner of inbound
           links. */}
       <DeepLinkIntake />
+      {/* P0.6 error boundaries, two layers on purpose (see
+          monitoring/ErrorBoundary.tsx): the outer boundary keeps a
+          crash in the gate/banner layer from killing the app; the
+          inner boundary contains screen crashes so the version gate
+          above it — including its blocking state — is never taken
+          down by an app failure, and the gate never masks a crash. */}
+      <AppErrorBoundary boundaryName="root">
+      <ConnectivityProvider>
       <VersionGate>
+      <AppErrorBoundary boundaryName="app">
+      <CrashTestTrigger />
       <AuthProvider>
       <NavigationContainer>
         <DeepLinkProvider>
@@ -155,7 +168,10 @@ export default function App() {
         </DeepLinkProvider>
       </NavigationContainer>
       </AuthProvider>
+      </AppErrorBoundary>
       </VersionGate>
+      </ConnectivityProvider>
+      </AppErrorBoundary>
     </QueryProvider>
   );
 }
