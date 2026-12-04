@@ -18,7 +18,30 @@
  * This module is free of Firebase/React Native imports (the fetcher is
  * injected) so the behavior is headlessly testable; the app wiring
  * lives in `auth/AuthContext.tsx`.
+ *
+ * P0.9 added one distinction the P0.4 loader did not need: a profile
+ * that does not exist (the fetcher rejects with
+ * `ProfileNotFoundError`) is NOT an outage. It is the recoverable
+ * "signed in, no profile yet" state produced by an interrupted
+ * sign-up or a first social sign-in, and it lands in the dedicated
+ * `missing` state so the app can route the user to profile completion
+ * (`auth/provisioning.ts`) instead of an error retry. Every other
+ * failure remains the retryable `error` state.
  */
+
+/**
+ * Thrown by the injected fetcher when the backend authoritatively
+ * reports that no profile row exists for the UID (HTTP 404). The
+ * wiring in `auth/AuthContext.tsx` translates the API client's
+ * `notFound` error into this type; any other rejection is treated as
+ * a (retryable) load failure.
+ */
+export class ProfileNotFoundError extends Error {
+  constructor(message = "No profile exists for this user.") {
+    super(message);
+    this.name = "ProfileNotFoundError";
+  }
+}
 
 /** The backend user row, as returned by `GET /api/userbyuid`. */
 export interface ProfileData {
@@ -33,6 +56,12 @@ export type ProfileState =
   | { status: "idle" }
   | { status: "loading"; uid: string }
   | { status: "loaded"; uid: string; profile: ProfileData }
+  /**
+   * The backend confirmed there is no profile row for this UID yet
+   * (P0.9). The session is unaffected; the user completes profile
+   * provisioning to resolve it.
+   */
+  | { status: "missing"; uid: string }
   /** Retryable failure; the session is unaffected. */
   | { status: "error"; uid: string; message: string };
 
@@ -67,7 +96,10 @@ export class ProfileLoader {
 
   /**
    * Load (or reload) the profile for `uid`. A no-op when the profile
-   * for this exact UID is already loaded or already loading.
+   * for this exact UID is already loaded or already loading. From the
+   * `missing` state a fresh load IS started: the row may have been
+   * created since (profile completion just ran), and re-checking is
+   * how the loader observes it.
    */
   loadFor(uid: string): void {
     if (
@@ -83,16 +115,30 @@ export class ProfileLoader {
         if (generation !== this.generation) return; // stale: identity moved on
         this.setState({ status: "loaded", uid, profile });
       },
-      () => {
+      (error) => {
         if (generation !== this.generation) return; // stale: identity moved on
-        this.setState({ status: "error", uid, message: PROFILE_ERROR_MESSAGE });
+        if (error instanceof ProfileNotFoundError) {
+          this.setState({ status: "missing", uid });
+        } else {
+          this.setState({
+            status: "error",
+            uid,
+            message: PROFILE_ERROR_MESSAGE,
+          });
+        }
       },
     );
   }
 
-  /** Re-run the load after an `error` state, for the same UID. */
+  /**
+   * Re-run the load after an `error` state, for the same UID. Also
+   * valid from `missing`: profile completion re-checks through here
+   * once the row has been provisioned.
+   */
   retry(): void {
-    if (this.state.status !== "error") return;
+    if (this.state.status !== "error" && this.state.status !== "missing") {
+      return;
+    }
     const { uid } = this.state;
     this.state = { status: "idle" };
     this.loadFor(uid);

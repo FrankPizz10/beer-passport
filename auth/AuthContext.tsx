@@ -15,14 +15,18 @@ import {
   retryFirebaseInitialization,
 } from "../auth/firebase";
 import { checkServerConnected } from "../api/legacyRequests";
-import { api } from "../api/index";
+import { api, isApiErrorKind } from "../api/index";
 import { userProfileSchema } from "../api/schemas/user";
 import {
   initialSessionState,
   sessionReducer,
   type SessionState,
 } from "./session";
-import { ProfileLoader, type ProfileState } from "./profile";
+import {
+  ProfileLoader,
+  ProfileNotFoundError,
+  type ProfileState,
+} from "./profile";
 import { monitoring } from "../monitoring/index";
 import { config } from "../Constants/env";
 import { ButtonColor, TitleColor } from "../theme/colors";
@@ -93,11 +97,22 @@ interface AuthProviderProps {
  * Fetch the backend profile for `uid` through the typed API client.
  * Any failure (outage, 5xx, offline) rejects, and the ProfileLoader
  * turns that into its retryable error state; the session is untouched.
+ * A 404 is translated to `ProfileNotFoundError` (P0.9): "no profile
+ * row yet" is a distinct, recoverable state (interrupted sign-up,
+ * first social sign-in), not a load failure.
  */
 async function fetchProfile(uid: string) {
-  const row = await api.get("/api/userbyuid", {
-    schema: userProfileSchema,
-  });
+  let row;
+  try {
+    row = await api.get("/api/userbyuid", {
+      schema: userProfileSchema,
+    });
+  } catch (error) {
+    if (isApiErrorKind(error, "notFound")) {
+      throw new ProfileNotFoundError();
+    }
+    throw error;
+  }
   if (row.uid !== uid) {
     throw new Error("Profile response did not match the signed-in user.");
   }
