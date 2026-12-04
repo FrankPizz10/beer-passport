@@ -1,0 +1,112 @@
+name: Smoke (Maestro, manual)
+
+# P0.7: device smoke tests are deliberately NOT a PR gate. A native
+# dev-client build needs the Firebase config files
+# (google-services.json / GoogleService-Info.plist) and signing setup
+# that live in EAS / repo secrets, and EAS is not restored yet. Run
+# this workflow manually (Actions > "Smoke (Maestro, manual)" >
+# Run workflow) once those exist; see docs/ci-and-testing.md for the
+# full prerequisite list. Nothing here deploys or publishes.
+on:
+  workflow_dispatch:
+    inputs:
+      platform:
+        description: Which platform to smoke
+        type: choice
+        options: [android, ios]
+        default: android
+
+permissions:
+  contents: read
+
+env:
+  MAESTRO_VERSION: 2.13.0
+
+jobs:
+  android:
+    name: Android emulator smoke
+    if: inputs.platform == 'android'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - uses: actions/setup-java@c5195efecf7bdfc987ee8bae7a71cb8b11521c00 # v4.7.1
+        with:
+          distribution: temurin
+          java-version: "17"
+      - run: npm ci
+      - name: Provide Firebase config (repo secret)
+        env:
+          GOOGLE_SERVICES_JSON: ${{ secrets.GOOGLE_SERVICES_JSON }}
+        run: |
+          if [ -z "$GOOGLE_SERVICES_JSON" ]; then
+            echo "::error::GOOGLE_SERVICES_JSON secret is not set. The dev client cannot build without the Firebase Android config; see docs/ci-and-testing.md."
+            exit 1
+          fi
+          printf '%s' "$GOOGLE_SERVICES_JSON" > google-services.json
+      - name: Prebuild and assemble the dev client (debug)
+        run: |
+          npx expo prebuild --platform android --no-install
+          cd android && ./gradlew assembleDebug
+      - name: Install Maestro (pinned, checksum-verified)
+        run: |
+          cd /tmp
+          curl -sSfLO "https://github.com/mobile-dev-inc/Maestro/releases/download/cli-${MAESTRO_VERSION}/maestro.zip"
+          curl -sSfLO "https://github.com/mobile-dev-inc/Maestro/releases/download/cli-${MAESTRO_VERSION}/checksums_sha256.txt"
+          grep "maestro.zip" checksums_sha256.txt | sha256sum -c -
+          unzip -q maestro.zip
+          echo "/tmp/maestro/bin" >> "$GITHUB_PATH"
+      - name: Boot emulator and run the launch smoke flow
+        uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2.38.0
+        with:
+          api-level: 35
+          arch: x86_64
+          profile: pixel_7
+          script: |
+            adb install -r android/app/build/outputs/apk/debug/app-debug.apk
+            maestro test .maestro/launch-android.yaml
+
+  ios:
+    name: iOS simulator smoke
+    if: inputs.platform == 'ios'
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci
+      - name: Provide Firebase config (repo secret)
+        env:
+          GOOGLE_SERVICE_INFO_PLIST: ${{ secrets.GOOGLE_SERVICE_INFO_PLIST }}
+        run: |
+          if [ -z "$GOOGLE_SERVICE_INFO_PLIST" ]; then
+            echo "::error::GOOGLE_SERVICE_INFO_PLIST secret is not set. The dev client cannot build without the Firebase iOS config; see docs/ci-and-testing.md."
+            exit 1
+          fi
+          printf '%s' "$GOOGLE_SERVICE_INFO_PLIST" > GoogleService-Info.plist
+      - name: Prebuild and build the dev client (simulator)
+        run: |
+          npx expo prebuild --platform ios --no-install
+          cd ios && pod install
+          WORKSPACE=$(ls -d *.xcworkspace | head -1)
+          SCHEME=$(xcodebuild -workspace "$WORKSPACE" -list -json | python3 -c "import json,sys; print(json.load(sys.stdin)['workspace']['schemes'][0])")
+          xcodebuild -workspace "$WORKSPACE" -scheme "$SCHEME" -sdk iphonesimulator -configuration Debug -derivedDataPath /tmp/DerivedData build
+      - name: Install Maestro (pinned, checksum-verified)
+        run: |
+          cd /tmp
+          curl -sSfLO "https://github.com/mobile-dev-inc/Maestro/releases/download/cli-${MAESTRO_VERSION}/maestro.zip"
+          curl -sSfLO "https://github.com/mobile-dev-inc/Maestro/releases/download/cli-${MAESTRO_VERSION}/checksums_sha256.txt"
+          grep "maestro.zip" checksums_sha256.txt | sha256sum -c -
+          unzip -q maestro.zip
+          echo "/tmp/maestro/bin" >> "$GITHUB_PATH"
+      - name: Boot simulator, install, and run the launch smoke flow
+        run: |
+          APP=$(find /tmp/DerivedData/Build/Products/Debug-iphonesimulator -maxdepth 1 -name "*.app" | head -1)
+          xcrun simctl boot "iPhone 16" || true
+          xcrun simctl install booted "$APP"
+          maestro test .maestro/launch-ios.yaml

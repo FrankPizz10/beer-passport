@@ -125,12 +125,17 @@ npm ci
 npx expo install --check
 npx expo-doctor
 npm run typecheck   # tsc --noEmit
-npm run lint        # eslint . (non-mutating)
+npm run lint:strict # eslint over P0-owned paths — zero findings required
+npm run lint        # eslint . (non-mutating); full-repo baseline is 1 error +
+                    # 8 warnings, all legacy — see docs/ci-and-testing.md
+npm run format:check # prettier over the enforced P0-owned scope
+npm test            # every suite below, chained (or run them individually)
 npm run test:config # configuration validation scenarios
 npm run test:api    # API client + query layer scenarios (mock transport)
 npm run test:gate   # version-gate policy scenarios (fake Remote Config sources)
 npm run test:auth   # auth lifecycle + deletion scenarios (mocked Firebase/transport)
 npm run test:links  # deep-link pipeline scenarios (fake sinks/clock) + association config
+npm run test:jest   # Jest + RNTL render tests (__tests__/; conventions in docs/ci-and-testing.md)
 npm run test:monitoring # monitoring scrubbing/classification/boundary/gate-telemetry/network-recovery scenarios
 ```
 

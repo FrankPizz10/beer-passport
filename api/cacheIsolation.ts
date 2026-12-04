@@ -29,7 +29,9 @@ export interface AuthCacheHandler {
   handleAuthChange(nextUid: string | null): void;
 }
 
-export function createAuthCacheHandler(queryClient: QueryClient): AuthCacheHandler {
+export function createAuthCacheHandler(
+  queryClient: QueryClient,
+): AuthCacheHandler {
   let currentUid: string | null | undefined = undefined;
   return {
     handleAuthChange(nextUid: string | null) {

@@ -98,7 +98,11 @@ export function parseDeepLink(rawUrl: unknown): ParseDeepLinkResult {
     return reject(rawUrl, "malformed-url", "URL exceeds the length cap");
   }
   if (hasUnsafeChars(url)) {
-    return reject(rawUrl, "unsafe-payload", "URL contains control characters or backslashes");
+    return reject(
+      rawUrl,
+      "unsafe-payload",
+      "URL contains control characters or backslashes",
+    );
   }
 
   const schemeMatch = /^([A-Za-z][A-Za-z0-9+.-]*):\/\//.exec(url);
@@ -115,14 +119,22 @@ export function parseDeepLink(rawUrl: unknown): ParseDeepLinkResult {
       return reject(rawUrl, "unsupported-host", "URL contains userinfo");
     }
     if (host.includes(":")) {
-      return reject(rawUrl, "unsupported-host", "URL contains an explicit port");
+      return reject(
+        rawUrl,
+        "unsupported-host",
+        "URL contains an explicit port",
+      );
     }
     if (host.toLowerCase() !== LINK_DOMAIN) {
       return reject(rawUrl, "unsupported-host", `Host is not ${LINK_DOMAIN}`);
     }
     rest = hostEnd === -1 ? "" : rest.slice(hostEnd);
   } else if (scheme !== LINK_SCHEME) {
-    return reject(rawUrl, "unsupported-scheme", `Scheme "${scheme}" is not supported`);
+    return reject(
+      rawUrl,
+      "unsupported-scheme",
+      `Scheme "${scheme}" is not supported`,
+    );
   }
 
   // The fragment is never part of a destination.
@@ -146,7 +158,11 @@ export function parseDeepLink(rawUrl: unknown): ParseDeepLinkResult {
       const key = decodeSegment(rawKey);
       const value = decodeSegment(rawValue);
       if (key === null || value === null) {
-        return reject(rawUrl, "malformed-url", "Query contains a malformed percent escape");
+        return reject(
+          rawUrl,
+          "malformed-url",
+          "Query contains a malformed percent escape",
+        );
       }
       if (key === "id") queryIds.push(value);
     }
@@ -159,7 +175,11 @@ export function parseDeepLink(rawUrl: unknown): ParseDeepLinkResult {
     if (rawSegment.length === 0) continue;
     const segment = decodeSegment(rawSegment);
     if (segment === null) {
-      return reject(rawUrl, "unsafe-payload", "Path contains a malformed percent escape");
+      return reject(
+        rawUrl,
+        "unsafe-payload",
+        "Path contains a malformed percent escape",
+      );
     }
     if (
       segment === "." ||
@@ -167,7 +187,11 @@ export function parseDeepLink(rawUrl: unknown): ParseDeepLinkResult {
       segment.includes("/") ||
       hasUnsafeChars(segment)
     ) {
-      return reject(rawUrl, "unsafe-payload", `Path segment "${segment}" is not safe`);
+      return reject(
+        rawUrl,
+        "unsafe-payload",
+        `Path segment "${segment}" is not safe`,
+      );
     }
     segments.push(segment);
   }
@@ -184,7 +208,11 @@ export function parseDeepLink(rawUrl: unknown): ParseDeepLinkResult {
     return reject(rawUrl, "unknown-route", `No route matches "${segments[0]}"`);
   }
   if (segments.length > 2) {
-    return reject(rawUrl, "unknown-route", "Path has unexpected extra segments");
+    return reject(
+      rawUrl,
+      "unknown-route",
+      "Path has unexpected extra segments",
+    );
   }
 
   const pathId = segments.length === 2 ? segments[1] : undefined;
@@ -199,9 +227,17 @@ export function parseDeepLink(rawUrl: unknown): ParseDeepLinkResult {
   } else if (queryIds.length === 1) {
     rawId = queryIds[0];
   } else if (queryIds.length > 1) {
-    return reject(rawUrl, "invalid-id", "The id query parameter appears more than once");
+    return reject(
+      rawUrl,
+      "invalid-id",
+      "The id query parameter appears more than once",
+    );
   } else {
-    return reject(rawUrl, "missing-id", `Route "${segments[0]}" requires an id`);
+    return reject(
+      rawUrl,
+      "missing-id",
+      `Route "${segments[0]}" requires an id`,
+    );
   }
 
   const id = parseEntityId(rawId);

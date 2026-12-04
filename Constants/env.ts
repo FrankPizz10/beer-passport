@@ -190,8 +190,7 @@ function parseConfig(): EnvInput {
   if (!result.success) {
     for (const issue of result.error.issues) {
       const field = String(issue.path[0] ?? "");
-      const variable =
-        variableNames[field as keyof typeof rawEnv] ?? field;
+      const variable = variableNames[field as keyof typeof rawEnv] ?? field;
       const received = rawEnv[field as keyof typeof rawEnv];
       const state =
         received === undefined || received === ""

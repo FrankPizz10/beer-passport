@@ -124,7 +124,8 @@ async function main() {
       ["1.2.3+45", "1.2.3", 0], // build metadata ignored
     ];
     const bad = cases.filter(
-      ([a, b, expected]) => Math.sign(compareVersions(a, b) ?? NaN) !== expected,
+      ([a, b, expected]) =>
+        Math.sign(compareVersions(a, b) ?? NaN) !== expected,
     );
     check(
       "semver comparison table (incl. 2.10.0 > 2.9.0)",
@@ -207,17 +208,66 @@ async function main() {
   // 4. Malformed remote policies fall back to the bundled defaults.
   {
     const malformed = [
-      ["bad semver", { minimumVersion: "two.point.oh", latestVersion: "2.1.0", updateUrl: STORE_VALUES.update_url_ios }],
-      ["minimum greater than latest", { minimumVersion: "2.2.0", latestVersion: "2.1.0", updateUrl: STORE_VALUES.update_url_ios }],
-      ["non-store update URL", { minimumVersion: "2.0.0", latestVersion: "2.1.0", updateUrl: "https://evil.example.com/update" }],
-      ["non-https store URL", { minimumVersion: "2.0.0", latestVersion: "2.1.0", updateUrl: "http://apps.apple.com/app/beer-passport/id123456789" }],
-      ["update URL that is not a URL", { minimumVersion: "2.0.0", latestVersion: "2.1.0", updateUrl: "update now please" }],
-      ["missing update URL for an active policy", { minimumVersion: "2.0.0", latestVersion: "2.1.0", updateUrl: "" }],
-      ["wrong platform's store URL", { minimumVersion: "2.0.0", latestVersion: "2.1.0", updateUrl: STORE_VALUES.update_url_android }],
+      [
+        "bad semver",
+        {
+          minimumVersion: "two.point.oh",
+          latestVersion: "2.1.0",
+          updateUrl: STORE_VALUES.update_url_ios,
+        },
+      ],
+      [
+        "minimum greater than latest",
+        {
+          minimumVersion: "2.2.0",
+          latestVersion: "2.1.0",
+          updateUrl: STORE_VALUES.update_url_ios,
+        },
+      ],
+      [
+        "non-store update URL",
+        {
+          minimumVersion: "2.0.0",
+          latestVersion: "2.1.0",
+          updateUrl: "https://evil.example.com/update",
+        },
+      ],
+      [
+        "non-https store URL",
+        {
+          minimumVersion: "2.0.0",
+          latestVersion: "2.1.0",
+          updateUrl: "http://apps.apple.com/app/beer-passport/id123456789",
+        },
+      ],
+      [
+        "update URL that is not a URL",
+        {
+          minimumVersion: "2.0.0",
+          latestVersion: "2.1.0",
+          updateUrl: "update now please",
+        },
+      ],
+      [
+        "missing update URL for an active policy",
+        { minimumVersion: "2.0.0", latestVersion: "2.1.0", updateUrl: "" },
+      ],
+      [
+        "wrong platform's store URL",
+        {
+          minimumVersion: "2.0.0",
+          latestVersion: "2.1.0",
+          updateUrl: STORE_VALUES.update_url_android,
+        },
+      ],
     ];
     for (const [name, raw] of malformed) {
       const result = validatePolicy("ios", raw);
-      check(`malformed policy discarded: ${name}`, result.ok === false, JSON.stringify(result));
+      check(
+        `malformed policy discarded: ${name}`,
+        result.ok === false,
+        JSON.stringify(result),
+      );
     }
     const loaded = await loadVersionPolicy({
       source: makeSource({
@@ -296,8 +346,10 @@ async function main() {
     );
     check(
       "no evaluation yet renders the loading view, not app content",
-      resolveGateRender({ evaluation: null, dismissedForLatestVersion: null }) ===
-        "loading",
+      resolveGateRender({
+        evaluation: null,
+        dismissedForLatestVersion: null,
+      }) === "loading",
     );
   }
 
@@ -315,8 +367,10 @@ async function main() {
         resolveGateRender({ evaluation, dismissedForLatestVersion: null }) ===
           "app-with-prompt" &&
         shouldShowOptionalPrompt(evaluation, "2.1.0") === false &&
-        resolveGateRender({ evaluation, dismissedForLatestVersion: "2.1.0" }) ===
-          "app",
+        resolveGateRender({
+          evaluation,
+          dismissedForLatestVersion: "2.1.0",
+        }) === "app",
     );
     const bumped = evaluateGate("2.0.5", { ...policy, latestVersion: "2.2.0" });
     check(

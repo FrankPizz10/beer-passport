@@ -87,8 +87,7 @@ export class DeepLinkCoordinator {
   private readonly now: () => number;
 
   constructor(options: DeepLinkCoordinatorOptions = {}) {
-    this.dedupeWindowMs =
-      options.dedupeWindowMs ?? DEFAULT_DEDUPE_WINDOW_MS;
+    this.dedupeWindowMs = options.dedupeWindowMs ?? DEFAULT_DEDUPE_WINDOW_MS;
     this.now = options.now ?? (() => Date.now());
   }
 

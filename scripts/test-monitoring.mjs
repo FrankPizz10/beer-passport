@@ -106,9 +106,7 @@ const PLANTED = {
 };
 
 function containsSecrets(serialized) {
-  return Object.values(PLANTED).filter((secret) =>
-    serialized.includes(secret),
-  );
+  return Object.values(PLANTED).filter((secret) => serialized.includes(secret));
 }
 
 function makeRecordingTransport() {
@@ -182,7 +180,10 @@ async function main() {
       },
       extra: {
         token: PLANTED.bearer,
-        nested: { password: PLANTED.password, note: `contact ${PLANTED.email}` },
+        nested: {
+          password: PLANTED.password,
+          note: `contact ${PLANTED.email}`,
+        },
         safe: "server exploded",
       },
       tags: { sessionToken: PLANTED.jwt },
@@ -333,8 +334,7 @@ async function main() {
     reporter.attachTransport(transport);
     check(
       "reporter: buffered event delivered on attach",
-      transport.events.length === 1 &&
-        transport.events[0].name === "Error",
+      transport.events.length === 1 && transport.events[0].name === "Error",
     );
     reporter.reportError(new Error("early crash"));
     check(
@@ -368,10 +368,12 @@ async function main() {
       new ApiError("notFound", "Not found", { status: 404 }),
       { finalAttempt: true, source: "query" },
     );
-    apiReporter.reportApiError(
-      new ApiError("network", "offline", {}),
-      { finalAttempt: false, source: "client", method: "GET", route: "/api/beers/123" },
-    );
+    apiReporter.reportApiError(new ApiError("network", "offline", {}), {
+      finalAttempt: false,
+      source: "client",
+      method: "GET",
+      route: "/api/beers/123",
+    });
     check(
       "reporter: ignored classifications produce no events",
       apiTransport.events.length === 0,
@@ -407,8 +409,7 @@ async function main() {
     check(
       "reporter: reportError output contains no planted secrets",
       secretTransport.events.length === 1 &&
-        containsSecrets(JSON.stringify(secretTransport.events[0])).length ===
-          0,
+        containsSecrets(JSON.stringify(secretTransport.events[0])).length === 0,
     );
   }
 
@@ -465,10 +466,7 @@ async function main() {
       onError: () => seen.push({ kind: "unexpected" }),
     });
     await okClient.get("/api/ping");
-    check(
-      "api client: onError does not fire on success",
-      seen.length === 1,
-    );
+    check("api client: onError does not fire on success", seen.length === 1);
     const throwingHookClient = new ApiClient({
       baseUrl: "https://api.example.com",
       auth: fakeAuth,
@@ -498,7 +496,9 @@ async function main() {
     state = boundary.boundaryMachineReducer(state, { type: "caught" });
     check(
       "boundary: first failure shows fallback, not yet persistent",
-      state.crashed === true && state.failureCount === 1 && state.persistent === false,
+      state.crashed === true &&
+        state.failureCount === 1 &&
+        state.persistent === false,
     );
     state = boundary.boundaryMachineReducer(state, { type: "retry" });
     check(
@@ -508,7 +508,9 @@ async function main() {
     state = boundary.boundaryMachineReducer(state, { type: "caught" });
     check(
       "boundary: a failure after retry is persistent (guidance state)",
-      state.crashed === true && state.failureCount === 2 && state.persistent === true,
+      state.crashed === true &&
+        state.failureCount === 2 &&
+        state.persistent === true,
     );
     const idleRetry = boundary.boundaryMachineReducer(
       boundary.initialBoundaryMachineState,
@@ -534,8 +536,14 @@ async function main() {
     const transport = makeRecordingTransport();
     const reporter = new Reporter({});
     reporter.attachTransport(transport);
-    reporter.reportError(thrown, { boundary: "app", component: "CrashTestTrigger" });
-    reporter.reportError(thrown, { boundary: "app", component: "CrashTestTrigger" });
+    reporter.reportError(thrown, {
+      boundary: "app",
+      component: "CrashTestTrigger",
+    });
+    reporter.reportError(thrown, {
+      boundary: "app",
+      component: "CrashTestTrigger",
+    });
     check(
       "crash test: the caught failure is reported exactly once",
       transport.events.length === 1 &&
@@ -688,8 +696,14 @@ async function main() {
     check(
       "connectivity: unknown is not offline; explicit false is",
       connectivity.isOffline(connectivity.UNKNOWN_CONNECTIVITY) === false &&
-        connectivity.isOffline({ isConnected: false, isInternetReachable: null }) === true &&
-        connectivity.isOffline({ isConnected: true, isInternetReachable: false }) === true &&
+        connectivity.isOffline({
+          isConnected: false,
+          isInternetReachable: null,
+        }) === true &&
+        connectivity.isOffline({
+          isConnected: true,
+          isInternetReachable: false,
+        }) === true &&
         connectivity.didTransitionToOnline(
           { isConnected: true, isInternetReachable: false },
           { isConnected: true, isInternetReachable: true },
@@ -768,7 +782,8 @@ async function main() {
     // Final-failure hooks fire once, tagged by source.
     const finals = [];
     const hooked = createQueryClient({
-      onFinalFailure: (error, source) => finals.push({ kind: error.kind, source }),
+      onFinalFailure: (error, source) =>
+        finals.push({ kind: error.kind, source }),
     });
     hooked.mount();
     await hooked

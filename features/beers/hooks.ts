@@ -67,7 +67,5 @@ export function useSetUserBeer() {
 export function useRemoveUserBeer() {
   const queryClient = useQueryClient();
   const uid = useAuthUid() ?? SIGNED_OUT_UID;
-  return useMutation(
-    removeUserBeerMutationOptions(beersApi, queryClient, uid),
-  );
+  return useMutation(removeUserBeerMutationOptions(beersApi, queryClient, uid));
 }

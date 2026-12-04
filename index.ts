@@ -1,7 +1,7 @@
-import { registerRootComponent } from 'expo';
+import { registerRootComponent } from "expo";
 
-import App from './App';
-import { initMonitoring } from './monitoring/index';
+import App from "./App";
+import { initMonitoring } from "./monitoring/index";
 
 // P0.6: start error monitoring before the root component registers,
 // so even a failure in the first render is captured. Initialization

@@ -140,13 +140,23 @@ async function main() {
   // ---------- parsing: every ID route, canonical + alias ----------
   {
     const cases = [
-      ["https://web.beer-passport.com/collections/12", "Collection", "collection_id", 12],
+      [
+        "https://web.beer-passport.com/collections/12",
+        "Collection",
+        "collection_id",
+        12,
+      ],
       ["beerpassport://collection?id=12", "Collection", "collection_id", 12],
       ["https://web.beer-passport.com/breweries/7", "Brewery", "brewery_id", 7],
       ["beerpassport://brewery?id=7", "Brewery", "brewery_id", 7],
       ["https://web.beer-passport.com/categories/3", "Category", "cat_id", 3],
       ["beerpassport://category?id=3", "Category", "cat_id", 3],
-      ["https://web.beer-passport.com/users/42", "FriendProfile", "friend_id", 42],
+      [
+        "https://web.beer-passport.com/users/42",
+        "FriendProfile",
+        "friend_id",
+        42,
+      ],
       ["beerpassport://user?id=42", "FriendProfile", "friend_id", 42],
     ];
     const bad = cases.filter(([url, screen, param, id]) => {
@@ -211,7 +221,10 @@ async function main() {
       ["javascript:alert(1)", "malformed-url"],
       ["web.beer-passport.com/beers/1", "malformed-url"],
       ["https://evil.example.com/beers/1", "unsupported-host"],
-      ["https://web.beer-passport.com.evil.example.com/beers/1", "unsupported-host"],
+      [
+        "https://web.beer-passport.com.evil.example.com/beers/1",
+        "unsupported-host",
+      ],
       ["https://user@web.beer-passport.com/beers/1", "unsupported-host"],
       ["https://web.beer-passport.com:8443/beers/1", "unsupported-host"],
       ["https://web.beer-passport.com/beers/%2e%2e", "unsafe-payload"],
@@ -280,7 +293,10 @@ async function main() {
     const h = makeCoordinator();
     h.coordinator.setGateAccess("allowed");
     h.coordinator.setSessionAccess("signedIn");
-    h.coordinator.handleUrl("https://web.beer-passport.com/beers/11", "initial");
+    h.coordinator.handleUrl(
+      "https://web.beer-passport.com/beers/11",
+      "initial",
+    );
     check(
       "a link that beats the navigation mount is held, not dropped",
       h.navigations.length === 0 &&
@@ -300,13 +316,19 @@ async function main() {
     h.coordinator.setGateAccess("allowed");
     h.coordinator.setNavigationReady(true);
     h.coordinator.setSessionAccess("signedOut");
-    h.coordinator.handleUrl("https://web.beer-passport.com/beers?id=21", "event");
+    h.coordinator.handleUrl(
+      "https://web.beer-passport.com/beers?id=21",
+      "event",
+    );
     check(
       "a valid link received signed-out is held and does not navigate",
       h.navigations.length === 0 &&
         h.coordinator.getPendingDestination()?.key === "Beer:21",
     );
-    h.coordinator.handleUrl("https://web.beer-passport.com/beers?id=21", "event");
+    h.coordinator.handleUrl(
+      "https://web.beer-passport.com/beers?id=21",
+      "event",
+    );
     h.coordinator.setSessionAccess("signedIn");
     check(
       "the held link resumes exactly once after sign-in (duplicate delivery included)",
@@ -344,7 +366,10 @@ async function main() {
     h.coordinator.setSessionAccess("signedIn");
     h.coordinator.setNavigationReady(true);
     h.coordinator.setGateAccess("checking");
-    h.coordinator.handleUrl("https://web.beer-passport.com/beers/31", "initial");
+    h.coordinator.handleUrl(
+      "https://web.beer-passport.com/beers/31",
+      "initial",
+    );
     check(
       "a link received while the gate is checking is held",
       h.navigations.length === 0 &&
@@ -392,12 +417,14 @@ async function main() {
     h.coordinator.setNavigationReady(true);
     h.coordinator.setSessionAccess("signedOut");
     h.coordinator.handleUrl("https://web.beer-passport.com/beers/1", "event");
-    h.coordinator.handleUrl("https://web.beer-passport.com/collections/2", "event");
+    h.coordinator.handleUrl(
+      "https://web.beer-passport.com/collections/2",
+      "event",
+    );
     h.coordinator.setSessionAccess("signedIn");
     check(
       "when two links arrive signed-out, only the latest resumes",
-      h.navigations.length === 1 &&
-        h.navigations[0].key === "Collection:2",
+      h.navigations.length === 1 && h.navigations[0].key === "Collection:2",
     );
   }
 
@@ -470,17 +497,13 @@ async function main() {
     check(
       "iOS associated domains include the project domain",
       Array.isArray(config.ios?.associatedDomains) &&
-        config.ios.associatedDomains.includes(
-          "applinks:web.beer-passport.com",
-        ),
+        config.ios.associatedDomains.includes("applinks:web.beer-passport.com"),
       JSON.stringify(config.ios?.associatedDomains),
     );
     const filters = config.android?.intentFilters ?? [];
     const appLinkFilter = filters.find((f) => f.autoVerify === true);
     const prefixes = (appLinkFilter?.data ?? [])
-      .filter(
-        (d) => d.scheme === "https" && d.host === "web.beer-passport.com",
-      )
+      .filter((d) => d.scheme === "https" && d.host === "web.beer-passport.com")
       .map((d) => d.pathPrefix)
       .sort();
     check(
@@ -489,7 +512,13 @@ async function main() {
         appLinkFilter.action === "VIEW" &&
         JSON.stringify(prefixes) ===
           JSON.stringify(
-            ["/beers", "/breweries", "/categories", "/collections", "/users"].sort(),
+            [
+              "/beers",
+              "/breweries",
+              "/categories",
+              "/collections",
+              "/users",
+            ].sort(),
           ),
       JSON.stringify(filters),
     );
@@ -498,8 +527,7 @@ async function main() {
       config.ios?.bundleIdentifier === "com.beerpassport" &&
         config.android?.package === "com.frank_pizz10.beerpassport" &&
         config.scheme === "beerpassport" &&
-        config.extra?.eas?.projectId ===
-          "451c62c3-bd28-4fc1-8724-1571c640478c",
+        config.extra?.eas?.projectId === "451c62c3-bd28-4fc1-8724-1571c640478c",
       JSON.stringify({
         ios: config.ios?.bundleIdentifier,
         android: config.android?.package,

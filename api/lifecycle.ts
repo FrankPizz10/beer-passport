@@ -17,7 +17,10 @@
 import { AppState } from "react-native";
 import { focusManager, onlineManager } from "@tanstack/react-query";
 import * as Network from "expo-network";
-import { isOffline, toConnectivitySnapshot } from "../monitoring/connectivityState";
+import {
+  isOffline,
+  toConnectivitySnapshot,
+} from "../monitoring/connectivityState";
 
 export function setupQueryLifecycle(): () => void {
   focusManager.setEventListener((handleFocus) => {

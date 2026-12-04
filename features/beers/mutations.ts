@@ -29,10 +29,7 @@ interface SetUserBeerContext {
 }
 
 /** Caches derived from user_beers state; refetched after any log change. */
-function invalidateAfterLogChange(
-  queryClient: QueryClient,
-  uid: string,
-): void {
+function invalidateAfterLogChange(queryClient: QueryClient, uid: string): void {
   // Every user-scoped entry (tried/liked lists, counts, badges) derives
   // from user_beers rows, so the whole user prefix is invalidated. The
   // userBeer detail itself is excluded by the setQueryData/invalidation
@@ -50,13 +47,10 @@ export function setUserBeerMutationOptions(
 ) {
   return {
     mutationFn: (input: SetUserBeerInput) => beersApi.setUserBeer(input),
-    onMutate: async (
-      input: SetUserBeerInput,
-    ): Promise<SetUserBeerContext> => {
+    onMutate: async (input: SetUserBeerInput): Promise<SetUserBeerContext> => {
       const key = userKeys.userBeer(uid, input.beerId);
       await queryClient.cancelQueries({ queryKey: key });
-      const previous =
-        queryClient.getQueryData<UserBeerResponse | null>(key);
+      const previous = queryClient.getQueryData<UserBeerResponse | null>(key);
       if (previous) {
         // Safe optimistic case: an existing row, only `liked` changes.
         queryClient.setQueryData<UserBeerResponse | null>(key, {
@@ -106,8 +100,7 @@ export function removeUserBeerMutationOptions(
     onMutate: async (beerId: number): Promise<RemoveUserBeerContext> => {
       const key = userKeys.userBeer(uid, beerId);
       await queryClient.cancelQueries({ queryKey: key });
-      const previous =
-        queryClient.getQueryData<UserBeerResponse | null>(key);
+      const previous = queryClient.getQueryData<UserBeerResponse | null>(key);
       if (previous) {
         // Safe optimistic case: clearing an existing row is reversible.
         queryClient.setQueryData<UserBeerResponse | null>(key, null);

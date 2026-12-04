@@ -37,10 +37,7 @@
               "pathPrefix": "/users"
             }
           ],
-          "category": [
-            "BROWSABLE",
-            "DEFAULT"
-          ]
+          "category": ["BROWSABLE", "DEFAULT"]
         }
       ],
       "package": "com.frank_pizz10.beerpassport",
@@ -53,9 +50,7 @@
     },
     "icon": "./assets/BeerIcon.png",
     "ios": {
-      "associatedDomains": [
-        "applinks:web.beer-passport.com"
-      ],
+      "associatedDomains": ["applinks:web.beer-passport.com"],
       "bundleIdentifier": "com.beerpassport",
       "googleServicesFile": "./GoogleService-Info.plist",
       "supportsTablet": true

@@ -33,6 +33,11 @@ export const api = new ApiClient({
 });
 
 export { ApiClient } from "./client";
-export { ApiError, isApiError, isApiErrorKind, isRetryableApiError } from "./errors";
+export {
+  ApiError,
+  isApiError,
+  isApiErrorKind,
+  isRetryableApiError,
+} from "./errors";
 export type { ApiErrorKind } from "./errors";
 export type { AuthTokenProvider, RequestOptions } from "./types";

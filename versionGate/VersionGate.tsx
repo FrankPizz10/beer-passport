@@ -73,9 +73,8 @@ const OPEN_EVALUATION: GateEvaluation = {
  * by being unmounted (their cleanup runs) and observe recovery by
  * remounting under "app" / "app-with-prompt".
  */
-const VersionGateContext = createContext<
-  ReturnType<typeof resolveGateRender>
->("loading");
+const VersionGateContext =
+  createContext<ReturnType<typeof resolveGateRender>>("loading");
 
 export function useVersionGateRender(): ReturnType<typeof resolveGateRender> {
   return useContext(VersionGateContext);
@@ -83,8 +82,9 @@ export function useVersionGateRender(): ReturnType<typeof resolveGateRender> {
 
 export function VersionGate({ children }: { children: ReactNode }) {
   const [evaluation, setEvaluation] = useState<GateEvaluation | null>(null);
-  const [dismissedForLatestVersion, setDismissedForLatestVersion] =
-    useState<string | null>(null);
+  const [dismissedForLatestVersion, setDismissedForLatestVersion] = useState<
+    string | null
+  >(null);
   const [rechecking, setRechecking] = useState(false);
   const checkingRef = useRef(false);
   // P0.6 telemetry: emits one privacy-safe event per distinct gate

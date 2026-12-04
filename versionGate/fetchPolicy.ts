@@ -40,10 +40,7 @@ export interface LoadedPolicy {
 /** Hard bound on a single policy fetch; the app never waits longer. */
 export const POLICY_FETCH_TIMEOUT_MS = 5000;
 
-function withTimeout<T>(
-  promise: Promise<T>,
-  timeoutMs: number,
-): Promise<T> {
+function withTimeout<T>(promise: Promise<T>, timeoutMs: number): Promise<T> {
   return new Promise<T>((resolve, reject) => {
     const timer = setTimeout(() => {
       reject(new Error(`Remote Config fetch timed out after ${timeoutMs}ms`));
@@ -79,7 +76,8 @@ export async function loadVersionPolicy(input: {
     return {
       policy: DEFAULT_POLICY,
       origin: "defaults",
-      reason: error instanceof Error ? error.message : "Remote Config fetch failed",
+      reason:
+        error instanceof Error ? error.message : "Remote Config fetch failed",
     };
   }
   try {
@@ -90,7 +88,11 @@ export async function loadVersionPolicy(input: {
       updateUrl: source.getString(keys.updateUrl),
     });
     if (!validation.ok) {
-      return { policy: DEFAULT_POLICY, origin: "defaults", reason: validation.reason };
+      return {
+        policy: DEFAULT_POLICY,
+        origin: "defaults",
+        reason: validation.reason,
+      };
     }
     return { policy: validation.policy, origin: "remote" };
   } catch (error) {
@@ -98,7 +100,9 @@ export async function loadVersionPolicy(input: {
       policy: DEFAULT_POLICY,
       origin: "defaults",
       reason:
-        error instanceof Error ? error.message : "Remote Config values unreadable",
+        error instanceof Error
+          ? error.message
+          : "Remote Config values unreadable",
     };
   }
 }

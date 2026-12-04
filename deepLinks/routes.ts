@@ -35,18 +35,10 @@ export type DeepLinkDestination =
   | { screen: "BottomTabNavigator"; params: undefined; key: string };
 
 export type IdScreen =
-  | "Beer"
-  | "Collection"
-  | "Brewery"
-  | "Category"
-  | "FriendProfile";
+  "Beer" | "Collection" | "Brewery" | "Category" | "FriendProfile";
 
 export type IdParamName =
-  | "beer_id"
-  | "collection_id"
-  | "brewery_id"
-  | "cat_id"
-  | "friend_id";
+  "beer_id" | "collection_id" | "brewery_id" | "cat_id" | "friend_id";
 
 export interface IdRoute {
   screen: IdScreen;

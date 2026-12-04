@@ -191,7 +191,9 @@ async function main() {
   const { createAuthCacheHandler } = await import(
     join(outDir, "api/cacheIsolation.js")
   );
-  const { createBeersApi } = await import(join(outDir, "features/beers/api.js"));
+  const { createBeersApi } = await import(
+    join(outDir, "features/beers/api.js")
+  );
   const { setUserBeerMutationOptions, removeUserBeerMutationOptions } =
     await import(join(outDir, "features/beers/mutations.js"));
   const { beerKeys, userKeys } = await import(
@@ -622,9 +624,7 @@ async function main() {
       qc,
       setUserBeerMutationOptions(beers, qc, uid),
     );
-    await observer
-      .mutate({ beerId: 42, liked: true })
-      .catch(() => undefined);
+    await observer.mutate({ beerId: 42, liked: true }).catch(() => undefined);
     const after = qc.getQueryData(key);
     check(
       "failed mutation rolls back the optimistic liked flip",

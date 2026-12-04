@@ -1,0 +1,126 @@
+name: CI
+
+# P0.7: CI runs on every PR targeting release/2.0 and on pushes to
+# release/2.0 itself. No production credentials are used anywhere in
+# this workflow; no EAS, no OTA, no deploys. See docs/ci-and-testing.md
+# for the job map, the lint/format scoping policy, and the scanning
+# gates.
+on:
+  pull_request:
+    branches: [release/2.0]
+  push:
+    branches: [release/2.0]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  checks:
+    name: Lint, format, types, Expo checks
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci
+      # Gating: zero findings allowed in P0-owned code (api/, auth/,
+      # versionGate/, deepLinks/, Constants/, features/, scripts/,
+      # __tests__/, root configs). See docs/ci-and-testing.md.
+      - name: Lint (strict, P0-owned paths)
+        run: npm run lint:strict
+      # Informational: the full-repo lint still carries the tracked
+      # legacy baseline (1 error + 8 warnings in V1 screens/ and
+      # Controllers/, assigned to a later cleanup package, not P0.7).
+      # This step surfaces regressions in that count without blocking
+      # on the known baseline.
+      - name: Lint (full repo, legacy baseline — informational)
+        run: npm run lint
+        continue-on-error: true
+      - name: Format check (enforced scope)
+        run: npm run format:check
+      - name: Typecheck (strict)
+        run: npm run typecheck
+      - name: Expo dependency alignment
+        run: npx expo install --check
+      - name: Expo doctor
+        run: npx expo-doctor
+      # Bundle smoke: proves the JS bundle builds for Android.
+      # (Native builds and device runs are the manual smoke workflow's
+      # job; they need signing/Firebase files that live outside CI.)
+      - name: Expo export smoke (Android)
+        run: npx expo export --platform android
+
+  node-suites:
+    name: Node scenario suites
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci
+      # Discovery, not a hard-coded list: every `test:*` script in
+      # package.json runs, except test:jest (its own job below). A
+      # suite added by a future PR — e.g. test:monitoring from P0.6 —
+      # joins CI automatically when its branch merges, with no
+      # workflow edit.
+      - name: Run every test:* node suite
+        run: |
+          suites=$(node -e "const s = require('./package.json').scripts; console.log(Object.keys(s).filter((k) => k.startsWith('test:') && k !== 'test:jest').join(' '))")
+          echo "Discovered suites: $suites"
+          for suite in $suites; do
+            echo "::group::npm run $suite"
+            npm run "$suite"
+            echo "::endgroup::"
+          done
+
+  jest:
+    name: Jest render tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci
+      - run: npm run test:jest
+
+  audit:
+    name: Dependency audit
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      # Full report, informational: prints every severity so the
+      # baseline is visible in the log from the first run on.
+      - name: Full audit report (informational)
+        run: npm audit --package-lock-only
+        continue-on-error: true
+      # Gate: no critical vulnerabilities in the dependencies that
+      # ship in the app bundle (dev tooling excluded). High/moderate
+      # findings are tracked from the report above; see
+      # docs/ci-and-testing.md for the threshold rationale.
+      - name: Audit gate (critical, production deps)
+        run: npm audit --package-lock-only --omit=dev --audit-level=critical
+
+  secrets:
+    name: Secret scan (gitleaks)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+      - uses: gitleaks/gitleaks-action@e0c47f4f8be36e29cdc102c57e68cb5cbf0e8d1e # v3.0.0
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
