@@ -1,0 +1,202 @@
+/**
+ * Deep-link provider (P0.5) — replaces the legacy
+ * Controllers/DeepLinkContext, which parsed only `?id=` beer links,
+ * only while signed in (dropping signed-out links silently), and
+ * disagreed with the React Navigation linking config in App.tsx
+ * (which P0.5 removes: this pipeline is now the single owner of
+ * inbound links; NavigationContainer gets no `linking` prop).
+ *
+ * Two components:
+ *
+ * - `DeepLinkIntake` mounts in App.tsx ABOVE the version gate and
+ *   starts the expo-linking intake (see intake.ts), so links are
+ *   captured even while the gate blocks or auth is initializing.
+ * - `DeepLinkProvider` mounts where the old provider did (inside
+ *   AuthProvider + NavigationContainer). It attaches the navigation
+ *   sink to the coordinator, reports the gate's PUBLIC render state
+ *   (versionGate context) and the P0.4 session status as access, and
+ *   renders the dismissible invalid-link notice. It unmounts when the
+ *   gate blocks — which detaches the sink and marks navigation
+ *   not-ready, so the coordinator can only hold links, never
+ *   navigate, while the gate is up. On remount the held link resumes
+ *   exactly once.
+ */
+import React, {
+  ReactNode,
+  useContext,
+  useEffect,
+  useRef,
+  useState,
+} from "react";
+import { StyleSheet, Text, TouchableOpacity, View } from "react-native";
+import { useNavigation } from "@react-navigation/native";
+import { NativeStackNavigationProp } from "@react-navigation/native-stack";
+import AuthContext from "../Controllers/AuthContext";
+import { RootStackParamList } from "../props";
+import { useVersionGateRender } from "../versionGate/VersionGate";
+import { ButtonColor } from "../Styles/colors";
+import {
+  deepLinkCoordinator,
+  type GateAccess,
+  type SessionAccess,
+} from "./coordinator";
+import { startDeepLinkIntake } from "./intake";
+import { HOME_DESTINATION, type DeepLinkDestination } from "./routes";
+import type { DeepLinkRejection } from "./parse";
+
+export function DeepLinkIntake() {
+  useEffect(() => startDeepLinkIntake(), []);
+  return null;
+}
+
+function navigateTo(
+  navigation: NativeStackNavigationProp<RootStackParamList>,
+  destination: DeepLinkDestination,
+): void {
+  switch (destination.screen) {
+    case "Beer":
+      navigation.navigate("Beer", destination.params);
+      return;
+    case "Collection":
+      navigation.navigate("Collection", destination.params);
+      return;
+    case "Brewery":
+      navigation.navigate("Brewery", destination.params);
+      return;
+    case "Category":
+      navigation.navigate("Category", destination.params);
+      return;
+    case "FriendProfile":
+      navigation.navigate("FriendProfile", destination.params);
+      return;
+    case "BottomTabNavigator":
+      navigation.navigate("BottomTabNavigator");
+      return;
+  }
+}
+
+interface DeepLinkProviderProps {
+  children: ReactNode;
+}
+
+export function DeepLinkProvider({ children }: DeepLinkProviderProps) {
+  const navigation =
+    useNavigation<NativeStackNavigationProp<RootStackParamList>>();
+  const authContext = useContext(AuthContext);
+  const gateRender = useVersionGateRender();
+  const [rejection, setRejection] = useState<DeepLinkRejection | null>(null);
+
+  if (!authContext) {
+    throw new Error("DeepLinkProvider must be used within an AuthProvider");
+  }
+  const { session } = authContext;
+
+  // Keep the latest navigation object reachable from the stable sink.
+  const navigationRef = useRef(navigation);
+  useEffect(() => {
+    navigationRef.current = navigation;
+  }, [navigation]);
+
+  useEffect(() => {
+    deepLinkCoordinator.attachSinks({
+      navigate: (destination) => {
+        navigateTo(navigationRef.current, destination);
+      },
+      onRejected: ({ rejection: rejected, navigateToDefault }) => {
+        setRejection(rejected);
+        if (navigateToDefault) {
+          navigateTo(navigationRef.current, HOME_DESTINATION);
+        }
+      },
+    });
+    deepLinkCoordinator.setNavigationReady(true);
+    return () => {
+      deepLinkCoordinator.setNavigationReady(false);
+      deepLinkCoordinator.detachSinks();
+    };
+  }, []);
+
+  useEffect(() => {
+    const access: SessionAccess =
+      session.status === "signedIn"
+        ? "signedIn"
+        : session.status === "signedOut"
+          ? "signedOut"
+          : "initializing";
+    deepLinkCoordinator.setSessionAccess(access);
+  }, [session]);
+
+  useEffect(() => {
+    const access: GateAccess =
+      gateRender === "blocked"
+        ? "blocked"
+        : gateRender === "loading"
+          ? "checking"
+          : "allowed";
+    deepLinkCoordinator.setGateAccess(access);
+  }, [gateRender]);
+
+  return (
+    <>
+      {children}
+      {rejection !== null && (
+        <View
+          style={styles.notice}
+          accessibilityLabel="That link could not be opened"
+        >
+          <Text style={styles.noticeText}>
+            That link could not be opened. It may be incomplete or no
+            longer valid.
+          </Text>
+          <TouchableOpacity
+            style={styles.dismissButton}
+            accessibilityLabel="Dismiss link message"
+            onPress={() => {
+              setRejection(null);
+              deepLinkCoordinator.clearRejection();
+            }}
+          >
+            <Text style={styles.dismissText}>Dismiss</Text>
+          </TouchableOpacity>
+        </View>
+      )}
+    </>
+  );
+}
+
+const styles = StyleSheet.create({
+  notice: {
+    position: "absolute",
+    left: 16,
+    right: 16,
+    bottom: 24,
+    backgroundColor: "white",
+    borderColor: ButtonColor,
+    borderWidth: 1,
+    borderRadius: 8,
+    padding: 12,
+    flexDirection: "row",
+    alignItems: "center",
+    shadowColor: "#000",
+    shadowOpacity: 0.2,
+    shadowRadius: 4,
+    shadowOffset: { width: 0, height: 2 },
+    elevation: 4,
+  },
+  noticeText: {
+    flex: 1,
+    fontSize: 14,
+  },
+  dismissButton: {
+    minHeight: 48,
+    minWidth: 48,
+    justifyContent: "center",
+    alignItems: "center",
+    paddingHorizontal: 8,
+  },
+  dismissText: {
+    color: ButtonColor,
+    fontWeight: "bold",
+    fontSize: 14,
+  },
+});

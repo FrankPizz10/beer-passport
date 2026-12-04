@@ -6,6 +6,43 @@
         "foregroundImage": "./assets/BeerIcon.png"
       },
       "googleServicesFile": "./google-services.json",
+      "intentFilters": [
+        {
+          "action": "VIEW",
+          "autoVerify": true,
+          "data": [
+            {
+              "scheme": "https",
+              "host": "web.beer-passport.com",
+              "pathPrefix": "/beers"
+            },
+            {
+              "scheme": "https",
+              "host": "web.beer-passport.com",
+              "pathPrefix": "/collections"
+            },
+            {
+              "scheme": "https",
+              "host": "web.beer-passport.com",
+              "pathPrefix": "/breweries"
+            },
+            {
+              "scheme": "https",
+              "host": "web.beer-passport.com",
+              "pathPrefix": "/categories"
+            },
+            {
+              "scheme": "https",
+              "host": "web.beer-passport.com",
+              "pathPrefix": "/users"
+            }
+          ],
+          "category": [
+            "BROWSABLE",
+            "DEFAULT"
+          ]
+        }
+      ],
       "package": "com.frank_pizz10.beerpassport",
       "predictiveBackGestureEnabled": false
     },

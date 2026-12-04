@@ -56,7 +56,8 @@
     "test:config": "node scripts/test-config.mjs",
     "test:api": "node scripts/test-api.mjs",
     "test:auth": "node scripts/test-auth.mjs",
-    "test:gate": "node scripts/test-gate.mjs"
+    "test:gate": "node scripts/test-gate.mjs",
+    "test:links": "node scripts/test-links.mjs"
   },
   "private": true
 }
