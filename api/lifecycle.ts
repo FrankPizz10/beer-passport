@@ -38,7 +38,7 @@ export function setupQueryLifecycle(): () => void {
         // will correct the state on the next transition.
       });
     const subscription = Network.addNetworkStateListener((state) => {
-      setOnline(state.isConnected !== false);
+      setOnline(!isOffline(toConnectivitySnapshot(state)));
     });
     return () => subscription.remove();
   });
