@@ -23,6 +23,7 @@ import { ProfanityMatcher } from "../auth/CreateNewAccount";
 import { getErrorMessage } from "../../shared/utils";
 import { updateEmailInDB } from "../../api/legacyRequests";
 import { checkUserExists } from "../../auth/AuthContext";
+import { providerSignInFlow } from "../../auth/providersClient";
 
 const AccountScreen = (props: AccountProps) => {
   const navigation = useNavigation<(typeof props)["navigation"]>();
@@ -53,12 +54,14 @@ const AccountScreen = (props: AccountProps) => {
   }>({ emailUpdated: false, passwordUpdated: false, usernameUpdated: false });
 
   const handleLogout = () => {
-    auth
+    // P0.9: sign-out goes through the provider flow so a Google
+    // session is cleared too (best-effort) before the Firebase
+    // session ends. The auth observer then moves the session to
+    // signedOut (and the query cache is cancelled + cleared) on its
+    // own; there is no local user state to clear here (P0.4).
+    providerSignInFlow
       .signOut()
       .then(() => {
-        // The auth observer moves the session to signedOut (and the
-        // query cache is cancelled + cleared) on its own; there is no
-        // local user state to clear here (P0.4).
         navigation.replace("Login");
       })
       .catch((error) => {

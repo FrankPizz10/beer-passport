@@ -1,4 +1,4 @@
-import React, { useContext, useState } from "react";
+import React, { useContext, useEffect, useState } from "react";
 import { CreateAccountProps } from "../../app/navigationTypes";
 import { useNavigation } from "@react-navigation/native";
 import { createUserWithEmailAndPassword } from "firebase/auth";
@@ -14,7 +14,6 @@ import {
   Dimensions,
 } from "react-native";
 import { auth } from "../../auth/firebase";
-import { config } from "../../Constants/env";
 import { getErrorMessage } from "../../shared/utils";
 import { MainHighlightColor } from "../../theme/colors";
 import {
@@ -23,6 +22,13 @@ import {
   englishRecommendedTransformers,
 } from "obscenity";
 import AuthContext, { checkUserExists } from "../../auth/AuthContext";
+import { provisionProfileWithApi } from "../../auth/provisioningClient";
+import {
+  isAppleSignInAvailable,
+  isGoogleSignInConfigured,
+  providerSignInFlow,
+} from "../../auth/providersClient";
+import type { SocialProviderId } from "../../auth/providers";
 
 export const ProfanityMatcher = new RegExpMatcher({
   ...englishDataset.build(),
@@ -35,6 +41,10 @@ const CreateNewAccount = (props: CreateAccountProps) => {
   const [confirmPassword, setConfirmPassword] = useState("");
   const [age, setAge] = useState("");
   const [username, setUsername] = useState("");
+  const [busyMethod, setBusyMethod] = useState<
+    "email" | SocialProviderId | null
+  >(null);
+  const [appleAvailable, setAppleAvailable] = useState(false);
 
   const navigation = useNavigation<(typeof props)["navigation"]>();
 
@@ -45,7 +55,17 @@ const CreateNewAccount = (props: CreateAccountProps) => {
     throw new Error("useContext must be used within an AuthProvider");
   }
 
-  const { user, setCreateUser, serverConnected } = authContext;
+  const { setCreateUser, serverConnected } = authContext;
+
+  useEffect(() => {
+    let cancelled = false;
+    isAppleSignInAvailable().then((available) => {
+      if (!cancelled) setAppleAvailable(available);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   const validateInputs = () => {
     if (email.length < 1) {
@@ -89,12 +109,22 @@ const CreateNewAccount = (props: CreateAccountProps) => {
   };
 
   const handleSignUp = async () => {
+    if (busyMethod) return;
     if (!validateInputs()) return;
     if (!serverConnected) {
+      // Sign-up needs the backend (the profile is created against
+      // it), so an outage still stops here — but see below: once the
+      // identity exists, a provisioning failure no longer destroys
+      // it, and completion resumes on the profile-completion screen.
       alert("Server not connected");
       return;
     }
+    setBusyMethod("email");
     try {
+      // Availability pre-check for a NEW registration only (the
+      // login screen's preflight was removed in P0.9: it blocked
+      // sign-in during outages and leaked registered emails). The
+      // server stays authoritative — it enforces uniqueness itself.
       const existsRes = await checkUserExists(email, username);
       if (existsRes.exists) {
         if (existsRes.type === "email") {
@@ -110,52 +140,80 @@ const CreateNewAccount = (props: CreateAccountProps) => {
         password,
       );
       const userUID = userCredentials.user.uid;
-      const url = `${config.apiUrl}/api/users/`;
-      const token = await auth.currentUser?.getIdToken();
-      const response = await fetch(url, {
-        method: "POST",
-        headers: {
-          Accept: "application/json",
-          "Content-Type": "application/json",
-          Authorization: "Bearer " + token,
-        },
-        body: JSON.stringify({
-          uid: userUID,
-          user_name: username,
-          age,
-          email,
-        }),
+      const outcome = await provisionProfileWithApi({
+        uid: userUID,
+        email,
+        userName: username,
+        age: parseInt(age),
       });
-      const curUser = await response.json();
-      // await a successful response before verifying account
-      if (response.status === 200) {
+      if (outcome.status === "created" || outcome.status === "alreadyExisted") {
         //sendEmailVerification(userCredentials.user);
-        setCreateUser(curUser);
-        if (user) {
-          navigation.replace("BottomTabNavigator");
-        }
-      } else {
-        // The Firebase identity was created but the backend profile
-        // was not, so roll the identity back explicitly and now —
-        // leaving it would orphan an account that can sign in but has
-        // no profile (and the backend rejects it on every route).
-        // (Pre-P0.4 this set a context flag and a later auth-observer
-        // pass deleted the user as a side effect; the rollback is a
-        // deliberate step of this flow instead.)
-        try {
-          await userCredentials.user.delete();
-          alert("Account creation failed");
-        } catch (rollbackError) {
-          console.log("Account creation rollback failed: ", rollbackError);
-          alert(
-            "Account creation failed and the incomplete account could not be removed. Please contact support.",
-          );
-        }
+        setCreateUser(userCredentials.user);
+        navigation.replace("BottomTabNavigator");
+        return;
       }
+      // The Firebase identity exists but the profile step did not
+      // complete. The identity is KEPT (P0.9): deleting it was the
+      // pre-P0.9 rollback, and it destroyed a valid account over a
+      // recoverable failure. Provisioning resumes on the completion
+      // screen — now, or at any later sign-in, via the profile
+      // loader's `missing` state — and its retry cannot duplicate
+      // the profile or the identity (see auth/provisioning.ts).
+      providerSignInFlow.setPendingProvisioning({
+        uid: userUID,
+        email,
+        displayName: null,
+        userName: username,
+        age,
+      });
+      alert(
+        `${outcome.message} Your account was created — finish setting it up to continue.`,
+      );
+      navigation.replace("CompleteProfile");
     } catch (error: any) {
       const errorCode = error.code;
       console.log(error);
       alert(getErrorMessage(errorCode, serverConnected));
+    } finally {
+      setBusyMethod(null);
+    }
+  };
+
+  const handleProviderSignIn = async (provider: SocialProviderId) => {
+    if (busyMethod) return;
+    setBusyMethod(provider);
+    try {
+      const outcome =
+        provider === "google.com"
+          ? await providerSignInFlow.signInWithGoogle()
+          : await providerSignInFlow.signInWithApple();
+      switch (outcome.status) {
+        case "signedIn":
+          // New identity without a profile: the flow captured the
+          // provisioning context; completion collects user_name and
+          // age. An existing profile enters the app directly.
+          if (outcome.profileStatus === "missing") {
+            navigation.replace("CompleteProfile");
+          } else {
+            navigation.replace("BottomTabNavigator");
+          }
+          break;
+        case "cancelled":
+          break;
+        case "linkingRequired":
+          // The email already has an account: the user signs in with
+          // the existing method on the login screen, and the pending
+          // credential links there.
+          alert(outcome.message);
+          navigation.replace("Login");
+          break;
+        case "unavailable":
+        case "error":
+          alert(outcome.message);
+          break;
+      }
+    } finally {
+      setBusyMethod(null);
     }
   };
 
@@ -214,11 +272,47 @@ const CreateNewAccount = (props: CreateAccountProps) => {
             maxFontSizeMultiplier={1.2}
           />
         </View>
-        <TouchableOpacity onPress={handleSignUp} style={styles.button}>
+        <TouchableOpacity
+          onPress={handleSignUp}
+          style={styles.button}
+          disabled={busyMethod !== null}
+        >
           <Text style={styles.buttonText} maxFontSizeMultiplier={1.2}>
-            Register
+            {busyMethod === "email" ? "Please wait…" : "Register"}
           </Text>
         </TouchableOpacity>
+        <TouchableOpacity
+          onPress={() => handleProviderSignIn("google.com")}
+          style={styles.button}
+          disabled={busyMethod !== null || !isGoogleSignInConfigured()}
+          accessibilityState={{
+            disabled: busyMethod !== null || !isGoogleSignInConfigured(),
+            busy: busyMethod === "google.com",
+          }}
+        >
+          <Text style={styles.buttonText} maxFontSizeMultiplier={1.2}>
+            {busyMethod === "google.com"
+              ? "Please wait…"
+              : "Sign up with Google"}
+          </Text>
+        </TouchableOpacity>
+        {appleAvailable && (
+          <TouchableOpacity
+            onPress={() => handleProviderSignIn("apple.com")}
+            style={styles.button}
+            disabled={busyMethod !== null}
+            accessibilityState={{
+              disabled: busyMethod !== null,
+              busy: busyMethod === "apple.com",
+            }}
+          >
+            <Text style={styles.buttonText} maxFontSizeMultiplier={1.2}>
+              {busyMethod === "apple.com"
+                ? "Please wait…"
+                : "Sign up with Apple"}
+            </Text>
+          </TouchableOpacity>
+        )}
       </KeyboardAvoidingView>
     </TouchableWithoutFeedback>
   );

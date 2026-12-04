@@ -104,6 +104,23 @@ Configuration (in `app.json`, resolved per build):
 | `app.json` / `app.config.ts` changes that affect native config (plugins, permissions, icons, splash, identifiers) | **New native build**                                                                                   |
 | `eas.json` build profile changes                                                                                  | **New native build** (applies at build time)                                                           |
 
+> **P0.9 rebuild requirement:** Google and Apple sign-in add native
+> modules (`@react-native-google-signin/google-signin`,
+> `expo-apple-authentication`, `expo-crypto`) and native config
+> (the Google plugin, the Apple plugin, and the Sign In with Apple
+> entitlement). **They require a NEW development-client / binary
+> build and cannot ship via OTA.** Existing dev clients do not
+> contain these modules; the app detects that and simply leaves the
+> provider buttons unavailable until the rebuild. The native
+> Firebase config files (`google-services.json`,
+> `GoogleService-Info.plist`) must be refreshed from the consoles
+> after any provider or OAuth-client change (see the checklist in
+> `docs/auth-and-account-deletion.md`) and supplied through the EAS
+> file environment variables before rebuilding; the iOS reversed
+> client ID URL scheme is read from `GoogleService-Info.plist` at
+> prebuild time, so a stale plist silently breaks Google sign-in on
+> iOS.
+
 ### Channel isolation: why preview updates cannot reach production
 
 A build requests updates by **channel + runtime version**. Production
@@ -158,6 +175,15 @@ this document.
       Values differ per environment only where the backend/Firebase setup
       actually differs; never paste production values into the development
       or preview environments.
+- [ ] (P0.9) For Google sign-in, set `EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID`
+      in each EAS environment to that environment's Firebase project's
+      **web** OAuth client ID (Firebase Console → Authentication →
+      Google provider / Google Cloud Credentials). It is a public
+      identifier, not a secret; without it the Google button is
+      disabled and everything else works. Also refresh the
+      `google-services.json` / `GoogleService-Info.plist` file
+      environment variables after enabling the provider (new OAuth
+      clients change those files).
 - [ ] In the **development** and **preview** environments only, also set
       `EXPO_PUBLIC_PRODUCTION_API_URL` to the production API base URL so
       the startup guard can refuse production targets there.

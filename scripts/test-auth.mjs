@@ -16,6 +16,13 @@
  * - `api/client.ts` + `api/cacheIsolation.ts` + `api/queryClient.ts` —
  *   the P0.3 layer, exercised for the expired-token, outage, sign-out,
  *   and account-switch coordination the session model relies on.
+ * - `auth/providers.ts` — the P0.9 social sign-in orchestration
+ *   (Google/Apple exchange, cancellation, account linking and
+ *   duplicate-account recovery, nonce handling, sign-out) against
+ *   fake provider/Firebase dependencies;
+ * - `auth/provisioning.ts` — the P0.9 recoverable, idempotent
+ *   profile provisioning (including the verified server contract for
+ *   a repeat POST) against a fake API surface.
  *
  * Run: npm run test:auth
  */
@@ -46,6 +53,8 @@ function compileModules() {
       "auth/session.ts",
       "auth/profile.ts",
       "auth/deletion.ts",
+      "auth/providers.ts",
+      "auth/provisioning.ts",
       "api/client.ts",
       "api/queryClient.ts",
       "api/cacheIsolation.ts",
@@ -201,6 +210,173 @@ function deferred() {
   return { promise, resolve, reject };
 }
 
+/** An error carrying a `code`, like Firebase/provider SDK errors. */
+function codedError(code, extra = {}) {
+  return Object.assign(new Error(code), { code }, extra);
+}
+
+/** An ApiError-shaped failure, like the typed client produces. */
+function apiErrorShape(kind, status, serverMessage) {
+  return Object.assign(new Error(serverMessage ?? kind), {
+    kind,
+    status,
+    serverMessage,
+  });
+}
+
+/**
+ * Fake P0.9 provider-sign-in dependencies with call spies. The fake
+ * Firebase session (`state.currentUid`) is mutable so scenarios can
+ * perform the "existing method" sign-in between the account-exists
+ * refusal and the link step.
+ */
+function makeProviderDeps(overrides = {}) {
+  const calls = {
+    googleSignIn: 0,
+    appleSignIn: 0,
+    googleExchange: 0,
+    appleExchange: 0,
+    link: 0,
+    fetchMethods: 0,
+    googleSignOut: 0,
+    firebaseSignOut: 0,
+    checkProfile: 0,
+    nonce: 0,
+  };
+  const state = { currentUid: null };
+  const seen = {};
+  const deps = {
+    google: {
+      isConfigured: () => overrides.googleConfigured !== false,
+      async signIn() {
+        calls.googleSignIn += 1;
+        if (overrides.googleImpl) return overrides.googleImpl();
+        if (overrides.googleError) throw overrides.googleError;
+        return {
+          idToken: "google-id-token",
+          email: "user@example.com",
+          displayName: "Test User",
+        };
+      },
+      async signOut() {
+        calls.googleSignOut += 1;
+        if (overrides.googleSignOutError) throw overrides.googleSignOutError;
+      },
+    },
+    apple: {
+      async isAvailable() {
+        return overrides.appleAvailable !== false;
+      },
+      async signIn(hashedNonce) {
+        calls.appleSignIn += 1;
+        seen.appleHashedNonce = hashedNonce;
+        if (overrides.appleImpl) return overrides.appleImpl(hashedNonce);
+        if (overrides.appleError) throw overrides.appleError;
+        return {
+          identityToken: "apple-identity-token",
+          email: null,
+          fullName: null,
+        };
+      },
+    },
+    firebase: {
+      async signInWithGoogle(idToken) {
+        calls.googleExchange += 1;
+        seen.googleIdToken = idToken;
+        if (overrides.googleExchangeImpl)
+          return overrides.googleExchangeImpl(idToken);
+        if (overrides.googleExchangeError) throw overrides.googleExchangeError;
+        state.currentUid = "uid-google";
+        return {
+          uid: "uid-google",
+          email: "user@example.com",
+          isNewUser: false,
+        };
+      },
+      async signInWithApple(identityToken, rawNonce) {
+        calls.appleExchange += 1;
+        seen.appleIdentityToken = identityToken;
+        seen.appleRawNonce = rawNonce;
+        if (overrides.appleExchangeImpl)
+          return overrides.appleExchangeImpl(identityToken, rawNonce);
+        if (overrides.appleExchangeError) throw overrides.appleExchangeError;
+        state.currentUid = "uid-apple";
+        return {
+          uid: "uid-apple",
+          email: "user@privaterelay.appleid.com",
+          isNewUser: true,
+        };
+      },
+      async linkPendingCredential() {
+        calls.link += 1;
+        if (overrides.linkError) throw overrides.linkError;
+        return { uid: state.currentUid };
+      },
+      async fetchSignInMethods() {
+        calls.fetchMethods += 1;
+        return overrides.signInMethods ?? ["password"];
+      },
+      getCurrentUid() {
+        return state.currentUid;
+      },
+      async signOut() {
+        calls.firebaseSignOut += 1;
+        state.currentUid = null;
+      },
+    },
+    nonce: {
+      async generate() {
+        calls.nonce += 1;
+        return {
+          rawNonce: "raw-nonce-value",
+          hashedNonce: "hashed-nonce-value",
+        };
+      },
+    },
+    profile: {
+      async checkProfile() {
+        calls.checkProfile += 1;
+        if (overrides.checkProfileError) throw overrides.checkProfileError;
+        return overrides.profileStatus ?? "existing";
+      },
+    },
+  };
+  return { deps, calls, state, seen };
+}
+
+/** Fake P0.9 provisioning dependencies with call spies. */
+function makeProvisionDeps(overrides = {}) {
+  const calls = { create: 0, load: 0 };
+  const deps = {
+    async createProfile(input) {
+      calls.create += 1;
+      if (overrides.createImpl)
+        return overrides.createImpl(input, calls.create);
+      if (overrides.createError) throw overrides.createError;
+      return {
+        id: 7,
+        uid: input.uid,
+        user_name: input.userName,
+        private: false,
+      };
+    },
+    async loadProfile() {
+      calls.load += 1;
+      if (overrides.loadImpl) return overrides.loadImpl();
+      if (overrides.loadError) throw overrides.loadError;
+      return { id: 7, uid: "uid-a", user_name: "alice", private: false };
+    },
+  };
+  return { deps, calls };
+}
+
+const PROVISION_INPUT = {
+  uid: "uid-a",
+  email: "a@example.com",
+  userName: "alice",
+  age: 30,
+};
+
 // ---------- scenarios ----------
 
 async function main() {
@@ -208,9 +384,17 @@ async function main() {
   const { sessionReducer, initialSessionState, sessionUid } = await import(
     join(outDir, "auth/session.js")
   );
-  const { ProfileLoader } = await import(join(outDir, "auth/profile.js"));
+  const { ProfileLoader, ProfileNotFoundError } = await import(
+    join(outDir, "auth/profile.js")
+  );
   const { AccountDeletionFlow } = await import(
     join(outDir, "auth/deletion.js")
+  );
+  const { ProviderSignInFlow } = await import(
+    join(outDir, "auth/providers.js")
+  );
+  const { provisionProfile } = await import(
+    join(outDir, "auth/provisioning.js")
   );
   const { ApiClient } = await import(join(outDir, "api/client.js"));
   const { createQueryClient } = await import(
@@ -976,6 +1160,478 @@ async function main() {
         calls.backend === 1 &&
         flow.getState().status === "complete",
       `backend=${calls.backend} firebase=${calls.firebase} state=${flow.getState().status}`,
+    );
+  }
+
+  // ----- profile loader: missing (404) is its own state (P0.9) -----
+  {
+    let behavior = "missing";
+    const loader = new ProfileLoader(async () => {
+      if (behavior === "missing") throw new ProfileNotFoundError();
+      return PROFILE;
+    });
+    loader.loadFor("uid-a");
+    await until(() => loader.getState().status === "missing");
+    check(
+      "profile: a 404 read lands in the missing state, not error",
+      loader.getState().status === "missing",
+    );
+    behavior = "found";
+    loader.retry();
+    await until(() => loader.getState().status === "loaded");
+    check(
+      "profile: retry from missing observes the provisioned row",
+      loader.getState().status === "loaded",
+    );
+  }
+
+  // ----- provider sign-in: Google exchange (P0.9) -----
+  {
+    const { deps, calls, seen } = makeProviderDeps();
+    const flow = new ProviderSignInFlow(deps);
+    const outcome = await flow.signInWithGoogle();
+    check(
+      "providers: Google credential exchanges with Firebase and signs in",
+      outcome.status === "signedIn" &&
+        outcome.uid === "uid-google" &&
+        outcome.profileStatus === "existing" &&
+        calls.googleExchange === 1 &&
+        seen.googleIdToken === "google-id-token",
+      JSON.stringify(outcome),
+    );
+    check(
+      "providers: existing profile leaves no pending provisioning",
+      flow.getPendingProvisioning() === null,
+    );
+  }
+  {
+    const { deps } = makeProviderDeps({ profileStatus: "missing" });
+    const flow = new ProviderSignInFlow(deps);
+    const outcome = await flow.signInWithGoogle();
+    check(
+      "providers: first Google sign-in with no profile reports missing",
+      outcome.status === "signedIn" && outcome.profileStatus === "missing",
+    );
+    const pending = flow.getPendingProvisioning();
+    check(
+      "providers: pending provisioning captures the provider email and name",
+      pending !== null &&
+        pending.uid === "uid-google" &&
+        pending.email === "user@example.com" &&
+        pending.displayName === "Test User",
+      JSON.stringify(pending),
+    );
+  }
+  {
+    const { deps, calls } = makeProviderDeps({
+      googleError: codedError("provider/cancelled"),
+    });
+    const flow = new ProviderSignInFlow(deps);
+    const outcome = await flow.signInWithGoogle();
+    check(
+      "providers: Google cancellation is a silent cancelled outcome (no Firebase call)",
+      outcome.status === "cancelled" && calls.googleExchange === 0,
+    );
+  }
+  {
+    const { deps, calls } = makeProviderDeps({
+      googleError: codedError("provider/missing-credential"),
+    });
+    const flow = new ProviderSignInFlow(deps);
+    const outcome = await flow.signInWithGoogle();
+    check(
+      "providers: a Google sign-in with no ID token is a safe error, never exchanged",
+      outcome.status === "error" &&
+        calls.googleExchange === 0 &&
+        !outcome.message.includes("provider/"),
+      JSON.stringify(outcome),
+    );
+  }
+  {
+    const { deps, calls } = makeProviderDeps({ googleConfigured: false });
+    const flow = new ProviderSignInFlow(deps);
+    const outcome = await flow.signInWithGoogle();
+    check(
+      "providers: an unconfigured Google build reports unavailable without calling the SDK",
+      outcome.status === "unavailable" && calls.googleSignIn === 0,
+    );
+  }
+  {
+    const { deps } = makeProviderDeps({
+      googleExchangeError: codedError("auth/network-request-failed"),
+    });
+    const flow = new ProviderSignInFlow(deps);
+    const outcome = await flow.signInWithGoogle();
+    check(
+      "providers: a network failure during exchange is a safe, retryable error",
+      outcome.status === "error" && outcome.message.includes("network"),
+      JSON.stringify(outcome),
+    );
+  }
+  {
+    const { deps } = makeProviderDeps({
+      checkProfileError: new Error("backend down"),
+    });
+    const flow = new ProviderSignInFlow(deps);
+    const outcome = await flow.signInWithGoogle();
+    check(
+      "providers: a profile-check outage never gates the identity (status unknown)",
+      outcome.status === "signedIn" && outcome.profileStatus === "unknown",
+    );
+  }
+  {
+    // Single-flight: a second tap while the provider sheet is open
+    // is turned away and the first run's outcome stands.
+    const gate = deferred();
+    const { deps, calls } = makeProviderDeps({
+      googleImpl: () => gate.promise,
+    });
+    const flow = new ProviderSignInFlow(deps);
+    const first = flow.signInWithGoogle();
+    const second = await flow.signInWithGoogle();
+    gate.resolve({
+      idToken: "google-id-token",
+      email: "user@example.com",
+      displayName: "Test User",
+    });
+    const firstOutcome = await first;
+    check(
+      "providers: overlapping sign-in calls run the provider flow exactly once",
+      second.status === "error" &&
+        firstOutcome.status === "signedIn" &&
+        calls.googleSignIn === 1 &&
+        calls.googleExchange === 1,
+      `second=${second.status} first=${firstOutcome.status} signIn=${calls.googleSignIn}`,
+    );
+  }
+
+  // ----- provider sign-in: Apple exchange + nonce (P0.9) -----
+  {
+    const { deps, calls, seen } = makeProviderDeps({
+      profileStatus: "missing",
+      appleImpl: async () => ({
+        identityToken: "apple-identity-token",
+        email: "first@example.com",
+        fullName: "First Consent",
+      }),
+    });
+    const flow = new ProviderSignInFlow(deps);
+    const outcome = await flow.signInWithApple();
+    check(
+      "providers: Apple receives the hashed nonce and Firebase the raw nonce",
+      outcome.status === "signedIn" &&
+        seen.appleHashedNonce === "hashed-nonce-value" &&
+        seen.appleRawNonce === "raw-nonce-value" &&
+        seen.appleIdentityToken === "apple-identity-token",
+      JSON.stringify(seen),
+    );
+    const pending = flow.getPendingProvisioning();
+    check(
+      "providers: Apple first-consent name and email are captured for provisioning",
+      pending !== null &&
+        pending.email === "user@privaterelay.appleid.com" &&
+        pending.displayName === "First Consent",
+      JSON.stringify(pending),
+    );
+    check(
+      "providers: the nonce pair is generated exactly once per Apple sign-in",
+      calls.nonce === 1 && calls.appleSignIn === 1,
+    );
+  }
+  {
+    const { deps, calls } = makeProviderDeps({ appleAvailable: false });
+    const flow = new ProviderSignInFlow(deps);
+    const outcome = await flow.signInWithApple();
+    check(
+      "providers: Apple unavailable on this device never starts the flow",
+      outcome.status === "unavailable" &&
+        calls.appleSignIn === 0 &&
+        calls.nonce === 0,
+    );
+  }
+  {
+    const { deps, calls } = makeProviderDeps({
+      appleError: codedError("provider/cancelled"),
+    });
+    const flow = new ProviderSignInFlow(deps);
+    const outcome = await flow.signInWithApple();
+    check(
+      "providers: Apple cancellation is a silent cancelled outcome (no Firebase call)",
+      outcome.status === "cancelled" && calls.appleExchange === 0,
+    );
+  }
+  {
+    const { deps } = makeProviderDeps({
+      appleError: codedError("provider/failed"),
+    });
+    const flow = new ProviderSignInFlow(deps);
+    const outcome = await flow.signInWithApple();
+    check(
+      "providers: an Apple provider failure surfaces safe copy only",
+      outcome.status === "error" && !outcome.message.includes("provider/"),
+      JSON.stringify(outcome),
+    );
+  }
+
+  // ----- account linking and duplicate recovery (P0.9) -----
+  {
+    const { deps, calls, state } = makeProviderDeps({
+      googleExchangeError: codedError(
+        "auth/account-exists-with-different-credential",
+        { email: "user@example.com" },
+      ),
+    });
+    const flow = new ProviderSignInFlow(deps);
+    const outcome = await flow.signInWithGoogle();
+    check(
+      "linking: account-exists lands in the explicit linkingRequired state",
+      outcome.status === "linkingRequired" &&
+        outcome.email === "user@example.com" &&
+        outcome.existingMethods.join(",") === "password" &&
+        outcome.message.includes("already has a Beer Passport account"),
+      JSON.stringify(outcome),
+    );
+    check(
+      "linking: no identity was created and a pending link is held",
+      flow.getPendingLink() !== null && calls.link === 0,
+    );
+    // The user signs in with the existing method (email/password):
+    state.currentUid = "uid-existing";
+    const linkOutcome = await flow.completePendingLink();
+    check(
+      "linking: after existing-method sign-in the credential links to the same UID",
+      linkOutcome.status === "linked" &&
+        linkOutcome.uid === "uid-existing" &&
+        calls.link === 1 &&
+        flow.getPendingLink() === null,
+      JSON.stringify(linkOutcome),
+    );
+  }
+  {
+    const { deps } = makeProviderDeps();
+    const flow = new ProviderSignInFlow(deps);
+    const outcome = await flow.completePendingLink();
+    check(
+      "linking: completing with nothing pending is a no-op outcome",
+      outcome.status === "noPendingLink",
+    );
+  }
+  {
+    const { deps, calls } = makeProviderDeps({
+      googleExchangeError: codedError(
+        "auth/account-exists-with-different-credential",
+        { email: "user@example.com" },
+      ),
+    });
+    const flow = new ProviderSignInFlow(deps);
+    await flow.signInWithGoogle();
+    const outcome = await flow.completePendingLink();
+    check(
+      "linking: a link attempted while signed out waits, and the pending link is kept",
+      outcome.status === "notSignedIn" &&
+        calls.link === 0 &&
+        flow.getPendingLink() !== null,
+    );
+  }
+  {
+    const { deps, state } = makeProviderDeps({
+      googleExchangeError: codedError(
+        "auth/account-exists-with-different-credential",
+        { email: "user@example.com" },
+      ),
+      linkError: codedError("auth/credential-already-in-use"),
+    });
+    const flow = new ProviderSignInFlow(deps);
+    await flow.signInWithGoogle();
+    state.currentUid = "uid-existing";
+    const outcome = await flow.completePendingLink();
+    check(
+      "linking: credential-already-in-use resolves the pending link with an explanation",
+      outcome.status === "alreadyResolved" && flow.getPendingLink() === null,
+      JSON.stringify(outcome),
+    );
+  }
+  {
+    const { deps, state } = makeProviderDeps({
+      appleExchangeError: codedError(
+        "auth/account-exists-with-different-credential",
+        { email: "user@example.com" },
+      ),
+      linkError: codedError("auth/provider-already-linked"),
+    });
+    const flow = new ProviderSignInFlow(deps);
+    await flow.signInWithApple();
+    state.currentUid = "uid-existing";
+    const outcome = await flow.completePendingLink();
+    check(
+      "linking: provider-already-linked resolves as already linked to this account",
+      outcome.status === "alreadyResolved" && flow.getPendingLink() === null,
+      JSON.stringify(outcome),
+    );
+  }
+  {
+    const { deps, state } = makeProviderDeps({
+      googleExchangeError: codedError(
+        "auth/account-exists-with-different-credential",
+        { email: "user@example.com" },
+      ),
+      linkError: codedError("auth/requires-recent-login"),
+    });
+    const flow = new ProviderSignInFlow(deps);
+    await flow.signInWithGoogle();
+    state.currentUid = "uid-existing";
+    const outcome = await flow.completePendingLink();
+    check(
+      "linking: requires-recent-login keeps the pending link for a fresh-sign-in retry",
+      outcome.status === "error" && flow.getPendingLink() !== null,
+      JSON.stringify(outcome),
+    );
+  }
+  {
+    const { deps } = makeProviderDeps({
+      googleExchangeError: codedError("auth/invalid-credential"),
+    });
+    const flow = new ProviderSignInFlow(deps);
+    const outcome = await flow.signInWithGoogle();
+    check(
+      "linking: an unverifiable credential is a safe error, not a linking prompt",
+      outcome.status === "error" && flow.getPendingLink() === null,
+      JSON.stringify(outcome),
+    );
+  }
+
+  // ----- provider sign-out (P0.9) -----
+  {
+    const { deps, calls } = makeProviderDeps({
+      googleSignOutError: new Error("google sdk gone"),
+    });
+    const flow = new ProviderSignInFlow(deps);
+    flow.setPendingProvisioning({
+      uid: "uid-google",
+      email: "user@example.com",
+      displayName: null,
+    });
+    await flow.signOut();
+    check(
+      "providers: sign-out clears the Firebase session even when Google sign-out fails",
+      calls.googleSignOut === 1 && calls.firebaseSignOut === 1,
+    );
+    check(
+      "providers: sign-out drops pending provisioning context",
+      flow.getPendingProvisioning() === null,
+    );
+  }
+
+  // ----- profile provisioning (P0.9) -----
+  {
+    const { deps, calls } = makeProvisionDeps();
+    const outcome = await provisionProfile(deps, PROVISION_INPUT);
+    check(
+      "provisioning: a clean create provisions the profile in one call",
+      outcome.status === "created" && calls.create === 1 && calls.load === 0,
+    );
+  }
+  {
+    const { deps, calls } = makeProvisionDeps({
+      createError: apiErrorShape("validation", 400, "User already exists"),
+    });
+    const outcome = await provisionProfile(deps, PROVISION_INPUT);
+    check(
+      "provisioning: a repeat POST answered 'User already exists' verifies as the same user's row",
+      outcome.status === "alreadyExisted" &&
+        calls.create === 1 &&
+        calls.load === 1,
+      JSON.stringify(outcome),
+    );
+  }
+  {
+    const { deps } = makeProvisionDeps({
+      createError: apiErrorShape("validation", 400, "User already exists"),
+      loadError: apiErrorShape("notFound", 404, "User not found"),
+    });
+    const outcome = await provisionProfile(deps, PROVISION_INPUT);
+    check(
+      "provisioning: 'User already exists' with no row for this UID is a conflict, not a success",
+      outcome.status === "conflict",
+      JSON.stringify(outcome),
+    );
+  }
+  {
+    const { deps } = makeProvisionDeps({
+      createError: apiErrorShape("validation", 400, "User already exists"),
+      loadImpl: async () => ({
+        id: 9,
+        uid: "uid-someone-else",
+        user_name: "mallory",
+        private: false,
+      }),
+    });
+    const outcome = await provisionProfile(deps, PROVISION_INPUT);
+    check(
+      "provisioning: an existing row for a different UID is a conflict",
+      outcome.status === "conflict",
+      JSON.stringify(outcome),
+    );
+  }
+  {
+    const { deps } = makeProvisionDeps({
+      createError: apiErrorShape("validation", 400, "User already exists"),
+      loadError: apiErrorShape("network", undefined, undefined),
+    });
+    const outcome = await provisionProfile(deps, PROVISION_INPUT);
+    check(
+      "provisioning: an unverifiable duplicate state is a retryable failure",
+      outcome.status === "failed",
+      JSON.stringify(outcome),
+    );
+  }
+  {
+    const { deps, calls } = makeProvisionDeps({
+      createError: apiErrorShape("validation", 400, "Inavlid username!"),
+    });
+    const outcome = await provisionProfile(deps, PROVISION_INPUT);
+    check(
+      "provisioning: the server's username rejection maps to safe copy (server text never shown)",
+      outcome.status === "rejected" &&
+        outcome.message.includes("not allowed") &&
+        !outcome.message.includes("Inavlid") &&
+        calls.load === 0,
+      JSON.stringify(outcome),
+    );
+  }
+  {
+    const { deps } = makeProvisionDeps({
+      // Same words, different case: NOT the server's exact duplicate
+      // answer, so it must not take the verification path.
+      createError: apiErrorShape("validation", 400, "user already exists"),
+    });
+    const outcome = await provisionProfile(deps, PROVISION_INPUT);
+    check(
+      "provisioning: only the server's exact duplicate answer triggers verification",
+      outcome.status === "rejected",
+      JSON.stringify(outcome),
+    );
+  }
+  {
+    const { deps, calls } = makeProvisionDeps({
+      createError: apiErrorShape("network", undefined, undefined),
+    });
+    const outcome = await provisionProfile(deps, PROVISION_INPUT);
+    check(
+      "provisioning: a network failure is retryable and never reads or deletes anything",
+      outcome.status === "failed" && calls.load === 0,
+      JSON.stringify(outcome),
+    );
+  }
+  {
+    const { deps } = makeProvisionDeps({
+      createError: apiErrorShape("server", 500, "Something went wrong"),
+    });
+    const outcome = await provisionProfile(deps, PROVISION_INPUT);
+    check(
+      "provisioning: a server error is a retryable failure outcome",
+      outcome.status === "failed",
+      JSON.stringify(outcome),
     );
   }
 }

@@ -21,7 +21,15 @@ import { LoginProps } from "../../app/navigationTypes";
 import { BackgroundColor, MainHighlightColor } from "../../theme/colors";
 import { getErrorMessage } from "../../shared/utils";
 import { FirebaseError } from "firebase/app";
-import AuthContext, { checkUserExists } from "../../auth/AuthContext";
+import AuthContext from "../../auth/AuthContext";
+import {
+  isAppleSignInAvailable,
+  isGoogleSignInConfigured,
+  providerSignInFlow,
+} from "../../auth/providersClient";
+import type { SocialProviderId } from "../../auth/providers";
+
+type BusyMethod = "email" | SocialProviderId;
 
 const LoginScreen = (props: LoginProps) => {
   const [email, setEmail] = useState("");
@@ -29,6 +37,9 @@ const LoginScreen = (props: LoginProps) => {
   const [forgotPassword, setForgotPassword] = useState(false);
   const [resetEmailSent, setResetEmailSent] = useState(false);
   const [emailError, setEmailError] = useState("");
+  const [busyMethod, setBusyMethod] = useState<BusyMethod | null>(null);
+  const [notice, setNotice] = useState("");
+  const [appleAvailable, setAppleAvailable] = useState(false);
   const navigation = useNavigation<(typeof props)["navigation"]>();
 
   const dismissKeyboard = () => {
@@ -46,26 +57,99 @@ const LoginScreen = (props: LoginProps) => {
     throw new Error("useContext must be used within an AuthProvider");
   }
 
-  const { user, serverConnected, setUserExists } = authContext;
+  const { user, serverConnected, profile } = authContext;
 
   useEffect(() => {
-    if (user) {
+    let cancelled = false;
+    isAppleSignInAvailable().then((available) => {
+      if (!cancelled) setAppleAvailable(available);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  // Route by profile state once an identity exists (P0.9): a loaded
+  // profile enters the app; a profile the backend could not load
+  // (outage) also enters — identity is Firebase's and the app
+  // degrades on its own data errors, exactly as before; a profile
+  // that authoritatively does not exist routes to profile
+  // completion. While the profile is still loading, wait here.
+  useEffect(() => {
+    if (!user) {
+      return;
+    }
+    if (profile.status === "missing") {
+      navigation.replace("CompleteProfile");
+    } else if (profile.status === "loaded" || profile.status === "error") {
       navigation.replace("BottomTabNavigator");
     }
-  }, [user, navigation]);
+  }, [user, profile.status, navigation]);
 
   const handleLogin = async () => {
+    if (busyMethod) return;
+    setBusyMethod("email");
+    setNotice("");
     try {
-      if (!serverConnected) {
-        alert("Server not connected");
-        return;
-      }
-      const existsRes = await checkUserExists(email, "_");
-      setUserExists(existsRes);
+      // Firebase identity sign-in proceeds regardless of backend
+      // reachability (P0.9 preflight removal): the account-existence
+      // check that used to run first both blocked sign-in during an
+      // API outage and leaked whether an email was registered. The
+      // profile loads separately and recovers on its own.
       await signInWithEmailAndPassword(auth, email, password);
+      // If a social sign-in earlier found this email already had an
+      // account, the pending provider credential now links to this
+      // UID, completing the recovery the linking prompt promised.
+      if (providerSignInFlow.getPendingLink()) {
+        const linkOutcome = await providerSignInFlow.completePendingLink();
+        if (linkOutcome.status === "linked") {
+          setNotice("Your social sign-in is now linked to this account.");
+        } else if (
+          linkOutcome.status === "alreadyResolved" ||
+          linkOutcome.status === "error"
+        ) {
+          setNotice(linkOutcome.message);
+        }
+      }
     } catch (error: any) {
       const errorCode = error.code;
       alert(getErrorMessage(errorCode, serverConnected));
+    } finally {
+      setBusyMethod(null);
+    }
+  };
+
+  const handleProviderSignIn = async (provider: SocialProviderId) => {
+    if (busyMethod) return;
+    setBusyMethod(provider);
+    setNotice("");
+    try {
+      const outcome =
+        provider === "google.com"
+          ? await providerSignInFlow.signInWithGoogle()
+          : await providerSignInFlow.signInWithApple();
+      switch (outcome.status) {
+        case "signedIn":
+          if (outcome.profileStatus === "missing") {
+            navigation.replace("CompleteProfile");
+          }
+          // Otherwise the profile-routing effect above navigates
+          // when the session/profile state settles.
+          break;
+        case "cancelled":
+          // The user backed out of the provider sheet: not an
+          // error, nothing to show.
+          break;
+        case "linkingRequired":
+          setNotice(outcome.message);
+          break;
+        case "unavailable":
+        case "error":
+          alert(outcome.message);
+          break;
+      }
+    } finally {
+      setBusyMethod(null);
     }
   };
 
@@ -79,7 +163,14 @@ const LoginScreen = (props: LoginProps) => {
       setResetEmailSent(true);
     } catch (error) {
       if (error instanceof FirebaseError) {
-        setEmailError(getErrorMessage(error.code, true));
+        if (error.code === "auth/user-not-found") {
+          // Do not confirm whether the email is registered: the
+          // confirmation is identical either way, and a reset email
+          // is simply not sent for unknown addresses.
+          setResetEmailSent(true);
+        } else {
+          setEmailError(getErrorMessage(error.code, true));
+        }
       }
     }
   };
@@ -90,62 +181,107 @@ const LoginScreen = (props: LoginProps) => {
     setResetEmailSent(false);
   };
 
+  const googleConfigured = isGoogleSignInConfigured();
+  const anyBusy = busyMethod !== null;
+
   return (
     <>
-      {serverConnected && (
-        <TouchableWithoutFeedback onPress={dismissKeyboard}>
-          <KeyboardAvoidingView style={styles.root} behavior="padding">
-            <View style={styles.title}>
-              <Text style={styles.title} maxFontSizeMultiplier={1.2}>
-                Login
+      <TouchableWithoutFeedback onPress={dismissKeyboard}>
+        <KeyboardAvoidingView style={styles.root} behavior="padding">
+          <View style={styles.title}>
+            <Text style={styles.title} maxFontSizeMultiplier={1.2}>
+              Login
+            </Text>
+          </View>
+          {!serverConnected && (
+            <Text style={styles.connectionWarning} maxFontSizeMultiplier={1.2}>
+              Our servers are unreachable right now. You can still sign in; your
+              profile will load when they recover.
+            </Text>
+          )}
+          <View style={styles.inputContainer}>
+            <TextInput
+              placeholder="Email"
+              placeholderTextColor="gray"
+              value={email}
+              onChangeText={(text) => setEmail(text)}
+              style={styles.input}
+              maxFontSizeMultiplier={1.2}
+            />
+            <TextInput
+              placeholder="Password"
+              placeholderTextColor="gray"
+              value={password}
+              onChangeText={(text) => setPassword(text)}
+              style={styles.input}
+              maxFontSizeMultiplier={1.2}
+              secureTextEntry
+            />
+          </View>
+          {notice.length > 0 && (
+            <Text style={styles.notice} maxFontSizeMultiplier={1.2}>
+              {notice}
+            </Text>
+          )}
+          <View style={styles.buttonContainer}>
+            <TouchableOpacity
+              onPress={handleLogin}
+              style={styles.button}
+              disabled={anyBusy}
+            >
+              <Text style={styles.buttonText} maxFontSizeMultiplier={1.2}>
+                {busyMethod === "email" ? "Please wait…" : "Login"}
               </Text>
-            </View>
-            <View style={styles.inputContainer}>
-              <TextInput
-                placeholder="Email"
-                placeholderTextColor="gray"
-                value={email}
-                onChangeText={(text) => setEmail(text)}
-                style={styles.input}
-                maxFontSizeMultiplier={1.2}
-              />
-              <TextInput
-                placeholder="Password"
-                placeholderTextColor="gray"
-                value={password}
-                onChangeText={(text) => setPassword(text)}
-                style={styles.input}
-                maxFontSizeMultiplier={1.2}
-                secureTextEntry
-              />
-            </View>
-            <View style={styles.buttonContainer}>
-              <TouchableOpacity onPress={handleLogin} style={styles.button}>
+            </TouchableOpacity>
+            <TouchableOpacity
+              onPress={() => handleProviderSignIn("google.com")}
+              style={styles.button}
+              disabled={anyBusy || !googleConfigured}
+              accessibilityState={{
+                disabled: anyBusy || !googleConfigured,
+                busy: busyMethod === "google.com",
+              }}
+            >
+              <Text style={styles.buttonText} maxFontSizeMultiplier={1.2}>
+                {busyMethod === "google.com"
+                  ? "Please wait…"
+                  : "Continue with Google"}
+              </Text>
+            </TouchableOpacity>
+            {appleAvailable && (
+              <TouchableOpacity
+                onPress={() => handleProviderSignIn("apple.com")}
+                style={styles.button}
+                disabled={anyBusy}
+                accessibilityState={{
+                  disabled: anyBusy,
+                  busy: busyMethod === "apple.com",
+                }}
+              >
                 <Text style={styles.buttonText} maxFontSizeMultiplier={1.2}>
-                  Login
+                  {busyMethod === "apple.com"
+                    ? "Please wait…"
+                    : "Continue with Apple"}
                 </Text>
               </TouchableOpacity>
-              <TouchableOpacity onPress={handleSignUp} style={styles.button}>
-                <Text style={styles.buttonText} maxFontSizeMultiplier={1.2}>
-                  Register
-                </Text>
-              </TouchableOpacity>
-              <TouchableOpacity onPress={() => setForgotPassword(true)}>
-                <Text maxFontSizeMultiplier={1.2} style={styles.forgotPassword}>
-                  Forgot Password?
-                </Text>
-              </TouchableOpacity>
-            </View>
-          </KeyboardAvoidingView>
-        </TouchableWithoutFeedback>
-      )}
-      {!serverConnected && (
-        <View style={styles.failed}>
-          <Text style={styles.title} maxFontSizeMultiplier={1.2}>
-            Unable to connect to server
-          </Text>
-        </View>
-      )}
+            )}
+            <TouchableOpacity
+              onPress={handleSignUp}
+              style={styles.button}
+              disabled={anyBusy}
+            >
+              <Text style={styles.buttonText} maxFontSizeMultiplier={1.2}>
+                Register
+              </Text>
+            </TouchableOpacity>
+            <TouchableOpacity onPress={() => setForgotPassword(true)}>
+              <Text maxFontSizeMultiplier={1.2} style={styles.forgotPassword}>
+                Forgot Password?
+              </Text>
+            </TouchableOpacity>
+          </View>
+        </KeyboardAvoidingView>
+      </TouchableWithoutFeedback>
       <Modal
         animationType="none"
         transparent
@@ -256,6 +392,19 @@ const styles = StyleSheet.create({
     alignItems: "center",
     alignContent: "center",
     justifyContent: "center",
+  },
+  connectionWarning: {
+    color: "red",
+    fontSize: Dimensions.get("window").width / 24,
+    marginBottom: 10,
+    paddingHorizontal: 40,
+    textAlign: "center",
+  },
+  notice: {
+    fontSize: Dimensions.get("window").width / 24,
+    marginTop: 15,
+    paddingHorizontal: 40,
+    textAlign: "center",
   },
   forgotPassword: {
     marginTop: 20,
