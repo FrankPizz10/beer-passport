@@ -73,6 +73,10 @@ build — see Blockers.
 **Setup checklist (Frank; variable NAMES only — values live in the
 Sentry UI and EAS secrets, never in this repo)**
 
+**Hold:** EAS has not been set up again yet. Do not add the runtime DSN
+or build secrets, or start an EAS build for Sentry, until the EAS project
+and environment configuration have been restored.
+
 - [x] Create the Sentry organization/project. Created in the Sentry UI
       as `frank-pizzella/beer-passport-mobile` on the Expo platform
       (React Native SDK); its DSN is available in project settings.
