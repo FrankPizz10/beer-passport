@@ -34,7 +34,7 @@ import {
   reauthenticateWithCredential,
   type User,
 } from "firebase/auth";
-import { getAuthInstance } from "../Models/firebase";
+import { getAuthInstance } from "../auth/firebase";
 import { monitoring } from "../monitoring/index";
 import { api } from "../api/index";
 import { deletedUserSchema } from "../api/schemas/user";
