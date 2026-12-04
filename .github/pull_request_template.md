@@ -19,12 +19,11 @@ P0.7 review rules (see AGENTS.md and docs/ci-and-testing.md):
 
 - [ ] `npm ci` clean
 - [ ] `npx expo install --check` up to date
-- [ ] `npx expo-doctor` 20/20
+- [ ] `npx expo-doctor` — checks passed
 - [ ] `npm run typecheck` clean
-- [ ] `npm run lint:strict` zero findings (P0-owned paths)
-- [ ] `npm run lint` baseline unchanged (1 error + 8 warnings, legacy only)
+- [ ] `npm run lint` zero errors and warnings across the repository
 - [ ] `npm run format:check` passes
-- [ ] Node suites: test:config / test:api / test:gate / test:auth / test:links — counts:
+- [ ] Node suites: test:config / test:api / test:gate / test:auth / test:links / test:monitoring — counts:
 - [ ] `npm run test:jest` — suites/tests:
 - [ ] `npx expo export --platform android` succeeds
 - [ ] Checks that could NOT run here, stated plainly (e.g. native builds, device runs):

@@ -8,17 +8,17 @@ unconditional calls.**
 
 Code map:
 
-| Concern | Where |
-|---|---|
-| Firebase initialization (deterministic, recorded outcome) | `Models/firebase.tsx` |
-| Session state machine (pure) | `auth/session.ts` |
-| Session provider + profile wiring | `Controllers/AuthContext.tsx` |
-| Profile loading (pure loader, injected fetcher) | `auth/profile.ts` |
-| Deletion orchestration (pure, injected deps) | `auth/deletion.ts` |
-| Deletion wiring (typed client, Firebase, stage store) | `auth/deletionClient.ts` |
-| Deletion UI | `screens/DeleteAccountButton.tsx` |
-| Token adapter for the API client | `api/auth.ts` |
-| Query cache isolation on identity change | `api/cacheIsolation.ts` |
+| Concern                                                   | Where                                      |
+| --------------------------------------------------------- | ------------------------------------------ |
+| Firebase initialization (deterministic, recorded outcome) | `auth/firebase.tsx`                        |
+| Session state machine (pure)                              | `auth/session.ts`                          |
+| Session provider + profile wiring                         | `auth/AuthContext.tsx`                     |
+| Profile loading (pure loader, injected fetcher)           | `auth/profile.ts`                          |
+| Deletion orchestration (pure, injected deps)              | `auth/deletion.ts`                         |
+| Deletion wiring (typed client, Firebase, stage store)     | `auth/deletionClient.ts`                   |
+| Deletion UI                                               | `features/account/DeleteAccountButton.tsx` |
+| Token adapter for the API client                          | `api/auth.ts`                              |
+| Query cache isolation on identity change                  | `api/cacheIsolation.ts`                    |
 
 ## Session states
 
@@ -27,11 +27,11 @@ by `AuthContext` as `session`. Consumers must read it instead of
 inferring authentication from profile data, backend reachability, or a
 nullable user alone.
 
-| State | Meaning |
-|---|---|
-| `initializing` | Cold start; the Firebase observer has not reported yet. Not the same as signed out. |
-| `signedOut` | The observer confirmed there is no user. |
-| `signedIn` | The observer confirmed a user; the state carries the Firebase `uid`, the authoritative identity for the whole app. |
+| State                | Meaning                                                                                                                                                     |
+| -------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `initializing`       | Cold start; the Firebase observer has not reported yet. Not the same as signed out.                                                                         |
+| `signedOut`          | The observer confirmed there is no user.                                                                                                                    |
+| `signedIn`           | The observer confirmed a user; the state carries the Firebase `uid`, the authoritative identity for the whole app.                                          |
 | `recoverableFailure` | Firebase Auth itself failed to initialize (bad config, native module, persistence). The provider renders a recovery screen with a retry instead of the app. |
 
 Rules:
@@ -40,7 +40,7 @@ Rules:
   provider's lifetime. Unrelated state changes never resubscribe it
   (pre-P0.4, the effect depended on mutable context state and
   re-subscribed constantly, re-running its backend gating each time).
-- Initialization runs once in `Models/firebase.tsx` and its outcome is
+- Initialization runs once in `auth/firebase.tsx` and its outcome is
   recorded: success, or a stored failure retrievable via
   `getFirebaseInitFailure()`. Startup exceptions are never logged and
   swallowed. `retryFirebaseInitialization()` backs the recovery
@@ -93,7 +93,7 @@ independently of the observer and gates nothing about identity.
 ## Account deletion
 
 Implemented by `AccountDeletionFlow` (`auth/deletion.ts`), wired by
-`auth/deletionClient.ts`, surfaced by `screens/DeleteAccountButton.tsx`.
+`auth/deletionClient.ts`, surfaced by `features/account/DeleteAccountButton.tsx`.
 
 ### The backend contract (verified against the server code)
 
@@ -129,7 +129,7 @@ EACH destructive operation — the backend delete call and the Firebase
 identity delete — and before re-authentication, the flow verifies
 against the live session (`getCurrentUid()`) that the signed-in user
 is still that same UID. The wiring repeats the check at the point of
-each real operation (the API client attaches the *current* user's
+each real operation (the API client attaches the _current_ user's
 token, so an unguarded backend call after a session change would
 delete the wrong account's row) and throws `auth/session-changed`,
 which the flow treats the same way.

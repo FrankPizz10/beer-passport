@@ -104,9 +104,7 @@ export function scrubValue(value: unknown, depth = 0): unknown {
     )) {
       if (count >= MAX_KEYS) break;
       count += 1;
-      out[key] = isSensitiveKey(key)
-        ? FILTERED
-        : scrubValue(entry, depth + 1);
+      out[key] = isSensitiveKey(key) ? FILTERED : scrubValue(entry, depth + 1);
     }
     return out;
   }

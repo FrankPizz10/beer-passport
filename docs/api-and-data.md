@@ -2,12 +2,12 @@
 
 How the app talks to the BeerPassport API (established in P0.3). Read this
 before adding an endpoint, a query, or a mutation — and before touching
-`api/`, `features/`, or `Models/Requests.ts`.
+`api/`, `features/`, or `api/legacyRequests.ts`.
 
 The layering (hub decision §13.1): **screens consume domain hooks; hooks
 consume TanStack Query; Query consumes the typed API client.** New code
 must not call `fetch` directly, and must not add new functions to
-`Models/Requests.ts` (the legacy module; see "Remaining legacy migration"
+`api/legacyRequests.ts` (the legacy module; see "Remaining legacy migration"
 below).
 
 ```
@@ -34,8 +34,8 @@ import { api } from "../api";
 
 const beer = await api.get<BeerResponse>(`/api/beers/${id}`, {
   query: { includeBrewery: true },
-  schema: beerSchema,          // runtime validation (Zod)
-  signal,                      // caller cancellation (Query passes its own)
+  schema: beerSchema, // runtime validation (Zod)
+  signal, // caller cancellation (Query passes its own)
 });
 ```
 
@@ -72,19 +72,19 @@ Behavior guarantees:
 
 ### Error taxonomy (`api/errors.ts`)
 
-| Kind | Meaning | Query auto-retry? |
-|---|---|---|
-| `network` | Transport failure (offline, DNS, TLS) | Yes (max 2) |
-| `timeout` | Exceeded the request timeout | Yes |
-| `cancelled` | Caller/Query aborted the request | No |
-| `authentication` | No token, token retrieval failed, or HTTP 401 | No |
-| `authorization` | HTTP 403 (e.g. a private account) | No |
-| `notFound` | HTTP 404 | No |
-| `validation` | HTTP 400/422, unparseable JSON, or a response failing its Zod schema | No |
-| `rateLimit` | HTTP 429 (`retryAfterMs` set from Retry-After) | Yes, honoring Retry-After |
-| `server` | HTTP 5xx | Yes |
-| `application` | `{ Error }` body inside an HTTP 200 | No |
-| `unexpected` | Any other non-2xx status | No |
+| Kind             | Meaning                                                              | Query auto-retry?         |
+| ---------------- | -------------------------------------------------------------------- | ------------------------- |
+| `network`        | Transport failure (offline, DNS, TLS)                                | Yes (max 2)               |
+| `timeout`        | Exceeded the request timeout                                         | Yes                       |
+| `cancelled`      | Caller/Query aborted the request                                     | No                        |
+| `authentication` | No token, token retrieval failed, or HTTP 401                        | No                        |
+| `authorization`  | HTTP 403 (e.g. a private account)                                    | No                        |
+| `notFound`       | HTTP 404                                                             | No                        |
+| `validation`     | HTTP 400/422, unparseable JSON, or a response failing its Zod schema | No                        |
+| `rateLimit`      | HTTP 429 (`retryAfterMs` set from Retry-After)                       | Yes, honoring Retry-After |
+| `server`         | HTTP 5xx                                                             | Yes                       |
+| `application`    | `{ Error }` body inside an HTTP 200                                  | No                        |
+| `unexpected`     | Any other non-2xx status                                             | No                        |
 
 The server sends errors as `{ Error: "..." }` from route handlers and
 `{ message: "..." }` from the auth middleware; the client reads both.
@@ -163,7 +163,7 @@ managed here. (Full auth remediation is P0.4.)
 `features/beers/` demonstrates the full pattern against live contracts:
 
 - `useBeer(beerId)` — GET `/api/beers/:id` with brewery+style, schema
-  validated, 5-minute stale time. Consumed by `screens/BeerScreen.tsx`.
+  validated, 5-minute stale time. Consumed by `features/catalog/BeerScreen.tsx`.
 - `useUserBeer(beerId)` — GET `/api/userbeer/:beer_id`; the backend's
   404 ("not tried yet") is mapped to `null` at the domain layer.
 - `useSetUserBeer()` — POST `/api/userbeers/` (the Tried/Liked upsert).
@@ -173,7 +173,7 @@ managed here. (Full auth remediation is P0.4.)
   all user-scoped caches and collection keys are invalidated.
 - `useRemoveUserBeer()` — DELETE `/api/userbeers/:beer_id` (un-try),
   with an optimistic clear of the user's own row and rollback on error.
-- `screens/BeerScreen.tsx` surfaces all of these states: a loading
+- `features/catalog/BeerScreen.tsx` surfaces all of these states: a loading
   indicator while the beer loads, a recoverable error view (message +
   Retry wired to `refetch`) when either read fails (a userBeer 404 is
   not an error — it is the normal untried state), the mutation error
@@ -185,54 +185,54 @@ managed here. (Full auth remediation is P0.4.)
 
 Every call the app makes today. All endpoints require a Firebase Bearer
 token except the root connectivity check and `/userexists/`. "Legacy"
-means the call still goes through `Models/Requests.ts` or an inline
-`fetch` in a screen/controller; "Client" means it runs on the new layer.
+means the call still goes through `api/legacyRequests.ts` or an inline
+`fetch` in a screen or feature hook; "Client" means it runs on the new layer.
 
-| Method & path | Used by | Returns | Layer |
-|---|---|---|---|
-| GET `/api/beers/:id?includeBrewery&includeStyle` | BeerScreen | Beer row + brewery/style | **Client** |
-| GET `/api/userbeer/:beer_id` | BeerScreen | UserBeer row (404 if none) | **Client** |
-| POST `/api/userbeers/` `{beer_id, liked, collection_id}` | BeerScreen (Try/Like) | UserBeer row (upsert) | **Client** |
-| DELETE `/api/userbeers/:beer_id` | BeerScreen (un-try) | Deleted row | **Client** |
-| GET `/api/beers/basic` | Requests.fetchAllBeers | BasicBeer[] | Legacy |
-| GET `/api/beers/newest` | Requests.fetchNewestBeer | `{ lastMod }` | Legacy |
-| POST `/api/beers/cat` `{cat}` | CategoryController | Beer[] | Legacy |
-| GET `/api/beers/:id/collections/` | Requests.fetchCollectionBeersByBeerId | CollectionBeer[] | Legacy |
-| GET `/api/collections` | Requests.fetchAllCollections | Collection[] | Legacy |
-| GET `/api/collections/:id` | Requests.fetchCollection | Collection | Legacy |
-| GET `/api/collections/:id/beers/` | Requests.fetchCollectionBeersByCollectionId | CollectionBeer[] | Legacy |
-| GET `/api/collectionbeer/:collection_id/:beer_id` | Requests.fetchCollectionBeer | CollectionBeer | Legacy |
-| GET `/api/breweries/basic` | Requests.fetchAllBreweries | BasicBrewery[] | Legacy |
-| GET `/api/breweries/popular` | Requests.fetchMostPopularBreweries | BasicBrewery[] | Legacy |
-| GET `/api/breweries/:id` | BreweryScreen | Brewery | Legacy |
-| GET `/api/breweries/:id/beers` | BreweryScreen | Beer[] | Legacy |
-| GET `/api/categories` | SearchScreen | Category[] | Legacy |
-| GET `/api/categories/:id` | CategoryScreen | Category | Legacy |
-| GET `/api/categories/:id/beers` | CategoryScreen | Beer[] | Legacy |
-| GET `/api/userbeers/:id` | (list variant; see discrepancies) | UserBeer[] | Legacy |
-| GET `/api/userbeers/count` | HomeScreen | `{ likedBeersCount, triedBeersCount }` | Legacy |
-| GET `/api/triedbeers/:userId` | YourBeersController | Tried beer rows | Legacy |
-| GET `/api/likedbeers/:userId` | YourBeersController | Liked beer rows | Legacy |
-| GET `/api/userbadges/:userId`, GET `/api/userbadges/` | YourBadgesController | Badge rows | Legacy |
-| GET `/api/userbadges/completedcount` | HomeScreen | `{ badgeCount }` | Legacy |
-| GET `/api/toplikedbeers` | SearchScreen | Beer[] | Legacy |
-| GET `/api/users` | Requests.fetchAllUsers | User[] | Legacy |
-| GET `/api/users/:id` | Requests.fetchUserById | User | Legacy |
-| GET `/api/userbyname/:userName` | Requests.fetchUserByUserName | User | Legacy |
-| GET `/api/userbyuid` | HomeScreen.getUser (screen data); AuthContext profile load | User (current) | Legacy (screen); Client (profile, P0.4) |
-| POST `/api/users/` | CreateNewAccount | Created user | Legacy |
-| PATCH `/api/users/email` `{email}` | Requests.updateEmailInDB | User | Legacy |
-| DELETE `/api/users/` | auth/deletionClient (via typed client) | Deleted user row | Client (P0.4) |
-| GET `/api/friends/` | Requests.fetchFriends | Friend[] | Legacy |
-| GET `/api/friends/:user2` | OtherUserScreen | Friend status | Legacy |
-| POST `/api/friends/:user2` | Requests.addFriend | Pair row, or 202 + request row for private targets | Legacy |
-| DELETE `/api/friends/:user2` | Requests.removeFriend | — | Legacy |
-| GET `/api/notifications` | Requests.fetchNotifications | Notification[] | Legacy |
-| GET `/api/notifications/unviewed` | BottomTabNavigator | Unviewed notifications | Legacy |
-| POST `/api/notifications/view` | BottomTabNavigator | — | Legacy |
-| POST `/api/notification-token` | HomeScreen | — | Legacy |
-| POST `/userexists/` `{email, user_name}` | AuthContext.checkUserExists | `{ exists, type }` | Legacy (P0.4) |
-| GET `/` | Requests.checkServerConnected | Connectivity probe (no auth) | Legacy |
+| Method & path                                            | Used by                                                    | Returns                                            | Layer                                   |
+| -------------------------------------------------------- | ---------------------------------------------------------- | -------------------------------------------------- | --------------------------------------- |
+| GET `/api/beers/:id?includeBrewery&includeStyle`         | BeerScreen                                                 | Beer row + brewery/style                           | **Client**                              |
+| GET `/api/userbeer/:beer_id`                             | BeerScreen                                                 | UserBeer row (404 if none)                         | **Client**                              |
+| POST `/api/userbeers/` `{beer_id, liked, collection_id}` | BeerScreen (Try/Like)                                      | UserBeer row (upsert)                              | **Client**                              |
+| DELETE `/api/userbeers/:beer_id`                         | BeerScreen (un-try)                                        | Deleted row                                        | **Client**                              |
+| GET `/api/beers/basic`                                   | Requests.fetchAllBeers                                     | BasicBeer[]                                        | Legacy                                  |
+| GET `/api/beers/newest`                                  | Requests.fetchNewestBeer                                   | `{ lastMod }`                                      | Legacy                                  |
+| POST `/api/beers/cat` `{cat}`                            | CategoryController                                         | Beer[]                                             | Legacy                                  |
+| GET `/api/beers/:id/collections/`                        | Requests.fetchCollectionBeersByBeerId                      | CollectionBeer[]                                   | Legacy                                  |
+| GET `/api/collections`                                   | Requests.fetchAllCollections                               | Collection[]                                       | Legacy                                  |
+| GET `/api/collections/:id`                               | Requests.fetchCollection                                   | Collection                                         | Legacy                                  |
+| GET `/api/collections/:id/beers/`                        | Requests.fetchCollectionBeersByCollectionId                | CollectionBeer[]                                   | Legacy                                  |
+| GET `/api/collectionbeer/:collection_id/:beer_id`        | Requests.fetchCollectionBeer                               | CollectionBeer                                     | Legacy                                  |
+| GET `/api/breweries/basic`                               | Requests.fetchAllBreweries                                 | BasicBrewery[]                                     | Legacy                                  |
+| GET `/api/breweries/popular`                             | Requests.fetchMostPopularBreweries                         | BasicBrewery[]                                     | Legacy                                  |
+| GET `/api/breweries/:id`                                 | BreweryScreen                                              | Brewery                                            | Legacy                                  |
+| GET `/api/breweries/:id/beers`                           | BreweryScreen                                              | Beer[]                                             | Legacy                                  |
+| GET `/api/categories`                                    | SearchScreen                                               | Category[]                                         | Legacy                                  |
+| GET `/api/categories/:id`                                | CategoryScreen                                             | Category                                           | Legacy                                  |
+| GET `/api/categories/:id/beers`                          | CategoryScreen                                             | Beer[]                                             | Legacy                                  |
+| GET `/api/userbeers/:id`                                 | (list variant; see discrepancies)                          | UserBeer[]                                         | Legacy                                  |
+| GET `/api/userbeers/count`                               | HomeScreen                                                 | `{ likedBeersCount, triedBeersCount }`             | Legacy                                  |
+| GET `/api/triedbeers/:userId`                            | YourBeersController                                        | Tried beer rows                                    | Legacy                                  |
+| GET `/api/likedbeers/:userId`                            | YourBeersController                                        | Liked beer rows                                    | Legacy                                  |
+| GET `/api/userbadges/:userId`, GET `/api/userbadges/`    | YourBadgesController                                       | Badge rows                                         | Legacy                                  |
+| GET `/api/userbadges/completedcount`                     | HomeScreen                                                 | `{ badgeCount }`                                   | Legacy                                  |
+| GET `/api/toplikedbeers`                                 | SearchScreen                                               | Beer[]                                             | Legacy                                  |
+| GET `/api/users`                                         | Requests.fetchAllUsers                                     | User[]                                             | Legacy                                  |
+| GET `/api/users/:id`                                     | Requests.fetchUserById                                     | User                                               | Legacy                                  |
+| GET `/api/userbyname/:userName`                          | Requests.fetchUserByUserName                               | User                                               | Legacy                                  |
+| GET `/api/userbyuid`                                     | HomeScreen.getUser (screen data); AuthContext profile load | User (current)                                     | Legacy (screen); Client (profile, P0.4) |
+| POST `/api/users/`                                       | CreateNewAccount                                           | Created user                                       | Legacy                                  |
+| PATCH `/api/users/email` `{email}`                       | Requests.updateEmailInDB                                   | User                                               | Legacy                                  |
+| DELETE `/api/users/`                                     | auth/deletionClient (via typed client)                     | Deleted user row                                   | Client (P0.4)                           |
+| GET `/api/friends/`                                      | Requests.fetchFriends                                      | Friend[]                                           | Legacy                                  |
+| GET `/api/friends/:user2`                                | OtherUserScreen                                            | Friend status                                      | Legacy                                  |
+| POST `/api/friends/:user2`                               | Requests.addFriend                                         | Pair row, or 202 + request row for private targets | Legacy                                  |
+| DELETE `/api/friends/:user2`                             | Requests.removeFriend                                      | —                                                  | Legacy                                  |
+| GET `/api/notifications`                                 | Requests.fetchNotifications                                | Notification[]                                     | Legacy                                  |
+| GET `/api/notifications/unviewed`                        | BottomTabNavigator                                         | Unviewed notifications                             | Legacy                                  |
+| POST `/api/notifications/view`                           | BottomTabNavigator                                         | —                                                  | Legacy                                  |
+| POST `/api/notification-token`                           | HomeScreen                                                 | —                                                  | Legacy                                  |
+| POST `/userexists/` `{email, user_name}`                 | AuthContext.checkUserExists                                | `{ exists, type }`                                 | Legacy (P0.4)                           |
+| GET `/`                                                  | Requests.checkServerConnected                              | Connectivity probe (no auth)                       | Legacy                                  |
 
 ## Contract discrepancies found in the audit
 
@@ -252,7 +252,7 @@ are preserved legacy behavior until their owning work package fixes them.
   `{ Error }` convention appears without an error status on some paths;
   the client treats any 2xx `{ Error }` body as an `application` error
   rather than data.
-- **D4 — `upc` type drift.** `Models/SQLData.ts` declares `upc: number`;
+- **D4 — `upc` type drift.** `types/models.ts` declares `upc: number`;
   the current database schema stores it as a string (hub decision 002,
   fix F-2). The beer schema accepts both.
 - **D5 — `collection_id` is sent but ignored.** The legacy Try/Like
@@ -304,7 +304,7 @@ are preserved legacy behavior until their owning work package fixes them.
 ## Remaining legacy migration
 
 Everything marked "Legacy" in the inventory still runs on
-`Models/Requests.ts` or inline `fetch`. Suggested order (each is a small
+`api/legacyRequests.ts` or inline `fetch`. Suggested order (each is a small
 follow-up PR on this layer, not a rewrite):
 
 1. HomeScreen reads (`/api/userbyuid`, counts, badge count) — they feed

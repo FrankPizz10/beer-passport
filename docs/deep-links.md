@@ -7,12 +7,12 @@ form, `?id=`, Beer only, signed-out links silently dropped). Both are
 gone. `NavigationContainer` receives **no** `linking` prop; all links
 flow through `deepLinks/`:
 
-| File | Role |
-| --- | --- |
-| `deepLinks/routes.ts` | Canonical route table, ID validation, canonical URL builder. Pure. |
-| `deepLinks/parse.ts` | Hand-rolled URL parser: URL -> validated destination or typed rejection. Pure. |
-| `deepLinks/coordinator.ts` | Stateful delivery: dedupe, holding, resume, rejection outcomes. Pure, dependency-injected; the app-wide instance lives here. |
-| `deepLinks/intake.ts` | Thin expo-linking adapter: `getInitialURL` + `url` event listener -> coordinator. The only place inbound URLs are read. |
+| File                             | Role                                                                                                                                                       |
+| -------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `deepLinks/routes.ts`            | Canonical route table, ID validation, canonical URL builder. Pure.                                                                                         |
+| `deepLinks/parse.ts`             | Hand-rolled URL parser: URL -> validated destination or typed rejection. Pure.                                                                             |
+| `deepLinks/coordinator.ts`       | Stateful delivery: dedupe, holding, resume, rejection outcomes. Pure, dependency-injected; the app-wide instance lives here.                               |
+| `deepLinks/intake.ts`            | Thin expo-linking adapter: `getInitialURL` + `url` event listener -> coordinator. The only place inbound URLs are read.                                    |
 | `deepLinks/DeepLinkProvider.tsx` | `DeepLinkIntake` (mounted above the version gate in App.tsx) and `DeepLinkProvider` (navigation sink, gate/session access reporting, invalid-link notice). |
 
 Tests: `npm run test:links` (parsing, aliases, dedupe, hold/resume,
@@ -22,14 +22,14 @@ rejections, and the association configuration via real `expo config`).
 
 Canonical links are https on the project domain, ID in the path:
 
-| Destination | Canonical URL | Screen / params |
-| --- | --- | --- |
-| Beer | `https://web.beer-passport.com/beers/<id>` | `Beer { beer_id }` |
-| Collection | `https://web.beer-passport.com/collections/<id>` | `Collection { collection_id }` |
-| Brewery | `https://web.beer-passport.com/breweries/<id>` | `Brewery { brewery_id }` |
-| Category | `https://web.beer-passport.com/categories/<id>` | `Category { cat_id }` |
-| User profile | `https://web.beer-passport.com/users/<id>` | `FriendProfile { friend_id }` |
-| Home (default) | `https://web.beer-passport.com/` | `BottomTabNavigator` |
+| Destination    | Canonical URL                                    | Screen / params                |
+| -------------- | ------------------------------------------------ | ------------------------------ |
+| Beer           | `https://web.beer-passport.com/beers/<id>`       | `Beer { beer_id }`             |
+| Collection     | `https://web.beer-passport.com/collections/<id>` | `Collection { collection_id }` |
+| Brewery        | `https://web.beer-passport.com/breweries/<id>`   | `Brewery { brewery_id }`       |
+| Category       | `https://web.beer-passport.com/categories/<id>`  | `Category { cat_id }`          |
+| User profile   | `https://web.beer-passport.com/users/<id>`       | `FriendProfile { friend_id }`  |
+| Home (default) | `https://web.beer-passport.com/`                 | `BottomTabNavigator`           |
 
 The custom scheme mirrors every form with `beerpassport://` in place
 of `https://web.beer-passport.com` (e.g. `beerpassport://beers/3784`).
@@ -77,8 +77,7 @@ decoding to `.`, `..`, or anything containing a path separator is
 rejected as `unsafe-payload`, never normalized into another route.
 
 Entity IDs (all routes): ASCII digits only (no sign, decimal,
-exponent, hex, or spaces), at most 10 digits, value between 1 and
-2147483647. Violations are `invalid-id`; a route with no ID at all is
+exponent, hex, or spaces), at most 10 digits, value between 1 and 2147483647. Violations are `invalid-id`; a route with no ID at all is
 `missing-id`.
 
 Rejection reasons: `empty`, `malformed-url`, `unsupported-scheme`,
@@ -290,14 +289,14 @@ flow. P0.5 tracks and validates them; it does **not** build them
 web-repo inspection (the site has exactly two pages today: the
 home/download page and the AASA `Rewriter`):
 
-| Page | Purpose in the link / store flow | Status |
-| --- | --- | --- |
-| Privacy policy | Required by both stores' listings; linked from the store pages and the app. | **Absent** — no route or page in the web repo. |
-| Terms of service | Store listing and account terms surface. | **Absent**. |
-| Support | Public support/contact page both stores expect; destination for users who hit a bad or unsupported link in a browser. | **Absent**. |
-| Account deletion | Google Play requires a web account-deletion page/URL for apps with account creation; it is also the browser-side companion to the in-app P0.4 deletion flow. | **Absent**. |
-| Beer share landing page | Browser fallback when a `/beers/<id>` link is opened without the app: show the beer and offer the app-open/store path instead of a generic page. | **Partial** — `/beers/*` routes to the generic home/download page (store buttons, no beer content, no per-beer app-open affordance). |
-| Collection share landing page | Same fallback role for `/collections/<id>` links. | **Absent** — no `/collections/*` route exists; the path falls through to the SPA shell. |
+| Page                          | Purpose in the link / store flow                                                                                                                             | Status                                                                                                                               |
+| ----------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------ |
+| Privacy policy                | Required by both stores' listings; linked from the store pages and the app.                                                                                  | **Absent** — no route or page in the web repo.                                                                                       |
+| Terms of service              | Store listing and account terms surface.                                                                                                                     | **Absent**.                                                                                                                          |
+| Support                       | Public support/contact page both stores expect; destination for users who hit a bad or unsupported link in a browser.                                        | **Absent**.                                                                                                                          |
+| Account deletion              | Google Play requires a web account-deletion page/URL for apps with account creation; it is also the browser-side companion to the in-app P0.4 deletion flow. | **Absent**.                                                                                                                          |
+| Beer share landing page       | Browser fallback when a `/beers/<id>` link is opened without the app: show the beer and offer the app-open/store path instead of a generic page.             | **Partial** — `/beers/*` routes to the generic home/download page (store buttons, no beer content, no per-beer app-open affordance). |
+| Collection share landing page | Same fallback role for `/collections/<id>` links.                                                                                                            | **Absent** — no `/collections/*` route exists; the path falls through to the SPA shell.                                              |
 
 ### (c) Cross-repo dependency
 

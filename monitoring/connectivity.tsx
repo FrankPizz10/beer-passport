@@ -61,9 +61,8 @@ export function ConnectivityProvider({
   children: React.ReactNode;
 }) {
   const queryClient = useQueryClient();
-  const [snapshot, setSnapshot] = useState<ConnectivitySnapshot>(
-    UNKNOWN_CONNECTIVITY,
-  );
+  const [snapshot, setSnapshot] =
+    useState<ConnectivitySnapshot>(UNKNOWN_CONNECTIVITY);
   const previousRef = useRef<ConnectivitySnapshot>(UNKNOWN_CONNECTIVITY);
 
   const applyState = useCallback(
@@ -114,8 +113,8 @@ export function ConnectivityProvider({
       {isOffline(snapshot) && (
         <View style={styles.banner} accessibilityRole="alert">
           <Text style={styles.bannerText} maxFontSizeMultiplier={1.2}>
-            You&apos;re offline. Beer Passport will reconnect
-            automatically when your connection returns.
+            You&apos;re offline. Beer Passport will reconnect automatically when
+            your connection returns.
           </Text>
         </View>
       )}

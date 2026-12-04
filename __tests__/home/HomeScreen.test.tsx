@@ -1,0 +1,102 @@
+/**
+ * HomeScreen email-verification behavior tests (P0.8 regression
+ * coverage).
+ *
+ * The P0.8 lint fix replaced the mount effect that synchronously set
+ * `emailVerified` (react-hooks/set-state-in-effect) with a lazy
+ * state initializer reading the current Firebase user. These tests
+ * pin the user-visible contract that refactor must preserve:
+ *
+ * - a user whose email is already verified never sees the
+ *   verification modal;
+ * - an unverified user sees it, and dismissing it with the close
+ *   button hides it;
+ * - the welcome content renders with the loaded profile.
+ *
+ * Firebase, notifications, navigation, and the network are mocked at
+ * the module boundaries; the screen's own logic runs for real.
+ */
+import {
+  afterEach,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  jest,
+} from "@jest/globals";
+import { cleanup, render, userEvent } from "@testing-library/react-native";
+import React from "react";
+import HomeScreen from "../../features/home/HomeScreen";
+import type { HomeProps } from "../../app/navigationTypes";
+
+afterEach(cleanup);
+
+const mockAuthState: { emailVerified: boolean } = { emailVerified: true };
+
+jest.mock("../../auth/firebase", () => ({
+  auth: {
+    get currentUser() {
+      return {
+        emailVerified: mockAuthState.emailVerified,
+        getIdToken: () => Promise.resolve("test-token"),
+      };
+    },
+  },
+}));
+
+jest.mock("../../Constants/env", () => ({
+  config: { apiUrl: "https://api.test", expoProjectId: "test-project" },
+}));
+
+jest.mock("expo-notifications", () => ({
+  getPermissionsAsync: () => Promise.resolve({ status: "granted" }),
+  requestPermissionsAsync: () => Promise.resolve({ status: "granted" }),
+  getExpoPushTokenAsync: () => Promise.resolve({ data: "push-token" }),
+}));
+
+jest.mock("firebase/auth", () => ({
+  sendEmailVerification: jest.fn(() => Promise.resolve()),
+}));
+
+// Icons pull in expo-font/expo-asset, which are native-only in the
+// Jest environment; the glyphs are irrelevant to this behavior.
+jest.mock("@expo/vector-icons", () => ({
+  Ionicons: () => null,
+}));
+
+jest.mock("@react-navigation/native", () => ({
+  useNavigation: () => ({ navigate: jest.fn() }),
+  // Focus-driven count loading is not under test here.
+  useFocusEffect: () => {},
+}));
+
+const props = {
+  navigation: { navigate: jest.fn() },
+  route: { key: "Home", name: "Home", params: undefined },
+} as unknown as HomeProps;
+
+beforeEach(() => {
+  globalThis.fetch = jest.fn(() =>
+    Promise.resolve({
+      json: () => Promise.resolve({ id: 1, user_name: "frank", last_mod: 1 }),
+    } as Response),
+  ) as typeof fetch;
+});
+
+describe("HomeScreen email verification modal", () => {
+  it("never shows the modal to a user whose email is verified", async () => {
+    mockAuthState.emailVerified = true;
+    const screen = await render(<HomeScreen {...props} />);
+    expect(await screen.findByText(/Welcome/)).toBeTruthy();
+    expect(screen.queryByText(/Please verify your email/)).toBeNull();
+  });
+
+  it("shows the modal to an unverified user and dismisses on close", async () => {
+    mockAuthState.emailVerified = false;
+    const screen = await render(<HomeScreen {...props} />);
+    expect(await screen.findByText(/Please verify your email/)).toBeTruthy();
+    const user = userEvent.setup();
+    await user.press(screen.getByText("x"));
+    expect(screen.queryByText(/Please verify your email/)).toBeNull();
+  });
+});

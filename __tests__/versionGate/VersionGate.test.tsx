@@ -17,7 +17,7 @@ import {
   it,
   jest,
 } from "@jest/globals";
-import { cleanup, render, userEvent } from "@testing-library/react-native";
+import { act, cleanup, render, userEvent } from "@testing-library/react-native";
 import React from "react";
 import { Text } from "react-native";
 import { VersionGate } from "../../versionGate/VersionGate";
@@ -27,6 +27,7 @@ const mockRemoteState: {
   installedVersion: string | null;
   values: Record<string, string>;
   fetchError: boolean;
+  pendingFetch?: Promise<boolean>;
 } = {
   platform: "ios",
   installedVersion: "1.0.12",
@@ -49,7 +50,7 @@ jest.mock("../../versionGate/remoteConfig", () => ({
     fetchAndActivate: () =>
       mockRemoteState.fetchError
         ? Promise.reject(new Error("offline"))
-        : Promise.resolve(true),
+        : (mockRemoteState.pendingFetch ?? Promise.resolve(true)),
     getString: (key: string) => mockRemoteState.values[key] ?? "",
   }),
 }));
@@ -67,14 +68,18 @@ beforeEach(() => {
   mockRemoteState.installedVersion = "1.0.12";
   mockRemoteState.values = {};
   mockRemoteState.fetchError = false;
+  mockRemoteState.pendingFetch = undefined;
 });
 
 describe("VersionGate", () => {
   it("shows the checking view first, then the app when no remote policy applies", async () => {
+    const remoteFetch = Promise.withResolvers<boolean>();
+    mockRemoteState.pendingFetch = remoteFetch.promise;
     const screen = await renderGate();
     expect(
       screen.getByLabelText("Checking for required updates"),
     ).toBeOnTheScreen();
+    await act(async () => remoteFetch.resolve(true));
     expect(await screen.findByText("App content")).toBeOnTheScreen();
   });
 

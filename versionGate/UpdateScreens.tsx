@@ -17,7 +17,7 @@ import {
   TouchableOpacity,
   View,
 } from "react-native";
-import { BackgroundColor, ButtonColor, TitleColor } from "../Styles/colors";
+import { BackgroundColor, ButtonColor, TitleColor } from "../theme/colors";
 import type { VersionPolicy } from "./policy";
 
 /** Neutral view shown while the first policy evaluation is running. */

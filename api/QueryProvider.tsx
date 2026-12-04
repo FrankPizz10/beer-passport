@@ -21,7 +21,7 @@
  */
 import React, { useEffect, useState } from "react";
 import { QueryClientProvider } from "@tanstack/react-query";
-import { onFirebaseAuthStateChanged } from "../Models/firebase";
+import { onFirebaseAuthStateChanged } from "../auth/firebase";
 import { monitoring } from "../monitoring/index";
 import { createQueryClient } from "./queryClient";
 import { setupQueryLifecycle } from "./lifecycle";

@@ -4,7 +4,7 @@
  * This is the ONLY place the data layer touches Firebase Auth for API
  * purposes. Identity/session state itself lives in Firebase Auth plus
  * the explicit session model (`auth/session.ts`, surfaced by
- * `Controllers/AuthContext.tsx`); this adapter merely answers "what is
+ * `auth/AuthContext.tsx`); this adapter merely answers "what is
  * the current ID token / UID" for the client and the query-key
  * scoping.
  *
@@ -20,10 +20,7 @@
  * the API layer.
  */
 import { useEffect, useState } from "react";
-import {
-  getAuthInstance,
-  onFirebaseAuthStateChanged,
-} from "../Models/firebase";
+import { getAuthInstance, onFirebaseAuthStateChanged } from "../auth/firebase";
 import type { AuthTokenProvider } from "./types";
 
 export const firebaseAuthTokenProvider: AuthTokenProvider = {

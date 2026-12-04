@@ -1,8 +1,8 @@
 import { Text, TouchableOpacity, StyleSheet, Dimensions } from "react-native";
-import { decimalToPercent } from "../utils";
-import { standardStyles } from "../Styles/styles";
-import { MainButtonColor } from "../Styles/colors";
-import { UserBadge } from "../Models/SQLData";
+import { decimalToPercent } from "../shared/utils";
+import { standardStyles } from "../theme/styles";
+import { MainButtonColor } from "../theme/colors";
+import { UserBadge } from "../types/models";
 
 interface BadgeProps {
   badge: UserBadge;

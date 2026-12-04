@@ -202,7 +202,9 @@ export class Reporter {
     }
   }
 
-  private buildContext(context: ReportContext): Record<string, string | number | boolean | null> {
+  private buildContext(
+    context: ReportContext,
+  ): Record<string, string | number | boolean | null> {
     let base: ReportContext = {};
     try {
       base = this.baseContext?.() ?? {};

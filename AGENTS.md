@@ -33,6 +33,11 @@ the hub rules and Frank's direct instructions win.
 
 ## Development
 
+- **Architecture:** the folder ownership, dependency direction,
+  provider order, and state-ownership rules live in
+  `docs/architecture.md`. Read it before moving files or adding a
+  module; new code goes in the folder that owns its concern.
+
 - Toolchain is pinned: **Node 24** (`.nvmrc`, `engines`) and **npm 10**
   (`packageManager`). Install with **`npm ci`** — the committed
   `package-lock.json` is the reproducibility anchor.
@@ -63,8 +68,8 @@ the hub rules and Frank's direct instructions win.
 - **Data layer (P0.3):** all API traffic goes through the typed client in
   `api/` and TanStack Query domain hooks in `features/<domain>/`
   (see `docs/api-and-data.md`). Never call `fetch` directly in screens,
-  controllers, or new modules, and never add new functions to the legacy
-  `Models/Requests.ts` — migrate its endpoints onto the client instead.
+  feature hooks, or new modules, and never add new functions to the legacy
+  `api/legacyRequests.ts` — migrate its endpoints onto the client instead.
   Query keys come only from the factories in `features/<domain>/keys.ts`;
   user-specific keys are scoped by Firebase UID. Never fabricate
   server-authoritative state (badges, stamps, completion) optimistically,
@@ -74,13 +79,13 @@ the hub rules and Frank's direct instructions win.
   `docs/api-and-data.md`.
 - **Auth and session (P0.4):** identity is Firebase Auth and only
   Firebase Auth. Read the session from the explicit state model
-  (`auth/session.ts`, exposed by `Controllers/AuthContext.tsx` as
+  (`auth/session.ts`, exposed by `auth/AuthContext.tsx` as
   `session`): never infer authentication from backend/profile data,
   never let a failed profile or API request sign the user out or
   replace the UID, and never gate identity on server reachability.
   Profile loading is a separate, retryable concern (`auth/profile.ts`).
   Firebase initialization is deterministic and recorded in
-  `Models/firebase.tsx` — use `getAuthInstance()` /
+  `auth/firebase.tsx` — use `getAuthInstance()` /
   `onFirebaseAuthStateChanged()` in new code so an initialization
   failure degrades explicitly instead of dereferencing an undefined
   `auth`. Account deletion runs ONLY through the orchestration in
@@ -125,10 +130,10 @@ npm ci
 npx expo install --check
 npx expo-doctor
 npm run typecheck   # tsc --noEmit
-npm run lint:strict # eslint over P0-owned paths — zero findings required
-npm run lint        # eslint . (non-mutating); full-repo baseline is 1 error +
-                    # 8 warnings, all legacy — see docs/ci-and-testing.md
-npm run format:check # prettier over the enforced P0-owned scope
+npm run lint        # eslint . --max-warnings 0 (non-mutating); zero errors
+                    # and zero warnings required across the whole repo —
+                    # there is no legacy exemption (P0.8)
+npm run format:check # prettier over the whole maintained tree
 npm test            # every suite below, chained (or run them individually)
 npm run test:config # configuration validation scenarios
 npm run test:api    # API client + query layer scenarios (mock transport)

@@ -3,13 +3,13 @@
 Implements hub `operations/BeerPassport_P0_Implementation.md` §14.4.
 Code lives in `versionGate/`:
 
-| File | Role |
-|---|---|
-| `versionGate/policy.ts` | Pure policy core: semantic version comparison, Remote Config policy validation, gate evaluation, render decision. No React Native or Firebase imports. |
-| `versionGate/fetchPolicy.ts` | Fetch + validate orchestration over an injected Remote Config source. Never throws; every failure resolves to the bundled defaults. |
-| `versionGate/remoteConfig.ts` | Adapter over `@react-native-firebase/remote-config`; reads the installed version from `expo-application`. Loaded dynamically by the provider. |
-| `versionGate/VersionGate.tsx` | App-entry provider (mounted in `App.tsx` between `QueryProvider` and the rest of the tree). Owns evaluation, foreground recheck, and dismissal state. |
-| `versionGate/UpdateScreens.tsx` | Blocking required-update screen, dismissible update banner, and the neutral checking view. |
+| File                            | Role                                                                                                                                                   |
+| ------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `versionGate/policy.ts`         | Pure policy core: semantic version comparison, Remote Config policy validation, gate evaluation, render decision. No React Native or Firebase imports. |
+| `versionGate/fetchPolicy.ts`    | Fetch + validate orchestration over an injected Remote Config source. Never throws; every failure resolves to the bundled defaults.                    |
+| `versionGate/remoteConfig.ts`   | Adapter over `@react-native-firebase/remote-config`; reads the installed version from `expo-application`. Loaded dynamically by the provider.          |
+| `versionGate/VersionGate.tsx`   | App-entry provider (mounted in `App.tsx` between `QueryProvider` and the rest of the tree). Owns evaluation, foreground recheck, and dismissal state.  |
+| `versionGate/UpdateScreens.tsx` | Blocking required-update screen, dismissible update banner, and the neutral checking view.                                                             |
 
 Tests: `npm run test:gate` (headless scenarios over the pure core and
 the API client). `npm run test:api` and `npm run test:config` cover the
@@ -24,7 +24,7 @@ and React Native has no IndexedDB. §14.4 anticipates this ("verify
 React Native support; use compatible native integration if needed"),
 so the gate uses `@react-native-firebase/remote-config` (with
 `@react-native-firebase/app`) against the **same** Firebase project.
-Firebase Auth stays on the JS SDK in `Models/firebase.tsx`, untouched:
+Firebase Auth stays on the JS SDK in `auth/firebase.tsx`, untouched:
 the existing auth identity and Firebase UID mapping are preserved.
 
 Three version domains stay independent, per §14.4:
@@ -43,11 +43,11 @@ Three version domains stay independent, per §14.4:
 Six Remote Config parameters, per platform by suffix, so iOS and
 Android roll out independently:
 
-| Parameter | Meaning |
-|---|---|
-| `minimum_version_ios` / `minimum_version_android` | Below this installed version, the app blocks on the required-update screen. |
-| `latest_version_ios` / `latest_version_android` | Below this (and at or above minimum), the app shows the dismissible update nudge. |
-| `update_url_ios` / `update_url_android` | Store listing the update actions open. Must be `https` on `apps.apple.com` / `itunes.apple.com` (iOS) or `play.google.com` (Android). |
+| Parameter                                         | Meaning                                                                                                                               |
+| ------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------- |
+| `minimum_version_ios` / `minimum_version_android` | Below this installed version, the app blocks on the required-update screen.                                                           |
+| `latest_version_ios` / `latest_version_android`   | Below this (and at or above minimum), the app shows the dismissible update nudge.                                                     |
+| `update_url_ios` / `update_url_android`           | Store listing the update actions open. Must be `https` on `apps.apple.com` / `itunes.apple.com` (iOS) or `play.google.com` (Android). |
 
 Bundled defaults (also registered as Remote Config in-app defaults)
 are `minimum = 0.0.0`, `latest = 0.0.0`, `update_url = ""` for both
@@ -148,7 +148,7 @@ is live in the stores.
       file-type environment variables in each EAS environment so
       prebuild can find them at the paths set in `app.json`.
 - [ ] Rebuild the development client (`eas build --profile
-      development` or `npx expo run:*`): the native Remote Config
+development` or `npx expo run:*`): the native Remote Config
       module only exists in builds made after this PR. Older binaries
       have no gate at all — V1 can never be retroactively gated
       (§14.4); it is retired by policy decision, not by this code.

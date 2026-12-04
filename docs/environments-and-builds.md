@@ -11,11 +11,11 @@ one environment and one update channel, and stamps the build with
 `EXPO_PUBLIC_APP_ENV` so the app always knows which environment it belongs
 to.
 
-| EAS profile | EAS environment | Update channel | `EXPO_PUBLIC_APP_ENV` | Distribution | Purpose |
-|---|---|---|---|---|---|
-| `development` | development | development | development | Internal (dev client) | Day-to-day development on a device |
-| `preview` | preview | preview | preview | Internal | Internal testing builds |
-| `production` | production | production | production | Store | App Store / Google Play submission builds |
+| EAS profile   | EAS environment | Update channel | `EXPO_PUBLIC_APP_ENV` | Distribution          | Purpose                                   |
+| ------------- | --------------- | -------------- | --------------------- | --------------------- | ----------------------------------------- |
+| `development` | development     | development    | development           | Internal (dev client) | Day-to-day development on a device        |
+| `preview`     | preview         | preview        | preview               | Internal              | Internal testing builds                   |
+| `production`  | production      | production     | production            | Store                 | App Store / Google Play submission builds |
 
 Rules that keep the environments isolated:
 
@@ -48,7 +48,7 @@ Rules that keep the environments isolated:
   service-account key, database password, private token) must **never**
   use the `EXPO_PUBLIC_` prefix or be placed in `.env`, `eas.json`, or any
   committed file. Server-side secrets belong in EAS environment variables
-  *without* the prefix (visible only to build jobs that need them) or in
+  _without_ the prefix (visible only to build jobs that need them) or in
   the backend's own secret store.
 - `.env.example` documents every variable: purpose, whether it is required,
   and where to get it. `.env` itself is gitignored.
@@ -96,13 +96,13 @@ Configuration (in `app.json`, resolved per build):
 
 ### Native build vs OTA update
 
-| Change | Delivery |
-|---|---|
-| JS/TS code, styles, copy, images imported by JS | OTA update |
-| `EXPO_PUBLIC_*` values baked at bundle time | OTA update (they are inlined into the JS bundle; republishing the update with new values changes them) |
-| New or upgraded native module / Expo SDK upgrade | **New native build** |
-| `app.json` / `app.config.ts` changes that affect native config (plugins, permissions, icons, splash, identifiers) | **New native build** |
-| `eas.json` build profile changes | **New native build** (applies at build time) |
+| Change                                                                                                            | Delivery                                                                                               |
+| ----------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------ |
+| JS/TS code, styles, copy, images imported by JS                                                                   | OTA update                                                                                             |
+| `EXPO_PUBLIC_*` values baked at bundle time                                                                       | OTA update (they are inlined into the JS bundle; republishing the update with new values changes them) |
+| New or upgraded native module / Expo SDK upgrade                                                                  | **New native build**                                                                                   |
+| `app.json` / `app.config.ts` changes that affect native config (plugins, permissions, icons, splash, identifiers) | **New native build**                                                                                   |
+| `eas.json` build profile changes                                                                                  | **New native build** (applies at build time)                                                           |
 
 ### Channel isolation: why preview updates cannot reach production
 

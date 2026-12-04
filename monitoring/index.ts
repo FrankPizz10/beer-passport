@@ -52,9 +52,7 @@ export function initMonitoring(): Promise<void> {
         return;
       }
       reporter.attachTransport(
-        config.isDevelopment
-          ? createConsoleTransport()
-          : createNoopTransport(),
+        config.isDevelopment ? createConsoleTransport() : createNoopTransport(),
       );
     } catch {
       // Monitoring must never break startup.

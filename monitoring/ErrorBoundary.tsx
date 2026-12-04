@@ -34,7 +34,7 @@
  */
 import React from "react";
 import { StyleSheet, Text, TouchableOpacity, View } from "react-native";
-import { MainHighlightColor } from "../Styles/colors";
+import { MainHighlightColor } from "../theme/colors";
 import {
   BoundaryMachineState,
   boundaryMachineReducer,
@@ -55,7 +55,9 @@ interface AppErrorBoundaryState {
 }
 
 /** First component name from a React component stack, if present. */
-function topComponentName(componentStack: string | null | undefined): string | undefined {
+function topComponentName(
+  componentStack: string | null | undefined,
+): string | undefined {
   if (!componentStack) return undefined;
   const firstLine = componentStack
     .split("\n")
@@ -73,7 +75,9 @@ export class AppErrorBoundary extends React.Component<
     caughtError: null,
   };
 
-  static getDerivedStateFromError(error: Error): Partial<AppErrorBoundaryState> {
+  static getDerivedStateFromError(
+    error: Error,
+  ): Partial<AppErrorBoundaryState> {
     return { caughtError: error };
   }
 
@@ -105,14 +109,14 @@ export class AppErrorBoundary extends React.Component<
           Something went wrong
         </Text>
         <Text style={styles.message} maxFontSizeMultiplier={1.2}>
-          Beer Passport ran into a problem and could not show this
-          screen. Your account and your logged beers are safe.
+          Beer Passport ran into a problem and could not show this screen. Your
+          account and your logged beers are safe.
         </Text>
         {machine.persistent && (
           <Text style={styles.message} maxFontSizeMultiplier={1.2}>
-            This keeps happening after a retry. Please close the app
-            completely and open it again. If it still fails, an update
-            from the app store may be needed.
+            This keeps happening after a retry. Please close the app completely
+            and open it again. If it still fails, an update from the app store
+            may be needed.
           </Text>
         )}
         <TouchableOpacity

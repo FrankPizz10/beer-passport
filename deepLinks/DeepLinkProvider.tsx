@@ -31,10 +31,10 @@ import React, {
 import { StyleSheet, Text, TouchableOpacity, View } from "react-native";
 import { useNavigation } from "@react-navigation/native";
 import { NativeStackNavigationProp } from "@react-navigation/native-stack";
-import AuthContext from "../Controllers/AuthContext";
-import { RootStackParamList } from "../props";
+import AuthContext from "../auth/AuthContext";
+import { RootStackParamList } from "../app/navigationTypes";
 import { useVersionGateRender } from "../versionGate/VersionGate";
-import { ButtonColor } from "../Styles/colors";
+import { ButtonColor } from "../theme/colors";
 import {
   deepLinkCoordinator,
   type GateAccess,

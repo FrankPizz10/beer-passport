@@ -1,6 +1,6 @@
 // import React from "react";
 // import { View, Text, StyleSheet, TouchableOpacity } from "react-native";
-// import { RouterProps } from "../props";
+// import { RouterProps } from "../app/navigationTypes";
 // import { useNavigation } from "@react-navigation/native";
 
 // const HomeButton = (props: RouterProps) => {
