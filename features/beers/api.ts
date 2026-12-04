@@ -13,7 +13,10 @@
 import type { ApiClient } from "../../api/client";
 import { isApiErrorKind } from "../../api/errors";
 import { beerSchema, type BeerResponse } from "../../api/schemas/beer";
-import { userBeerSchema, type UserBeerResponse } from "../../api/schemas/userBeer";
+import {
+  userBeerSchema,
+  type UserBeerResponse,
+} from "../../api/schemas/userBeer";
 
 export interface SetUserBeerInput {
   beerId: number;

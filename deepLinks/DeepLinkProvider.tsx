@@ -145,8 +145,8 @@ export function DeepLinkProvider({ children }: DeepLinkProviderProps) {
           accessibilityLabel="That link could not be opened"
         >
           <Text style={styles.noticeText}>
-            That link could not be opened. It may be incomplete or no
-            longer valid.
+            That link could not be opened. It may be incomplete or no longer
+            valid.
           </Text>
           <TouchableOpacity
             style={styles.dismissButton}
