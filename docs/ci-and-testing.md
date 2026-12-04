@@ -202,14 +202,41 @@ Every PR follows the template in `.github/pull_request_template.md`:
 
 ## Known blockers and follow-ups
 
-- Review finding: the manual smoke workflow builds Debug dev clients but
-  does not start Metro or provide an embedded JavaScript bundle. A clean
-  runner therefore cannot reach the app surface asserted by Maestro.
-  Supply a development server or a self-contained simulator/emulator build
-  before treating these flows as runnable acceptance evidence.
+### Deferred: runnable Maestro smoke and device evidence
 
-- Device evidence for the Maestro smoke (above) — needs the manual
-  workflow or a local dev-client run on a machine with the SDKs.
+Status: **held for the EAS/build-configuration restoration follow-up**.
+The automated PR CI gates are green; the manual smoke workflow is not yet
+validated. P0.7's device-evidence acceptance item remains open. Merging
+CI infrastructure does not close that item.
+
+The workflow currently builds Debug dev clients without starting Metro or
+embedding a JavaScript bundle. On a clean runner, Maestro cannot reach
+the app surface it asserts. Firebase config secrets are also outstanding.
+This affects manual smoke verification, not the automated PR gates.
+
+Resume when EAS/build configuration is restored and the owner has approved
+provisioning the Firebase config secrets. EAS itself is not technically
+required for these local native builds; the hold groups this work with
+restoration so the resulting workflow can be exercised on both platforms.
+
+Follow-up scope (Codex coordinates; implementation via Muse):
+
+1. Provide `GOOGLE_SERVICES_JSON` and `GOOGLE_SERVICE_INFO_PLIST` through
+   repo secrets, following the existing owner approval process.
+2. Make the smoke builds runnable on clean runners: either start Metro,
+   wait for readiness, and connect each dev client to it, or build
+   self-contained emulator/simulator apps with embedded JavaScript.
+3. Run the manual Android and iOS workflows and verify that each reaches
+   the actual signed-out app surface. Record the commit, run links,
+   platform/device details, and results here; attach failure logs if any.
+4. Close the device-evidence acceptance item only after both runs pass.
+   Until then, describe the smoke workflow as unvalidated infrastructure.
+
+No workflow execution, secret provisioning, or EAS changes are authorized
+by this deferral note alone.
+
+### Other follow-ups
+
 - EAS is not restored: no EAS builds, no OTA, and no Sentry/EAS
   environment variables are configured by this work. (The Sentry
   project `frank-pizzella/beer-passport-mobile` exists; wiring its
