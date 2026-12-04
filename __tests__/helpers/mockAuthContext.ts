@@ -1,0 +1,85 @@
+/**
+ * Mock `auth/AuthContext` module for Jest screen tests (P0.9).
+ *
+ * Import this FIRST in a test file (mock-prefixed, per the repo's
+ * Jest conventions) and register it with:
+ *
+ *   jest.mock("../../auth/AuthContext", () => mockAuthContextModule);
+ *
+ * The context's value reads through getters into `mockAuthUiState`,
+ * so a test sets the session/profile/server state it wants before
+ * rendering, without needing the real provider (whose Firebase and
+ * API wiring belongs to the node suites). Only the surface the auth
+ * screens consume is modeled.
+ */
+import { createContext } from "react";
+import type { ProfileState } from "../../auth/profile";
+
+export interface MockFirebaseUser {
+  uid: string;
+  email: string | null;
+}
+
+export const mockAuthUiState: {
+  user: MockFirebaseUser | null;
+  serverConnected: boolean;
+  profile: ProfileState;
+  createUser: MockFirebaseUser | null;
+  userExists: { exists: boolean; type: "email" | "username" };
+  setCreateUserCalls: unknown[];
+  retryProfileCalls: number;
+} = {
+  user: null,
+  serverConnected: true,
+  profile: { status: "idle" },
+  createUser: null,
+  userExists: { exists: false, type: "email" },
+  setCreateUserCalls: [],
+  retryProfileCalls: 0,
+};
+
+export function resetMockAuthUiState(): void {
+  mockAuthUiState.user = null;
+  mockAuthUiState.serverConnected = true;
+  mockAuthUiState.profile = { status: "idle" };
+  mockAuthUiState.createUser = null;
+  mockAuthUiState.userExists = { exists: false, type: "email" };
+  mockAuthUiState.setCreateUserCalls = [];
+  mockAuthUiState.retryProfileCalls = 0;
+}
+
+const contextValue: Record<string, unknown> = {};
+for (const key of [
+  "user",
+  "serverConnected",
+  "profile",
+  "createUser",
+  "userExists",
+] as const) {
+  Object.defineProperty(contextValue, key, {
+    get: () => mockAuthUiState[key],
+    enumerable: true,
+  });
+}
+contextValue.session = { status: "signedOut" };
+contextValue.retryProfile = () => {
+  mockAuthUiState.retryProfileCalls += 1;
+};
+contextValue.retrySession = () => undefined;
+contextValue.setServerConnected = () => undefined;
+contextValue.setCreateUser = (user: unknown) => {
+  mockAuthUiState.setCreateUserCalls.push(user);
+};
+contextValue.setUserExists = () => undefined;
+
+export const mockCheckUserExistsCalls: { email: string; username: string }[] =
+  [];
+
+export const mockAuthContextModule = {
+  __esModule: true,
+  default: createContext(contextValue as never),
+  checkUserExists: async (email: string, username: string) => {
+    mockCheckUserExistsCalls.push({ email, username });
+    return mockAuthUiState.userExists;
+  },
+};

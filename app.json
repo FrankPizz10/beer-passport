@@ -53,7 +53,8 @@
       "associatedDomains": ["applinks:web.beer-passport.com"],
       "bundleIdentifier": "com.beerpassport",
       "googleServicesFile": "./GoogleService-Info.plist",
-      "supportsTablet": true
+      "supportsTablet": true,
+      "usesAppleSignIn": true
     },
     "name": "Beer Passport",
     "orientation": "portrait",
@@ -74,6 +75,8 @@
     "plugins": [
       "@sentry/react-native",
       "@react-native-firebase/app",
+      "@react-native-google-signin/google-signin",
+      "expo-apple-authentication",
       [
         "expo-splash-screen",
         {

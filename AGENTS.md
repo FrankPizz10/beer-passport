@@ -92,6 +92,19 @@ the hub rules and Frank's direct instructions win.
   `auth/deletion.ts` (backend deletion verified before the identity is
   touched); never reintroduce an unconditional delete. See
   `docs/auth-and-account-deletion.md`.
+- **Provider sign-in and provisioning (P0.9):** Google/Apple sign-in
+  runs through the pure orchestration in `auth/providers.ts` (native
+  SDKs only inside `auth/providersClient.ts`, loaded lazily so a
+  binary without the native modules degrades instead of crashing).
+  A provider sign-in must never create a duplicate identity:
+  `auth/account-exists-with-different-credential` goes through the
+  pending-credential linking flow, and profile creation goes through
+  `auth/provisioning.ts`, whose retry is idempotent against the
+  verified server contract. Provisioning failures never delete the
+  Firebase identity; the missing profile is recovered via the
+  profile-completion screen. Cancellation of a provider flow is not
+  an error and shows no error UI. See
+  `docs/auth-and-account-deletion.md`.
 - **Deep links (P0.5):** all inbound links go through the single
   typed pipeline in `deepLinks/` (see `docs/deep-links.md`).
   `NavigationContainer` must NOT get a `linking` prop and no other

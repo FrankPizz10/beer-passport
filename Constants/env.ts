@@ -66,6 +66,18 @@ const envSchema = z.object({
    */
   sentryDsn: z.url({ error: "must be a valid Sentry DSN URL" }).optional(),
   /**
+   * Google Sign-In web OAuth client ID (P0.9). Optional: when unset,
+   * Google sign-in is unavailable (its button is disabled) and every
+   * other sign-in method is unaffected. A client ID is a public
+   * identifier, not a secret — the matching client SECRET is never
+   * used by the app and must never be placed in an EXPO_PUBLIC_*
+   * variable. The value comes from the Firebase console (the web
+   * OAuth client created for the project); see
+   * docs/auth-and-account-deletion.md for the provider setup
+   * checklist.
+   */
+  googleWebClientId: z.string().min(1).optional(),
+  /**
    * Controlled render-failure trigger for P0.6 acceptance testing.
    * Only the literal "true" enables it, and the guards below refuse
    * it outside development builds.
@@ -90,6 +102,7 @@ const rawEnv = {
   expoProjectId: process.env.EXPO_PUBLIC_EXPO_PROJECT_ID,
   sentryDsn: process.env.EXPO_PUBLIC_SENTRY_DSN,
   crashTest: process.env.EXPO_PUBLIC_CRASH_TEST,
+  googleWebClientId: process.env.EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID,
 };
 
 /** Maps each schema field back to the environment variable that feeds it. */
@@ -108,6 +121,7 @@ const variableNames: Record<keyof typeof rawEnv, string> = {
   expoProjectId: "EXPO_PUBLIC_EXPO_PROJECT_ID",
   sentryDsn: "EXPO_PUBLIC_SENTRY_DSN",
   crashTest: "EXPO_PUBLIC_CRASH_TEST",
+  googleWebClientId: "EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID",
 };
 
 function urlOrigin(value: string): string {
@@ -256,6 +270,11 @@ export const config = {
    * refuse the flag in preview/production configuration.
    */
   crashTestEnabled: parsed.crashTest === "true",
+  /**
+   * Google Sign-In web OAuth client ID (P0.9); `undefined` disables
+   * Google sign-in only. Read only by `auth/providersClient.ts`.
+   */
+  googleWebClientId: parsed.googleWebClientId,
 } as const;
 
 export type AppConfig = typeof config;
