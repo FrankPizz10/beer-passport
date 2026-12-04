@@ -74,6 +74,12 @@ export class Reporter {
   private transport: MonitoringTransport | null = null;
   private readonly buffered: MonitoringEvent[] = [];
   private readonly lastReportedAt = new Map<string, number>();
+  /** Carries the sanitized API request coordinates from the per-request
+   * hook to TanStack Query's final-failure callback for the same error. */
+  private readonly apiRequestContext = new WeakMap<
+    ApiError,
+    { method?: string; route?: string }
+  >();
   private readonly baseContext?: () => ReportContext;
   private readonly now: () => number;
   private readonly dedupeWindowMs: number;
@@ -140,11 +146,15 @@ export class Reporter {
     };
     let fingerprint: string;
     if (error instanceof ApiError) {
+      const previousRequestContext = this.apiRequestContext.get(error);
+      const method = options.method ?? previousRequestContext?.method;
+      const route = options.route ?? previousRequestContext?.route;
+      this.apiRequestContext.set(error, { method, route });
       context.errorKind = error.kind;
       if (error.status !== undefined) context.status = error.status;
-      if (options.method) context.method = options.method;
-      if (options.route) {
-        context.route = toRouteTemplate(options.route);
+      if (method) context.method = method;
+      if (route) {
+        context.route = toRouteTemplate(route);
       }
       fingerprint = [
         "api",
