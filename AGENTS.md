@@ -105,6 +105,18 @@ the hub rules and Frank's direct instructions win.
   live Remote Config values, and never make the gate a substitute
   for server-side auth — the backend enforces authentication and
   authorization on every request regardless of the gate.
+- **Error monitoring (P0.6):** all operational error reporting goes
+  through the `monitoring/` layer (see
+  `docs/error-monitoring-and-recovery.md`). Never import a vendor
+  SDK outside `monitoring/sentryTransport.ts`, never attach user
+  identity (UID, email, tokens) or request/response bodies to an
+  event, and never let an expected state (cancellation, validation,
+  404, offline, auth-expected) become an error event — the
+  classification table in `monitoring/classify.ts` is the contract.
+  Mutations are never auto-retried on reconnect; connectivity
+  changes never touch the Firebase session. Only Frank authorizes
+  production changes (OTA publishes, channel moves, Remote Config
+  edits, Sentry project changes).
 
 ## Before pushing (run the checks)
 
@@ -119,6 +131,7 @@ npm run test:api    # API client + query layer scenarios (mock transport)
 npm run test:gate   # version-gate policy scenarios (fake Remote Config sources)
 npm run test:auth   # auth lifecycle + deletion scenarios (mocked Firebase/transport)
 npm run test:links  # deep-link pipeline scenarios (fake sinks/clock) + association config
+npm run test:monitoring # monitoring scrubbing/classification/boundary/gate-telemetry/network-recovery scenarios
 ```
 
 Report exactly which checks ran and their outcomes. If a check cannot run in

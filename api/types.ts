@@ -41,6 +41,20 @@ export interface ApiClientOptions {
    * backend yet. See `docs/api-and-data.md`.
    */
   metadataHeaders?: () => Record<string, string>;
+  /**
+   * Optional hook invoked exactly once per `request()` call that
+   * ultimately throws an `ApiError` (after the bounded 401 refresh
+   * cycle has resolved one way or the other). The app wiring connects
+   * it to the monitoring layer (P0.6), which classifies the failure
+   * and decides whether it becomes an error event. The hook receives
+   * only the sanitized `ApiError` plus the method and path — never
+   * headers, tokens, or bodies — and a throwing hook never changes
+   * request behavior. Omit in tests that do not exercise reporting.
+   */
+  onError?: (
+    error: import("./errors").ApiError,
+    info: { method: HttpMethod; path: string },
+  ) => void;
 }
 
 export interface RequestOptions<T> {

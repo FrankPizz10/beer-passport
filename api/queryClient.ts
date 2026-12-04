@@ -23,8 +23,22 @@
  * The cache is memory-only. It is NEVER persisted to device storage, so
  * no server data (and nothing user-specific) survives the process.
  */
-import { QueryClient } from "@tanstack/react-query";
+import { MutationCache, QueryCache, QueryClient } from "@tanstack/react-query";
 import { ApiError, isRetryableApiError } from "./errors";
+
+/**
+ * Optional observability hooks (P0.6). `onFinalFailure` fires exactly
+ * once per query or mutation whose failure is FINAL — after the retry
+ * policy has run its course (queries) or after the single mutation
+ * attempt — which is the point where the monitoring layer classifies
+ * the failure as operational or expected. Per-attempt failures are
+ * reported, if at all, through the API client's own hook with
+ * `finalAttempt: false`; the monitoring reporter's dedupe window
+ * collapses the overlap.
+ */
+export interface QueryClientHooks {
+  onFinalFailure?: (error: unknown, source: "query" | "mutation") => void;
+}
 
 /** Maximum automatic retries for a query (so at most 3 attempts). */
 export const MAX_QUERY_RETRIES = 2;
@@ -52,8 +66,14 @@ export function queryRetryDelay(failureCount: number, error: unknown): number {
   return Math.min(BASE_RETRY_DELAY_MS * 2 ** failureCount, MAX_RETRY_DELAY_MS);
 }
 
-export function createQueryClient(): QueryClient {
+export function createQueryClient(hooks: QueryClientHooks = {}): QueryClient {
   return new QueryClient({
+    queryCache: new QueryCache({
+      onError: (error) => hooks.onFinalFailure?.(error, "query"),
+    }),
+    mutationCache: new MutationCache({
+      onError: (error) => hooks.onFinalFailure?.(error, "mutation"),
+    }),
     defaultOptions: {
       queries: {
         staleTime: 60_000,

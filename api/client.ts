@@ -134,7 +134,31 @@ export class ApiClient {
     this.fetchFn = options.fetchFn ?? ((...args) => fetch(...args));
   }
 
+  /**
+   * Public entry point: runs the request and, on an ultimate
+   * `ApiError`, notifies the optional `onError` hook exactly once
+   * (P0.6 monitoring wiring) before rethrowing. The hook is
+   * observational only — it cannot swallow or alter the failure.
+   */
   async request<T>(request: RequestOptions<T>): Promise<T> {
+    try {
+      return await this.executeRequest(request);
+    } catch (error) {
+      if (error instanceof ApiError && this.options.onError) {
+        try {
+          this.options.onError(error, {
+            method: request.method ?? "GET",
+            path: request.path,
+          });
+        } catch {
+          // A reporting hook must never change request behavior.
+        }
+      }
+      throw error;
+    }
+  }
+
+  private async executeRequest<T>(request: RequestOptions<T>): Promise<T> {
     const method = request.method ?? "GET";
     const needsAuth = request.auth ?? true;
 

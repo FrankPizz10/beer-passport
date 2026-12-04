@@ -41,6 +41,8 @@ import React, {
   useState,
 } from "react";
 import { AppState, Linking } from "react-native";
+import { GateTelemetryEmitter } from "../monitoring/gateTelemetry";
+import { monitoring } from "../monitoring/index";
 import {
   DEFAULT_POLICY,
   GateEvaluation,
@@ -85,6 +87,16 @@ export function VersionGate({ children }: { children: ReactNode }) {
     useState<string | null>(null);
   const [rechecking, setRechecking] = useState(false);
   const checkingRef = useRef(false);
+  // P0.6 telemetry: emits one privacy-safe event per distinct gate
+  // outcome (see monitoring/gateTelemetry.ts). Observational only —
+  // it reads the same values the gate already computed and never
+  // influences the evaluation, the policy, or the render.
+  const gateTelemetryRef = useRef<GateTelemetryEmitter | null>(null);
+  if (gateTelemetryRef.current === null) {
+    gateTelemetryRef.current = new GateTelemetryEmitter((name, context) => {
+      monitoring.reportEvent(name, context);
+    });
+  }
 
   const runCheck = useCallback(async () => {
     if (checkingRef.current) return;
@@ -96,12 +108,26 @@ export function VersionGate({ children }: { children: ReactNode }) {
       // and the gate opens instead of crashing app startup.
       const remote = await import("./remoteConfig").catch(() => null);
       if (remote === null) {
+        gateTelemetryRef.current?.emit({
+          platform: null,
+          installedVersion: "",
+          state: OPEN_EVALUATION.state,
+          policy: DEFAULT_POLICY,
+          origin: "unavailable",
+        });
         setEvaluation(OPEN_EVALUATION);
         return;
       }
       const platform = remote.getGatePlatform();
       const installedVersion = remote.getInstalledAppVersion();
       if (platform === null || !installedVersion) {
+        gateTelemetryRef.current?.emit({
+          platform,
+          installedVersion: installedVersion ?? "",
+          state: OPEN_EVALUATION.state,
+          policy: DEFAULT_POLICY,
+          origin: "unavailable",
+        });
         setEvaluation(OPEN_EVALUATION);
         return;
       }
@@ -109,9 +135,25 @@ export function VersionGate({ children }: { children: ReactNode }) {
         source: remote.createRemoteConfigSource(),
         platform,
       });
-      setEvaluation(evaluateGate(installedVersion, loaded.policy));
+      const evaluation = evaluateGate(installedVersion, loaded.policy);
+      gateTelemetryRef.current?.emit({
+        platform,
+        installedVersion,
+        state: evaluation.state,
+        policy: loaded.policy,
+        origin: loaded.origin,
+        reason: loaded.reason,
+      });
+      setEvaluation(evaluation);
     } catch {
       // Fail open: no configuration problem may block the app.
+      gateTelemetryRef.current?.emit({
+        platform: null,
+        installedVersion: "",
+        state: OPEN_EVALUATION.state,
+        policy: DEFAULT_POLICY,
+        origin: "unavailable",
+      });
       setEvaluation(OPEN_EVALUATION);
     } finally {
       checkingRef.current = false;

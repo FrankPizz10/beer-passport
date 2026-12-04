@@ -22,12 +22,22 @@
 import React, { useEffect, useState } from "react";
 import { QueryClientProvider } from "@tanstack/react-query";
 import { onFirebaseAuthStateChanged } from "../Models/firebase";
+import { monitoring } from "../monitoring/index";
 import { createQueryClient } from "./queryClient";
 import { setupQueryLifecycle } from "./lifecycle";
 import { createAuthCacheHandler } from "./cacheIsolation";
 
 export function QueryProvider({ children }: { children: React.ReactNode }) {
-  const [queryClient] = useState(() => createQueryClient());
+  const [queryClient] = useState(() =>
+    createQueryClient({
+      // P0.6: failures that survive the retry policy are final; the
+      // monitoring layer classifies them and reports the operational
+      // ones (see monitoring/classify.ts).
+      onFinalFailure: (error, source) => {
+        monitoring.reportApiError(error, { finalAttempt: true, source });
+      },
+    }),
+  );
 
   useEffect(() => {
     const teardownLifecycle = setupQueryLifecycle();
