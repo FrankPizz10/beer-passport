@@ -55,6 +55,7 @@ function compileModules() {
       "auth/deletion.ts",
       "auth/providers.ts",
       "auth/provisioning.ts",
+      "auth/appleConsent.ts",
       "api/client.ts",
       "api/queryClient.ts",
       "api/cacheIsolation.ts",
@@ -107,10 +108,11 @@ function firebaseError(code, message = code) {
 function makeDeletionDeps(overrides = {}) {
   const events = [];
   const store = { value: null };
-  const calls = { backend: 0, firebase: 0, reauth: 0 };
+  const calls = { backend: 0, firebase: 0, reauth: 0, providerReauth: 0 };
   const backendArgs = [];
   const firebaseArgs = [];
   const reauthArgs = [];
+  const providerReauthArgs = [];
   const auth = {
     currentUid:
       overrides.initialUid === undefined ? "uid-a" : overrides.initialUid,
@@ -153,6 +155,19 @@ function makeDeletionDeps(overrides = {}) {
     hasPasswordProvider() {
       return overrides.hasPasswordProvider ?? true;
     },
+    async reauthenticateWithProvider(expectedUid, provider) {
+      calls.providerReauth += 1;
+      providerReauthArgs.push([expectedUid, provider]);
+      events.push("provider-reauth");
+      if (overrides.providerReauthImpl) {
+        return overrides.providerReauthImpl(expectedUid, provider);
+      }
+      if (overrides.providerReauthError) throw overrides.providerReauthError;
+      return undefined;
+    },
+    reauthProvider() {
+      return overrides.reauthProviderValue ?? null;
+    },
     stageStore: {
       async getBackendDeletedUid() {
         if (overrides.stageReadImpl) return overrides.stageReadImpl();
@@ -179,6 +194,7 @@ function makeDeletionDeps(overrides = {}) {
     backendArgs,
     firebaseArgs,
     reauthArgs,
+    providerReauthArgs,
   };
 }
 
@@ -230,6 +246,9 @@ function apiErrorShape(kind, status, serverMessage) {
  * perform the "existing method" sign-in between the account-exists
  * refusal and the link step.
  */
+/** The compiled `auth/appleConsent.ts` module, assigned in main(). */
+let appleConsentModule = null;
+
 function makeProviderDeps(overrides = {}) {
   const calls = {
     googleSignIn: 0,
@@ -237,14 +256,29 @@ function makeProviderDeps(overrides = {}) {
     googleExchange: 0,
     appleExchange: 0,
     link: 0,
-    fetchMethods: 0,
+    clearCredential: 0,
     googleSignOut: 0,
     firebaseSignOut: 0,
     checkProfile: 0,
     nonce: 0,
   };
-  const state = { currentUid: null };
+  const state = { currentUid: null, currentEmail: "user@example.com" };
   const seen = {};
+  // The consent fake runs the REAL appleConsent module over an
+  // in-memory key/value store, so flow tests exercise the actual
+  // keying/merge/clear rules, not a re-implementation.
+  const consentKv = new Map();
+  const consentKvStore = {
+    async getItem(key) {
+      return consentKv.get(key) ?? null;
+    },
+    async setItem(key, value) {
+      consentKv.set(key, value);
+    },
+    async removeItem(key) {
+      consentKv.delete(key);
+    },
+  };
   const deps = {
     google: {
       isConfigured: () => overrides.googleConfigured !== false,
@@ -309,20 +343,27 @@ function makeProviderDeps(overrides = {}) {
       },
       async linkPendingCredential() {
         calls.link += 1;
+        if (overrides.linkImpl) return overrides.linkImpl();
         if (overrides.linkError) throw overrides.linkError;
         return { uid: state.currentUid };
       },
-      async fetchSignInMethods() {
-        calls.fetchMethods += 1;
-        return overrides.signInMethods ?? ["password"];
+      clearPendingCredential() {
+        calls.clearCredential += 1;
       },
-      getCurrentUid() {
-        return state.currentUid;
+      getCurrentUser() {
+        if (!state.currentUid) return null;
+        return { uid: state.currentUid, email: state.currentEmail };
       },
       async signOut() {
         calls.firebaseSignOut += 1;
         state.currentUid = null;
       },
+    },
+    consent: {
+      save: (uid, data) =>
+        appleConsentModule.saveAppleConsent(consentKvStore, uid, data),
+      load: (uid) => appleConsentModule.loadAppleConsent(consentKvStore, uid),
+      clear: (uid) => appleConsentModule.clearAppleConsent(consentKvStore, uid),
     },
     nonce: {
       async generate() {
@@ -341,7 +382,7 @@ function makeProviderDeps(overrides = {}) {
       },
     },
   };
-  return { deps, calls, state, seen };
+  return { deps, calls, state, seen, consentKv };
 }
 
 /** Fake P0.9 provisioning dependencies with call spies. */
@@ -384,9 +425,11 @@ async function main() {
   const { sessionReducer, initialSessionState, sessionUid } = await import(
     join(outDir, "auth/session.js")
   );
-  const { ProfileLoader, ProfileNotFoundError } = await import(
-    join(outDir, "auth/profile.js")
-  );
+  const { ProfileLoader, ProfileNotFoundError, translateProfileFetchError } =
+    await import(join(outDir, "auth/profile.js"));
+  appleConsentModule = await import(join(outDir, "auth/appleConsent.js"));
+  const { saveAppleConsent, loadAppleConsent, clearAppleConsent } =
+    appleConsentModule;
   const { AccountDeletionFlow } = await import(
     join(outDir, "auth/deletion.js")
   );
@@ -1163,6 +1206,187 @@ async function main() {
     );
   }
 
+  // ----- deletion: provider re-authentication (P0.9 review finding 3) -----
+  {
+    const { deps, calls, events, providerReauthArgs } = makeDeletionDeps({
+      hasPasswordProvider: false,
+      reauthProviderValue: "google.com",
+      deleteFirebaseUser: async (n) => {
+        if (n === 1) throw firebaseError("auth/requires-recent-login");
+        return undefined;
+      },
+    });
+    const flow = new AccountDeletionFlow(deps);
+    await flow.start("uid-a");
+    check(
+      "deletion provider re-auth: a Google-only account is offered provider re-auth, not a password prompt",
+      flow.getState().status === "requiresReauthentication" &&
+        flow.getState().provider === "google.com",
+      JSON.stringify(flow.getState()),
+    );
+    await flow.reauthenticateWithProviderAndResume("google.com");
+    check(
+      "deletion provider re-auth: Google re-auth resumes and completes the deletion",
+      flow.getState().status === "complete" &&
+        calls.providerReauth === 1 &&
+        providerReauthArgs[0][0] === "uid-a" &&
+        providerReauthArgs[0][1] === "google.com",
+      `state=${flow.getState().status} providerReauth=${calls.providerReauth}`,
+    );
+    check(
+      "deletion provider re-auth: ordering is backend, then re-auth, then the identity retry",
+      events.join(",") ===
+        "backend,stage,firebase,provider-reauth,firebase,stage-clear",
+      events.join(","),
+    );
+  }
+  {
+    const { deps, calls } = makeDeletionDeps({
+      hasPasswordProvider: false,
+      reauthProviderValue: "apple.com",
+      deleteFirebaseUser: async (n) => {
+        if (n === 1) throw firebaseError("auth/requires-recent-login");
+        return undefined;
+      },
+    });
+    const flow = new AccountDeletionFlow(deps);
+    await flow.start("uid-a");
+    check(
+      "deletion provider re-auth: an Apple-only account is offered Apple re-auth",
+      flow.getState().status === "requiresReauthentication" &&
+        flow.getState().provider === "apple.com",
+    );
+    await flow.reauthenticateWithProviderAndResume("apple.com");
+    check(
+      "deletion provider re-auth: Apple re-auth resumes and completes the deletion",
+      flow.getState().status === "complete" && calls.providerReauth === 1,
+    );
+  }
+  {
+    // The provider account presented belongs to someone else:
+    // Firebase refuses (auth/user-mismatch) and nothing more is
+    // deleted; the resumable prompt stays.
+    const { deps, calls } = makeDeletionDeps({
+      hasPasswordProvider: false,
+      reauthProviderValue: "google.com",
+      deleteFirebaseUser: async (n) => {
+        if (n === 1) throw firebaseError("auth/requires-recent-login");
+        return undefined;
+      },
+      providerReauthError: firebaseError(
+        "auth/user-mismatch",
+        "The credential belongs to a different account.",
+      ),
+    });
+    const flow = new AccountDeletionFlow(deps);
+    await flow.start("uid-a");
+    await flow.reauthenticateWithProviderAndResume("google.com");
+    check(
+      "deletion provider re-auth: re-authenticating as a different account aborts the step, identity untouched",
+      flow.getState().status === "requiresReauthentication" &&
+        flow.getState().provider === "google.com" &&
+        calls.firebase === 1 &&
+        calls.providerReauth === 1,
+      `state=${flow.getState().status} firebase=${calls.firebase}`,
+    );
+  }
+  {
+    // Cancel in the provider sheet: resumable state intact, and a
+    // later attempt completes.
+    let attempts = 0;
+    const { deps, calls } = makeDeletionDeps({
+      hasPasswordProvider: false,
+      reauthProviderValue: "google.com",
+      deleteFirebaseUser: async (n) => {
+        if (n === 1) throw firebaseError("auth/requires-recent-login");
+        return undefined;
+      },
+      providerReauthImpl: async () => {
+        attempts += 1;
+        if (attempts === 1) throw codedError("provider/cancelled");
+        return undefined;
+      },
+    });
+    const flow = new AccountDeletionFlow(deps);
+    await flow.start("uid-a");
+    await flow.reauthenticateWithProviderAndResume("google.com");
+    check(
+      "deletion provider re-auth: cancelling the provider sheet returns to the prompt with no error and no progress lost",
+      flow.getState().status === "requiresReauthentication" &&
+        flow.getState().message === null &&
+        calls.firebase === 1,
+      JSON.stringify(flow.getState()),
+    );
+    await flow.reauthenticateWithProviderAndResume("google.com");
+    check(
+      "deletion provider re-auth: retrying after a cancel completes the deletion",
+      flow.getState().status === "complete" && calls.providerReauth === 2,
+    );
+  }
+  {
+    // The backend row is already deleted and the app restarted: the
+    // persisted stage resumes at the identity step, and provider
+    // re-auth finishes the identity deletion. The backend step must
+    // NOT run again.
+    const fixture = makeDeletionDeps({
+      hasPasswordProvider: false,
+      reauthProviderValue: "google.com",
+      deleteFirebaseUser: async (n) => {
+        // Both the original attempt and the resumed flow's first
+        // attempt are refused (the login is still not recent); only
+        // the post-re-auth attempt (third call) succeeds.
+        if (n <= 2) throw firebaseError("auth/requires-recent-login");
+        return undefined;
+      },
+    });
+    const first = new AccountDeletionFlow(fixture.deps);
+    await first.start("uid-a");
+    check(
+      "deletion provider re-auth: the first attempt stops at the re-auth prompt with the stage persisted",
+      first.getState().status === "requiresReauthentication" &&
+        fixture.store.value === "uid-a" &&
+        fixture.calls.backend === 1,
+    );
+    const resumed = new AccountDeletionFlow(fixture.deps);
+    await resumed.start("uid-a");
+    check(
+      "deletion provider re-auth: after a restart the flow resumes at the identity step (backend not re-run) and asks for provider re-auth again",
+      resumed.getState().status === "requiresReauthentication" &&
+        resumed.getState().provider === "google.com" &&
+        fixture.calls.backend === 1 &&
+        fixture.calls.firebase === 2,
+      `backend=${fixture.calls.backend} firebase=${fixture.calls.firebase} state=${resumed.getState().status}`,
+    );
+    await resumed.reauthenticateWithProviderAndResume("google.com");
+    check(
+      "deletion provider re-auth: the resumed flow completes the identity deletion via provider re-auth",
+      resumed.getState().status === "complete" &&
+        fixture.calls.backend === 1 &&
+        fixture.calls.firebase === 3,
+      `backend=${fixture.calls.backend} firebase=${fixture.calls.firebase}`,
+    );
+  }
+  {
+    // A password account keeps the password path even when a social
+    // provider is also linked: provider re-auth is only the fallback
+    // for accounts with no password credential.
+    const { deps } = makeDeletionDeps({
+      hasPasswordProvider: true,
+      reauthProviderValue: "google.com",
+      deleteFirebaseUser: async (n) => {
+        if (n === 1) throw firebaseError("auth/requires-recent-login");
+        return undefined;
+      },
+    });
+    const flow = new AccountDeletionFlow(deps);
+    await flow.start("uid-a");
+    check(
+      "deletion provider re-auth: an account with a password keeps the password re-auth path",
+      flow.getState().status === "requiresReauthentication" &&
+        flow.getState().provider === null,
+    );
+  }
+
   // ----- profile loader: missing (404) is its own state (P0.9) -----
   {
     let behavior = "missing";
@@ -1182,6 +1406,233 @@ async function main() {
     check(
       "profile: retry from missing observes the provisioned row",
       loader.getState().status === "loaded",
+    );
+  }
+
+  // ----- profile-existence contract consumption (P0.9 review finding 1) -----
+  // A fake transport reproducing the NEW server semantics for
+  // GET /api/userbyuid behind the real ApiClient: the token maps to
+  // a UID (the middleware verifies it), a verified identity with no
+  // row gets 404 (the finding-1 exemption), an unverifiable token
+  // gets 401, and POST /api/users keeps the verified duplicate
+  // contract. The loader consumes it through the same
+  // translateProfileFetchError mapping AuthContext uses.
+  function makeContractWorld() {
+    const rows = new Map();
+    const tokens = new Map([["token-a", "uid-a"]]);
+    const world = { outage: false };
+    const fetchFn = async (url, init) => {
+      if (world.outage) throw new Error("network unreachable");
+      const header = init.headers.Authorization ?? init.headers.authorization;
+      const token =
+        typeof header === "string" ? header.replace("Bearer ", "") : "";
+      const uid = tokens.get(token) ?? null;
+      const path = new URL(url).pathname;
+      if (path === "/api/userbyuid") {
+        if (!uid) return jsonResponse(401, { message: "Unauthorized" });
+        const row = rows.get(uid);
+        if (!row) return jsonResponse(404, { Error: "User not found" });
+        return jsonResponse(200, row);
+      }
+      if (path === "/api/users/" && init.method === "POST") {
+        if (!uid) return jsonResponse(401, { message: "Unauthorized" });
+        const body = JSON.parse(init.body);
+        const taken = [...rows.values()].some(
+          (r) => r.user_name === body.user_name,
+        );
+        if (rows.has(body.uid) || taken) {
+          return jsonResponse(400, { Error: "User already exists" });
+        }
+        const row = {
+          id: rows.size + 11,
+          uid: body.uid,
+          user_name: body.user_name,
+          private: false,
+        };
+        rows.set(body.uid, row);
+        return jsonResponse(200, row);
+      }
+      return jsonResponse(404, { Error: "Unknown route" });
+    };
+    const makeClient = (token) =>
+      new ApiClient({
+        baseUrl: "https://api.example.test",
+        auth: {
+          async getIdToken() {
+            return token;
+          },
+          getCurrentUserId() {
+            return tokens.get(token) ?? null;
+          },
+        },
+        fetchFn,
+      });
+    const makeLoader = (client) =>
+      new ProfileLoader(async () => {
+        try {
+          return await client.get("/api/userbyuid");
+        } catch (error) {
+          throw translateProfileFetchError(error);
+        }
+      });
+    const makeProvisionDeps = (client) => ({
+      async createProfile(input) {
+        return client.post("/api/users/", {
+          body: {
+            uid: input.uid,
+            email: input.email,
+            age: input.age,
+            user_name: input.userName,
+          },
+          retryOnAuthRefresh: true,
+        });
+      },
+      async loadProfile() {
+        return client.get("/api/userbyuid");
+      },
+    });
+    return { rows, tokens, world, makeClient, makeLoader, makeProvisionDeps };
+  }
+  {
+    // (a) Fresh social user: verified identity, no row.
+    const w = makeContractWorld();
+    const client = w.makeClient("token-a");
+    const loader = w.makeLoader(client);
+    loader.loadFor("uid-a");
+    await until(() => loader.getState().status === "missing");
+    check(
+      "contract: a verified identity with no row lands in missing (404), not error",
+      loader.getState().status === "missing",
+    );
+    const outcome = await provisionProfile(w.makeProvisionDeps(client), {
+      uid: "uid-a",
+      email: "a@example.com",
+      userName: "alice",
+      age: 30,
+    });
+    check(
+      "contract: provisioning the missing profile creates it",
+      outcome.status === "created",
+      JSON.stringify(outcome),
+    );
+    loader.refreshFor("uid-a");
+    await until(() => loader.getState().status === "loaded");
+    check(
+      "contract: after the create, a forced refresh loads the profile (no restart needed)",
+      loader.getState().status === "loaded" &&
+        loader.getState().profile?.user_name === "alice",
+    );
+    // (b) A later cold start with the same session finds the row.
+    const coldLoader = w.makeLoader(client);
+    coldLoader.loadFor("uid-a");
+    await until(() => coldLoader.getState().status === "loaded");
+    check(
+      "contract: cold start with an existing row loads directly",
+      coldLoader.getState().status === "loaded",
+    );
+  }
+  {
+    // (c) Duplicate provisioning attempt: the verified 400 +
+    // read-back path still holds against the new contract.
+    const w = makeContractWorld();
+    w.rows.set("uid-a", {
+      id: 3,
+      uid: "uid-a",
+      user_name: "alice",
+      private: false,
+    });
+    const client = w.makeClient("token-a");
+    const outcome = await provisionProfile(w.makeProvisionDeps(client), {
+      uid: "uid-a",
+      email: "a@example.com",
+      userName: "alice",
+      age: 30,
+    });
+    check(
+      "contract: a duplicate create verifies as alreadyExisted via the read-back",
+      outcome.status === "alreadyExisted",
+      JSON.stringify(outcome),
+    );
+  }
+  {
+    // (d) The disambiguation the new contract unlocks: the 400 is a
+    // USERNAME conflict (owned by another UID) while this UID still
+    // has no row. Under the old server the read-back was a 401 and
+    // the outcome an unverifiable failure; now it reads 404 and the
+    // outcome is a clean conflict.
+    const w = makeContractWorld();
+    w.rows.set("uid-b", {
+      id: 4,
+      uid: "uid-b",
+      user_name: "alice",
+      private: false,
+    });
+    const client = w.makeClient("token-a");
+    const outcome = await provisionProfile(w.makeProvisionDeps(client), {
+      uid: "uid-a",
+      email: "a@example.com",
+      userName: "alice",
+      age: 30,
+    });
+    check(
+      "contract: a username owned by another UID resolves to conflict via the 404 read-back",
+      outcome.status === "conflict",
+      JSON.stringify(outcome),
+    );
+  }
+  {
+    // (e) Genuine invalid token: 401 on the read, which is NOT
+    // missing — the loader reports a retryable error and completion
+    // is never offered on an unverifiable identity.
+    const w = makeContractWorld();
+    const client = w.makeClient("token-forged");
+    const loader = w.makeLoader(client);
+    loader.loadFor("uid-a");
+    await until(() => loader.getState().status === "error");
+    check(
+      "contract: an invalid token lands in error, never missing",
+      loader.getState().status === "error",
+    );
+  }
+  {
+    // (f) Outage: the loader errors (never missing); when
+    // connectivity returns, the same identity recovers to missing
+    // and provisioning completes.
+    const w = makeContractWorld();
+    w.world.outage = true;
+    const client = w.makeClient("token-a");
+    const loader = w.makeLoader(client);
+    loader.loadFor("uid-a");
+    await until(() => loader.getState().status === "error");
+    check(
+      "contract: an outage lands in error, never missing",
+      loader.getState().status === "error",
+    );
+    const outageOutcome = await provisionProfile(w.makeProvisionDeps(client), {
+      uid: "uid-a",
+      email: "a@example.com",
+      userName: "alice",
+      age: 30,
+    });
+    check(
+      "contract: provisioning during an outage is a retryable failure",
+      outageOutcome.status === "failed",
+      JSON.stringify(outageOutcome),
+    );
+    w.world.outage = false;
+    loader.retry();
+    await until(() => loader.getState().status === "missing");
+    const recoveredOutcome = await provisionProfile(
+      w.makeProvisionDeps(client),
+      { uid: "uid-a", email: "a@example.com", userName: "alice", age: 30 },
+    );
+    loader.refreshFor("uid-a");
+    await until(() => loader.getState().status === "loaded");
+    check(
+      "contract: when connectivity returns, recovery completes (missing, create, loaded)",
+      recoveredOutcome.status === "created" &&
+        loader.getState().status === "loaded",
+      JSON.stringify(recoveredOutcome),
     );
   }
 
@@ -1387,8 +1838,10 @@ async function main() {
       "linking: account-exists lands in the explicit linkingRequired state",
       outcome.status === "linkingRequired" &&
         outcome.email === "user@example.com" &&
-        outcome.existingMethods.join(",") === "password" &&
-        outcome.message.includes("already has a Beer Passport account"),
+        outcome.message.includes("already has a Beer Passport account") &&
+        // Enumeration protection: the copy asks for the method the
+        // user ORIGINALLY used and never claims to know it.
+        outcome.message.includes("method you originally used"),
       JSON.stringify(outcome),
     );
     check(
@@ -1500,6 +1953,156 @@ async function main() {
     );
   }
 
+  // ----- linking hardening (P0.9 review finding 2) -----
+  {
+    // A DIFFERENT account is signed in when the link is attempted:
+    // the link must not happen, and the pending credential is
+    // discarded rather than retained for a later, unverified try.
+    const { deps, calls, state } = makeProviderDeps({
+      googleExchangeError: codedError(
+        "auth/account-exists-with-different-credential",
+        { email: "user@example.com" },
+      ),
+    });
+    const flow = new ProviderSignInFlow(deps);
+    await flow.signInWithGoogle();
+    state.currentUid = "uid-other";
+    state.currentEmail = "other@example.com";
+    const outcome = await flow.completePendingLink();
+    check(
+      "linking hardening: a different signed-in account aborts the link (wrongAccount)",
+      outcome.status === "wrongAccount" && calls.link === 0,
+      JSON.stringify(outcome),
+    );
+    check(
+      "linking hardening: the wrong-account abort discards the pending link and the retained credential",
+      flow.getPendingLink() === null && calls.clearCredential >= 1,
+    );
+    check(
+      "linking hardening: the outcome is recorded for the provider-layer banner",
+      flow.getLastLinkOutcome()?.status === "wrongAccount",
+    );
+  }
+  {
+    // The signed-in account's email cannot be verified (null): fail
+    // closed, exactly like a mismatch.
+    const { deps, calls, state } = makeProviderDeps({
+      googleExchangeError: codedError(
+        "auth/account-exists-with-different-credential",
+        { email: "user@example.com" },
+      ),
+    });
+    const flow = new ProviderSignInFlow(deps);
+    await flow.signInWithGoogle();
+    state.currentUid = "uid-existing";
+    state.currentEmail = null;
+    const outcome = await flow.completePendingLink();
+    check(
+      "linking hardening: an unverifiable signed-in email fails closed (no link)",
+      outcome.status === "wrongAccount" && calls.link === 0,
+      JSON.stringify(outcome),
+    );
+  }
+  {
+    // Case differs only: Firebase account emails are
+    // case-insensitive, so this is the same account and links.
+    const { deps, calls, state } = makeProviderDeps({
+      googleExchangeError: codedError(
+        "auth/account-exists-with-different-credential",
+        { email: "User@Example.com" },
+      ),
+    });
+    const flow = new ProviderSignInFlow(deps);
+    await flow.signInWithGoogle();
+    state.currentUid = "uid-existing";
+    state.currentEmail = "user@example.com";
+    const outcome = await flow.completePendingLink();
+    check(
+      "linking hardening: an email differing only in case is the same account and links",
+      outcome.status === "linked" && calls.link === 1,
+      JSON.stringify(outcome),
+    );
+  }
+  {
+    // The session-level driver dedupes: two triggers while the link
+    // is in flight (auth-state landing + a remount effect) join one
+    // attempt; the link is applied exactly once and both callers see
+    // the same outcome.
+    const gate = deferred();
+    const { deps, calls, state } = makeProviderDeps({
+      googleExchangeError: codedError(
+        "auth/account-exists-with-different-credential",
+        { email: "user@example.com" },
+      ),
+      linkImpl: () => gate.promise.then(() => ({ uid: state.currentUid })),
+    });
+    const flow = new ProviderSignInFlow(deps);
+    await flow.signInWithGoogle();
+    state.currentUid = "uid-existing";
+    const first = flow.handleSessionSignedIn();
+    const second = flow.handleSessionSignedIn();
+    gate.resolve(undefined);
+    const [firstOutcome, secondOutcome] = await Promise.all([first, second]);
+    check(
+      "linking hardening: concurrent session triggers apply the link exactly once",
+      calls.link === 1 &&
+        firstOutcome?.status === "linked" &&
+        secondOutcome?.status === "linked",
+      `link=${calls.link} first=${firstOutcome?.status} second=${secondOutcome?.status}`,
+    );
+    check(
+      "linking hardening: after the link, further session triggers are no-ops",
+      (await flow.handleSessionSignedIn()) === null && calls.link === 1,
+    );
+  }
+  {
+    // A fresh sign-in attempt with the SAME provider supersedes its
+    // stale collision context; a DIFFERENT provider's pending link
+    // survives (it may be the recovery sign-in itself).
+    let attempts = 0;
+    const { deps, calls } = makeProviderDeps({
+      googleExchangeImpl: async () => {
+        attempts += 1;
+        if (attempts === 1) {
+          throw codedError("auth/account-exists-with-different-credential", {
+            email: "user@example.com",
+          });
+        }
+        return {
+          uid: "uid-existing",
+          email: "user@example.com",
+          isNewUser: false,
+        };
+      },
+    });
+    const flow = new ProviderSignInFlow(deps);
+    await flow.signInWithGoogle();
+    const outcome = await flow.signInWithGoogle();
+    check(
+      "linking hardening: a fresh same-provider sign-in discards the stale pending link",
+      outcome.status === "signedIn" &&
+        flow.getPendingLink() === null &&
+        calls.clearCredential >= 1,
+      JSON.stringify(outcome),
+    );
+  }
+  {
+    // Sign-out discards the pending link and its credential.
+    const { deps, calls } = makeProviderDeps({
+      googleExchangeError: codedError(
+        "auth/account-exists-with-different-credential",
+        { email: "user@example.com" },
+      ),
+    });
+    const flow = new ProviderSignInFlow(deps);
+    await flow.signInWithGoogle();
+    await flow.signOut();
+    check(
+      "linking hardening: sign-out discards the pending link and the retained credential",
+      flow.getPendingLink() === null && calls.clearCredential >= 1,
+    );
+  }
+
   // ----- provider sign-out (P0.9) -----
   {
     const { deps, calls } = makeProviderDeps({
@@ -1519,6 +2122,211 @@ async function main() {
     check(
       "providers: sign-out drops pending provisioning context",
       flow.getPendingProvisioning() === null,
+    );
+  }
+
+  // ----- Apple first-consent persistence (P0.9 review finding 4) -----
+  {
+    // Pure store rules: merge, UID scoping, clear, no-op empty save.
+    const kv = new Map();
+    const store = {
+      async getItem(k) {
+        return kv.get(k) ?? null;
+      },
+      async setItem(k, v) {
+        kv.set(k, v);
+      },
+      async removeItem(k) {
+        kv.delete(k);
+      },
+    };
+    await saveAppleConsent(store, "uid-1", {
+      email: "first@example.com",
+      fullName: "First Consent",
+    });
+    const loaded = await loadAppleConsent(store, "uid-1");
+    check(
+      "consent: first-consent data round-trips for its UID",
+      loaded?.email === "first@example.com" &&
+        loaded?.fullName === "First Consent",
+      JSON.stringify(loaded),
+    );
+    check(
+      "consent: stored data is invisible to a different UID",
+      (await loadAppleConsent(store, "uid-2")) === null,
+    );
+    await saveAppleConsent(store, "uid-1", { email: null, fullName: null });
+    const afterEmpty = await loadAppleConsent(store, "uid-1");
+    check(
+      "consent: a later authorization with no data does not erase stored values",
+      afterEmpty?.email === "first@example.com" &&
+        afterEmpty?.fullName === "First Consent",
+    );
+    await saveAppleConsent(store, "uid-1", {
+      email: null,
+      fullName: "Updated Name",
+    });
+    const merged = await loadAppleConsent(store, "uid-1");
+    check(
+      "consent: saves merge field-by-field (omitted fields keep stored values)",
+      merged?.email === "first@example.com" &&
+        merged?.fullName === "Updated Name",
+      JSON.stringify(merged),
+    );
+    await clearAppleConsent(store, "uid-1");
+    check(
+      "consent: clearing removes the UID's stored data",
+      (await loadAppleConsent(store, "uid-1")) === null,
+    );
+    kv.set("@beerpassport/apple-consent-v1:uid-3", "{not json");
+    check(
+      "consent: a corrupt entry reads as absent, never throws",
+      (await loadAppleConsent(store, "uid-3")) === null,
+    );
+  }
+  {
+    // Flow level: consent captured at first authorization survives a
+    // simulated restart (a new flow instance over the same store)
+    // and fills the provisioning context for the SAME uid, even
+    // though the second authorization returns no data and the
+    // identity itself carries no email.
+    const first = makeProviderDeps({
+      profileStatus: "missing",
+      appleImpl: async () => ({
+        identityToken: "apple-identity-token",
+        email: "first@example.com",
+        fullName: "First Consent",
+      }),
+      appleExchangeImpl: async () => ({
+        uid: "uid-apple",
+        email: null,
+        isNewUser: true,
+      }),
+    });
+    const flowA = new ProviderSignInFlow(first.deps);
+    const outcomeA = await flowA.signInWithApple();
+    check(
+      "consent: the first authorization's data is persisted for the UID",
+      outcomeA.status === "signedIn" &&
+        first.consentKv.size === 1 &&
+        [...first.consentKv.keys()][0].includes("uid-apple"),
+      JSON.stringify([...first.consentKv.keys()]),
+    );
+    const second = makeProviderDeps({
+      profileStatus: "missing",
+      appleImpl: async () => ({
+        identityToken: "apple-identity-token",
+        email: null,
+        fullName: null,
+      }),
+      appleExchangeImpl: async () => ({
+        uid: "uid-apple",
+        email: null,
+        isNewUser: false,
+      }),
+    });
+    // Share the same on-device store across the "restart".
+    second.deps.consent = first.deps.consent;
+    const flowB = new ProviderSignInFlow(second.deps);
+    await flowB.signInWithApple();
+    const pending = flowB.getPendingProvisioning();
+    check(
+      "consent: after a restart, provisioning uses the stored values for the same UID",
+      pending !== null &&
+        pending.uid === "uid-apple" &&
+        pending.email === "first@example.com" &&
+        pending.displayName === "First Consent",
+      JSON.stringify(pending),
+    );
+    check(
+      "consent: the data-less second authorization did not erase the stored values",
+      first.consentKv.size === 1,
+    );
+    await flowB.clearPendingProvisioning();
+    check(
+      "consent: successful provisioning clears the stored data",
+      first.consentKv.size === 0,
+    );
+  }
+  {
+    // A different UID never sees the stored values.
+    const fixture = makeProviderDeps({
+      profileStatus: "missing",
+      appleImpl: async () => ({
+        identityToken: "apple-identity-token",
+        email: null,
+        fullName: null,
+      }),
+      appleExchangeImpl: async () => ({
+        uid: "uid-other",
+        email: null,
+        isNewUser: true,
+      }),
+    });
+    await fixture.deps.consent.save("uid-apple", {
+      email: "first@example.com",
+      fullName: "First Consent",
+    });
+    const flow = new ProviderSignInFlow(fixture.deps);
+    await flow.signInWithApple();
+    const pending = flow.getPendingProvisioning();
+    check(
+      "consent: another UID's provisioning never receives the stored values",
+      pending !== null &&
+        pending.uid === "uid-other" &&
+        pending.email === null &&
+        pending.displayName === null,
+      JSON.stringify(pending),
+    );
+    check(
+      "consent: the other UID's sign-in leaves the stored values untouched",
+      (await fixture.deps.consent.load("uid-apple"))?.email ===
+        "first@example.com",
+    );
+  }
+  {
+    // Sign-out before provisioning (abandonment) clears the stored
+    // consent for the pending identity.
+    const fixture = makeProviderDeps({
+      profileStatus: "missing",
+      appleImpl: async () => ({
+        identityToken: "apple-identity-token",
+        email: "first@example.com",
+        fullName: "First Consent",
+      }),
+    });
+    const flow = new ProviderSignInFlow(fixture.deps);
+    await flow.signInWithApple();
+    check(
+      "consent: data is held while provisioning is pending",
+      fixture.consentKv.size === 1,
+    );
+    await flow.signOut();
+    check(
+      "consent: sign-out before provisioning clears the stored data (abandonment)",
+      fixture.consentKv.size === 0,
+    );
+  }
+  {
+    // When the profile already exists, nothing is stored and any
+    // leftover from an interrupted earlier attempt is cleaned up.
+    const fixture = makeProviderDeps({
+      profileStatus: "existing",
+      appleImpl: async () => ({
+        identityToken: "apple-identity-token",
+        email: "first@example.com",
+        fullName: "First Consent",
+      }),
+    });
+    await fixture.deps.consent.save("uid-apple", {
+      email: "stale@example.com",
+      fullName: "Stale",
+    });
+    const flow = new ProviderSignInFlow(fixture.deps);
+    await flow.signInWithApple();
+    check(
+      "consent: an existing profile stores nothing and clears any leftover",
+      fixture.consentKv.size === 0,
     );
   }
 

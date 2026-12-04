@@ -237,9 +237,8 @@ describe("LoginScreen", () => {
       status: "linkingRequired",
       provider: "google.com",
       email: "user@example.com",
-      existingMethods: ["password"],
       message:
-        "That email already has a Beer Passport account. Sign in with your email and password first, and Google will be linked to that account.",
+        "That email already has a Beer Passport account. Sign in with the method you originally used for that account, and Google will be linked to it.",
     } satisfies ProviderSignInOutcome);
     const user = userEvent.setup();
     const screen = await renderLogin();
@@ -250,11 +249,16 @@ describe("LoginScreen", () => {
     expect(mockAlert).not.toHaveBeenCalled();
   });
 
-  it("completes a pending link right after email sign-in", async () => {
+  it("does NOT complete a pending link from the screen after email sign-in (the provider layer owns linking)", async () => {
+    // P0.9 review finding 2: sign-in triggers auth-state navigation
+    // that can unmount this screen mid-link, so the screen must not
+    // drive the link at all. AuthContext watches the session, runs
+    // the flow's session-level link attempt, and surfaces the
+    // outcome in its banner; this test pins that the screen stays
+    // out of it.
     mockProviderState.pendingLink = {
       provider: "google.com",
       email: "user@example.com",
-      existingMethods: ["password"],
     };
     mockProviderState.completePendingLink.mockResolvedValue({
       status: "linked",
@@ -266,10 +270,10 @@ describe("LoginScreen", () => {
     await user.type(screen.getByPlaceholderText("Email"), "user@example.com");
     await user.type(screen.getByPlaceholderText("Password"), "hunter2!");
     await user.press(loginButton(screen));
-    expect(mockProviderState.completePendingLink).toHaveBeenCalledTimes(1);
-    expect(
-      await screen.findByText(/now linked to this account/),
-    ).toBeOnTheScreen();
+    expect(mockFirebaseAuth.signInWithEmailAndPassword).toHaveBeenCalledTimes(
+      1,
+    );
+    expect(mockProviderState.completePendingLink).not.toHaveBeenCalled();
   });
 
   it("routes a profile-less provider identity to profile completion", async () => {

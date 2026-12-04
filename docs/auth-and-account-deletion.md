@@ -73,6 +73,30 @@ context as `profile`, with `retryProfile()` for recovery.
   (below), and `retryProfile()` re-checks from `missing` as well as
   from `error`.
 
+**The 404 is unambiguous — that is a server contract, not a hope.**
+Since the P0.9 review fix (server branch
+`feature/p09-profile-existence-contract`, documented in the server
+repo's `docs/profile-existence-contract.md`), `GET /api/userbyuid`
+has exactly three answers: a verified token with a row gets `200` +
+the row; a verified token whose UID has no row gets `404`; an
+unverifiable token gets `401`. The server middleware
+(`decodeUserToken`) passes a verified-but-rowless identity through
+ONLY for this self-profile read (and the pre-existing registration
+POST); every other route still answers 401 to a rowless identity,
+and the read is bound to the token's own UID — it takes no UID
+input, so nothing about another account's existence can be learned.
+The loader maps the answers accordingly
+(`translateProfileFetchError` in `auth/profile.ts`): the client's
+`notFound` kind (404) becomes `missing`; an `authentication` kind
+(401) is an ordinary retryable `error`, never `missing` — an
+invalid token is never routed to profile completion. After a
+successful profile create, `refreshProfile()` on the context forces
+a fresh load even from the `missing` state (a plain retry is a
+no-op there), so the app settles on the loaded profile without an
+app restart; a later cold start with an existing session but no
+profile row lands in `missing` the same way and routes to
+completion.
+
 - Backend outage ⇒ profile `error` (retryable); the session stays
   `signedIn` with the same UID. Pre-P0.4, the auth observer gated
   `setUser` on a successful backend fetch, so an outage silently
@@ -144,6 +168,19 @@ auth is unaffected.
   that moment into the pending-provisioning context used by profile
   completion. Later sign-ins never assume name or email are present,
   and nothing ever overwrites an existing profile with empty values.
+  Because an interruption between that consent and provisioning
+  would lose the data forever (later authorizations omit it), the
+  flow ALSO persists it on device (`auth/appleConsent.ts`,
+  AsyncStorage — the same mechanism as the deletion stage marker),
+  under a key that embeds the Firebase UID it belongs to
+  (`@beerpassport/apple-consent-v1:<uid>`). The rules: saves MERGE
+  (a later authorization that omits a field never erases the stored
+  value); stored data is read back only for that same UID and fills
+  the provisioning context wherever the current authorization
+  returned nothing; it is cleared when provisioning completes for
+  that UID, when the profile turns out to already exist, and on
+  sign-out while provisioning is still pending (abandonment). It is
+  never applied to a different UID.
 - **Cancellation is not an error.** A dismissed provider sheet (or a
   cancelled Google flow) produces a `cancelled` outcome: no Firebase
   call, no error banner, the form simply becomes editable again.
@@ -176,17 +213,50 @@ already belongs to an account created with a different method
 that as a first-class state, not a dead end:
 
 1. The pending credential is captured (in memory only, in the wiring
-   layer — it never reaches storage, logs, or analytics) together
-   with the email and the account's existing sign-in methods
-   (fetched via `fetchSignInMethodsForEmail`).
-2. The outcome is `linkingRequired` with copy that tells the user
-   the email already has an account and to sign in with the existing
-   method first. No new identity is created.
-3. When the user then signs in with the existing method (the login
-   screen checks for a pending link right after a successful email
-   sign-in), `completePendingLink()` links the pending credential
-   to that same UID via `linkWithCredential`. From then on both
-   methods land on the one account.
+   layer — it never reaches storage, logs, or analytics), bound to
+   the collision's email and provider. Verified against the
+   installed Firebase JS SDK: the refusal surfaces with the account
+   email on `error.customData.email`, and the wiring extracts the
+   pending credential via the provider's `credentialFromError`
+   (which reads `customData._tokenResponse`) and normalizes the
+   email onto the error the flow consumes.
+2. The outcome is `linkingRequired`. The copy tells the user the
+   email already has an account and asks them to sign in with the
+   method they ORIGINALLY used. The app deliberately does not look
+   methods up: with Firebase email-enumeration protection enabled,
+   `fetchSignInMethodsForEmail` returns an empty list and reveals
+   nothing, so the copy never claims to know which method the
+   account uses. No new identity is created.
+3. When the user then signs in, the link completes — driven by the
+   auth provider layer, not a screen. `AuthContext` watches the
+   session; when it resolves as signed in with a pending link, it
+   calls the flow's `handleSessionSignedIn()`, which is
+   single-flight and deduped per pending link (the link is applied
+   exactly once even if the trigger fires repeatedly). This layering
+   matters: the sign-in itself triggers auth-state navigation that
+   can unmount the login screen mid-link, so the outcome is recorded
+   on the flow (`getLastLinkOutcome()`) and surfaced in a dismissible
+   banner the provider renders above whichever screen the user lands
+   on.
+4. **The link is verified before it is attempted.** Linking happens
+   only when the signed-in account IS the collision's account: the
+   flow compares the live session's email against the collision
+   email (case-insensitively; a missing email fails closed). A
+   different signed-in account produces the `wrongAccount` outcome:
+   no link is attempted, and the pending credential is DISCARDED
+   (the documented safe rule — retaining it would let a later,
+   unrelated sign-in inherit a link it was never verified for).
+   When verification passes, `linkWithCredential` links the pending
+   credential to that account; from then on both methods land on the
+   one account.
+
+Credential scoping: the pending credential lives only in the wiring
+layer's memory, is bound to the collision email + provider, and is
+cleared on link success, on every terminal link outcome, on
+sign-out, on account switch, and when a fresh sign-in attempt with
+the same provider supersedes it. (A different provider's pending
+link is kept across a new sign-in attempt, because that attempt may
+be the recovery sign-in itself.)
 
 Edge cases are explicit outcomes, also covered by tests:
 `credential-already-in-use` and `provider-already-linked` resolve
@@ -194,9 +264,9 @@ the pending link with an explanation (the provider is already
 connected to an account); `auth/requires-recent-login` keeps the
 pending link so a fresh sign-in can retry; attempting completion
 while signed out leaves the pending link untouched. A pending link
-survives only for the life of the screen session — if the user
-walks away, the next provider attempt simply re-enters the linking
-state, which is safe because no identity was created.
+survives only in memory — if the app is killed, the next provider
+attempt simply re-enters the linking state, which is safe because
+no identity was created.
 
 ### Login preflight removal
 
@@ -217,7 +287,23 @@ taken before they submit — and the server remains the authority (it
 re-validates and rejects duplicates at creation). Signup does not
 block identity creation on the backend being reachable either: the
 availability check is skipped (not failed) when the API cannot be
-reached.
+reached. The P0.9 review verified that claim against the code and
+found a path where it did not hold — the screen hard-failed on the
+context's `serverConnected` flag, a mount-time/onlineManager signal
+that can be stale in either direction — and fixed it (finding 5):
+the screen now probes connectivity FRESH at submit time
+(`checkServerConnected()`), uses the result only to decide whether
+the availability pre-check can run (a failed pre-check is also just
+a skipped pre-check), and refreshes the context flag with the fresh
+result for other screens. The flag is never consulted for the
+decision. During a genuine outage the identity is still created
+with Firebase, and if the profile step cannot complete, the user
+lands in the recoverable provisioning path (pending-provisioning
+context + the completion screen) rather than being told signup
+failed; when connectivity returns, completion succeeds through the
+ordinary retry. On the success path the screen also calls
+`refreshProfile()` so the loader cannot sit on a `missing` result
+that raced the create.
 
 ## Profile provisioning and recovery (P0.9)
 
@@ -251,7 +337,13 @@ and never returns success for one. The client therefore retries
 freely: on that exact duplicate answer it reads the profile back
 and confirms the row's `uid` matches the signed-in identity before
 reporting success (`alreadyExisted`). A duplicate answer with no
-matching row is a `conflict` (support guidance, nothing guessed);
+matching row is a `conflict` (support guidance, nothing guessed) —
+and since the profile-existence contract fix above, that "no
+matching row" case is actually decidable: the read-back of a
+verified rowless identity answers 404, so a username owned by a
+DIFFERENT account resolves to `conflict`, where before the fix the
+same read-back was a 401 and the outcome could only be an
+unverifiable `failed`;
 any other validation failure is `rejected` with safe copy (server
 error strings are never shown verbatim — one of them is misspelled
 upstream and none are written for end users); network and server
@@ -447,26 +539,59 @@ plus support verification is the defined behavior.
 
 Firebase may reject identity deletion with
 `auth/requires-recent-login`. The flow then enters
-`requiresReauthentication`: the user re-authenticates with their
-existing email/password credential (`reauthenticateWithCredential`)
-and the flow resumes at the identity step. A failed re-authentication
-keeps the flow in that state with the error shown. If Firebase still
-demands a recent login after a successful re-authentication, the flow
-ends in the terminal `failed` state with support guidance rather than
+`requiresReauthentication`: the user re-authenticates and the flow
+resumes at the identity step. A failed re-authentication keeps the
+flow in that state with the error shown. If Firebase still demands
+a recent login after a successful re-authentication, the flow ends
+in the terminal `failed` state with support guidance rather than
 looping.
 
-**Known limitation (follow-up, unchanged by P0.9):** re-authentication
-supports email/password only. An account with no `password` provider —
-which since P0.9 includes accounts created solely with Google or
-Apple sign-in — cannot re-authenticate in the client, so if Firebase
-demands a recent login during deletion the flow ends in the terminal
-state with support guidance. The exact gap: `auth/deletionClient.ts`
-builds the re-auth credential only from an email/password prompt.
-Closing it means re-authenticating with the account's provider
-credential (re-running the provider flow and using its credential
-with `reauthenticateWithCredential`) — a deliberate follow-up, not
-improvised here, because it must reuse the P0.9 single-flight and
-cancellation semantics.
+The state carries which credential it expects (`provider: null` for
+email/password, or the social provider):
+
+- **Email/password** (unchanged): accounts with a `password`
+  provider re-authenticate with it
+  (`reauthenticateWithCredential`). This stays the path for any
+  account that has a password, even if a social provider is also
+  linked.
+- **Provider re-authentication** (P0.9 review finding 3, closing
+  the limitation this section previously recorded): an account with
+  NO password provider — for example one created solely with Google
+  or Apple sign-in — re-authenticates with its provider instead.
+  The wiring (`auth/deletionClient.ts`) obtains a FRESH provider
+  credential through the existing provider adapters
+  (`obtainFreshProviderCredential` in `auth/providersClient.ts`: a
+  new Google ID token, or a new Apple authorization with a fresh
+  nonce pair) and applies it with `reauthenticateWithCredential`.
+  Every existing guarantee is preserved: the UID is verified against
+  the deletion's initiating UID before the provider sheet opens,
+  again before the credential is applied, and again after;
+  Firebase itself rejects a credential belonging to a different
+  account (`auth/user-mismatch`), which leaves the flow in the
+  re-authentication state with the identity untouched; cancelling
+  the provider sheet (`provider/cancelled`) returns to the prompt
+  with the resumable state intact and no error shown; and the step
+  is single-flight like every other flow entry point. Because the
+  backend step is already complete and its stage is persisted, a
+  provider re-auth failure (or an app restart) resumes at exactly
+  this step — the persisted-stage resume path reaches provider
+  re-auth the same way it reaches the password prompt.
+
+**Apple token revocation is NOT part of client deletion.**
+Deleting the Firebase identity unlinks the Apple provider from the
+account; that is all the client can do. True revocation of the
+user's Apple tokens requires a server-side call to Apple's
+`POST https://appleid.apple.com/auth/revoke` endpoint, authenticated
+with a `client_secret` (a short-lived JWT signed with the Sign in
+with Apple private key, tied to a Services ID) — credentials this
+system does not have, and the Apple tokens are not persisted
+server-side either. It is a server/provider prerequisite follow-up:
+when implemented, revocation slots into the deletion sequence on
+the server, after the backend account deletion is accepted and
+before/alongside the client's identity deletion, so a failure can
+be surfaced and retried. The short version lives in the server
+repo's `docs/profile-existence-contract.md`. Do not improvise a
+client-side substitute.
 
 ### Registration recovery (superseded in P0.9)
 
@@ -477,7 +602,7 @@ path described in "Profile provisioning and recovery" above.
 
 ## Tests
 
-`npm run test:auth` (`scripts/test-auth.mjs`, 99 scenarios) covers
+`npm run test:auth` (`scripts/test-auth.mjs`, 145 scenarios) covers
 the session machine, profile separation, cache coordination,
 expired-token and outage paths through the real API client, and the
 full deletion state machine against mocked dependencies — including
@@ -496,10 +621,30 @@ and unavailable paths; profile-check outage tolerance;
 single-flight; the full linking state machine; sign-out resilience;
 and provisioning idempotency against the verified server contract
 (created / already-existed-and-verified / conflict / rejected /
-failed). Jest (`__tests__/auth/AuthScreens.test.tsx`) covers the
-login screen at the UI boundary: the form renders and submits
-during a backend outage with no existence preflight, provider
-button availability/busy/cancellation/linking-notice behavior,
-pending-link completion after email sign-in, and profile-state
-routing. No test touches a live account; deletion and provider
-sign-in are never exercised outside mocks.
+failed). The P0.9 review fixes added: the profile-existence
+contract consumed through the real API client against a transport
+reproducing the new server semantics (verified-rowless → missing →
+create → refresh-loaded; duplicate create verified by read-back;
+username-conflict disambiguated by the 404 read-back; invalid token
+and outage → error, never missing; recovery when connectivity
+returns); linking hardening (wrong-account abort with credential
+discard, unverifiable-email fail-closed, case-insensitive match,
+session-trigger dedupe applying the link exactly once, stale-link
+discard on same-provider retry and on sign-out); deletion provider
+re-authentication (Google and Apple success with ordering,
+wrong-account refusal, provider-sheet cancellation and retry,
+post-backend-deletion restart/resume completing the identity
+deletion, password accounts keeping the password path); and Apple
+consent persistence (merge semantics, UID scoping, restart
+recovery, provisioning cleanup, sign-out abandonment, existing
+profile cleanup). Jest (`__tests__/auth/AuthScreens.test.tsx`)
+covers the login screen at the UI boundary: the form renders and
+submits during a backend outage with no existence preflight,
+provider button availability/busy/cancellation/linking-notice
+behavior, the screen NOT driving a pending link after email
+sign-in (the provider layer owns linking), and profile-state
+routing; `__tests__/auth/CreateNewAccount.test.tsx` covers the
+signup connectivity behavior (stale flag ignored, outage skips the
+pre-check and lands in recoverable completion, probe-false but
+API-reachable completes). No test touches a live account; deletion
+and provider sign-in are never exercised outside mocks.

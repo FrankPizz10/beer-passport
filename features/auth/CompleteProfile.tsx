@@ -48,7 +48,7 @@ const CompleteProfileScreen = (props: CompleteProfileProps) => {
     throw new Error("useContext must be used within an AuthProvider");
   }
 
-  const { user, retryProfile } = authContext;
+  const { user, refreshProfile } = authContext;
 
   const pending = providerSignInFlow.getPendingProvisioning();
   const email = user?.email ?? pending?.email ?? "";
@@ -110,8 +110,12 @@ const CompleteProfileScreen = (props: CompleteProfileProps) => {
       switch (outcome.status) {
         case "created":
         case "alreadyExisted":
-          providerSignInFlow.clearPendingProvisioning();
-          retryProfile();
+          await providerSignInFlow.clearPendingProvisioning();
+          // Force a fresh profile load even though the loader's
+          // current state for this UID is `missing` (a plain retry
+          // is a no-op outside the error state): the profile now
+          // exists, and the app routes on the loaded state.
+          refreshProfile();
           navigation.replace("BottomTabNavigator");
           break;
         case "conflict":

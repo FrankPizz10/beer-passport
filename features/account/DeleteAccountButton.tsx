@@ -143,31 +143,61 @@ const DeleteAccountButton = (props: CommonNavButtonProps) => {
 
       {flowState.status === "requiresReauthentication" && (
         <View style={styles.statusBox}>
-          <Text style={styles.statusText} maxFontSizeMultiplier={1.2}>
-            For security, confirm your password to finish deleting your account.
-            Your account data has already been deleted.
-          </Text>
-          {flowState.message && (
-            <Text style={styles.errorText} maxFontSizeMultiplier={1.2}>
-              {flowState.message}
-            </Text>
+          {flowState.provider === null ? (
+            <>
+              <Text style={styles.statusText} maxFontSizeMultiplier={1.2}>
+                For security, confirm your password to finish deleting your
+                account. Your account data has already been deleted.
+              </Text>
+              {flowState.message && (
+                <Text style={styles.errorText} maxFontSizeMultiplier={1.2}>
+                  {flowState.message}
+                </Text>
+              )}
+              <TextInput
+                style={styles.passwordInput}
+                placeholder="Password"
+                secureTextEntry
+                value={password}
+                onChangeText={setPassword}
+                autoCapitalize="none"
+              />
+              <TouchableOpacity
+                style={styles.button}
+                onPress={() => flow.reauthenticateAndResume(password)}
+              >
+                <Text style={styles.buttonText} maxFontSizeMultiplier={1.2}>
+                  Re-authenticate and Delete
+                </Text>
+              </TouchableOpacity>
+            </>
+          ) : (
+            <>
+              <Text style={styles.statusText} maxFontSizeMultiplier={1.2}>
+                For security, confirm it is you with{" "}
+                {flowState.provider === "google.com" ? "Google" : "Apple"} to
+                finish deleting your account. Your account data has already been
+                deleted.
+              </Text>
+              {flowState.message && (
+                <Text style={styles.errorText} maxFontSizeMultiplier={1.2}>
+                  {flowState.message}
+                </Text>
+              )}
+              <TouchableOpacity
+                style={styles.button}
+                onPress={() =>
+                  flow.reauthenticateWithProviderAndResume(flowState.provider!)
+                }
+              >
+                <Text style={styles.buttonText} maxFontSizeMultiplier={1.2}>
+                  Confirm with{" "}
+                  {flowState.provider === "google.com" ? "Google" : "Apple"} and
+                  Delete
+                </Text>
+              </TouchableOpacity>
+            </>
           )}
-          <TextInput
-            style={styles.passwordInput}
-            placeholder="Password"
-            secureTextEntry
-            value={password}
-            onChangeText={setPassword}
-            autoCapitalize="none"
-          />
-          <TouchableOpacity
-            style={styles.button}
-            onPress={() => flow.reauthenticateAndResume(password)}
-          >
-            <Text style={styles.buttonText} maxFontSizeMultiplier={1.2}>
-              Re-authenticate and Delete
-            </Text>
-          </TouchableOpacity>
         </View>
       )}
 

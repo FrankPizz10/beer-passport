@@ -28,6 +28,9 @@ export const mockAuthUiState: {
   userExists: { exists: boolean; type: "email" | "username" };
   setCreateUserCalls: unknown[];
   retryProfileCalls: number;
+  refreshProfileCalls: number;
+  linkNotice: string | null;
+  dismissLinkNoticeCalls: number;
 } = {
   user: null,
   serverConnected: true,
@@ -36,6 +39,9 @@ export const mockAuthUiState: {
   userExists: { exists: false, type: "email" },
   setCreateUserCalls: [],
   retryProfileCalls: 0,
+  refreshProfileCalls: 0,
+  linkNotice: null,
+  dismissLinkNoticeCalls: 0,
 };
 
 export function resetMockAuthUiState(): void {
@@ -46,6 +52,9 @@ export function resetMockAuthUiState(): void {
   mockAuthUiState.userExists = { exists: false, type: "email" };
   mockAuthUiState.setCreateUserCalls = [];
   mockAuthUiState.retryProfileCalls = 0;
+  mockAuthUiState.refreshProfileCalls = 0;
+  mockAuthUiState.linkNotice = null;
+  mockAuthUiState.dismissLinkNoticeCalls = 0;
 }
 
 const contextValue: Record<string, unknown> = {};
@@ -55,6 +64,7 @@ for (const key of [
   "profile",
   "createUser",
   "userExists",
+  "linkNotice",
 ] as const) {
   Object.defineProperty(contextValue, key, {
     get: () => mockAuthUiState[key],
@@ -64,6 +74,12 @@ for (const key of [
 contextValue.session = { status: "signedOut" };
 contextValue.retryProfile = () => {
   mockAuthUiState.retryProfileCalls += 1;
+};
+contextValue.refreshProfile = () => {
+  mockAuthUiState.refreshProfileCalls += 1;
+};
+contextValue.dismissLinkNotice = () => {
+  mockAuthUiState.dismissLinkNoticeCalls += 1;
 };
 contextValue.retrySession = () => undefined;
 contextValue.setServerConnected = () => undefined;
