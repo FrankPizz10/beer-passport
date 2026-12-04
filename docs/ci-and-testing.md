@@ -15,9 +15,8 @@ npm ci
 npx expo install --check
 npx expo-doctor
 npm run typecheck     # tsc --noEmit (strict)
-npm run lint:strict   # zero-finding gate over P0-owned paths
-npm run lint          # full repo; tracked legacy baseline, see below
-npm run format:check  # Prettier, enforced scope only, see below
+npm run lint          # eslint . --max-warnings 0: zero findings, whole repo
+npm run format:check  # Prettier, whole maintained tree, see below
 npm test              # every suite below, chained
 npx expo export --platform android   # bundle smoke
 ```
@@ -25,14 +24,14 @@ npx expo export --platform android   # bundle smoke
 `npm test` chains the individual suites. Each suite also runs on its
 own:
 
-| Suite            | Command                 | What it covers                                             |
-| ---------------- | ----------------------- | ---------------------------------------------------------- |
-| Config scenarios | `npm run test:config`   | Env/build configuration validation (node, `scripts/`)      |
-| API scenarios    | `npm run test:api`      | Typed API client + query layer against a mock transport    |
-| Gate scenarios   | `npm run test:gate`     | Version-gate policy against fake Remote Config sources     |
-| Auth scenarios   | `npm run test:auth`     | Auth lifecycle + account deletion, mocked Firebase         |
-| Links scenarios  | `npm run test:links`    | Deep-link pipeline + association-file config               |
-| Jest render      | `npm run test:jest`     | jest-expo + React Native Testing Library render tests      |
+| Suite            | Command                   | What it covers                                                  |
+| ---------------- | ------------------------- | --------------------------------------------------------------- |
+| Config scenarios | `npm run test:config`     | Env/build configuration validation (node, `scripts/`)           |
+| API scenarios    | `npm run test:api`        | Typed API client + query layer against a mock transport         |
+| Gate scenarios   | `npm run test:gate`       | Version-gate policy against fake Remote Config sources          |
+| Auth scenarios   | `npm run test:auth`       | Auth lifecycle + account deletion, mocked Firebase              |
+| Links scenarios  | `npm run test:links`      | Deep-link pipeline + association-file config                    |
+| Jest render      | `npm run test:jest`       | jest-expo + React Native Testing Library render tests           |
 | Monitoring       | `npm run test:monitoring` | P0.6 scrubbing, classification, recovery, boundaries, telemetry |
 
 The six `scripts/test-*.mjs` suites are plain-node scenario suites.
@@ -45,13 +44,13 @@ Runs on pull requests targeting `release/2.0` and on pushes to
 `release/2.0`. All third-party actions are pinned to commit SHAs. No
 production credentials, no EAS, no OTA, no deploys.
 
-| Job          | Steps                                                                                          | Gate? |
-| ------------ | ---------------------------------------------------------------------------------------------- | ----- |
-| checks       | `lint:strict`; full `lint` (informational); `format:check`; `typecheck`; `expo install --check`; `expo-doctor`; Android export smoke | Yes, except full lint |
-| node-suites  | Discovers every `test:*` script in `package.json` (except `test:jest`) and runs each one      | Yes   |
-| jest         | `npm run test:jest`                                                                            | Yes   |
-| audit        | Full `npm audit` report (informational); critical-severity gate over production dependencies  | Gate only on the critical check |
-| secrets      | gitleaks over the PR/push history                                                              | Yes   |
+| Job         | Steps                                                                                                                    | Gate?                           |
+| ----------- | ------------------------------------------------------------------------------------------------------------------------ | ------------------------------- |
+| checks      | `lint` (zero findings, gating); `format:check`; `typecheck`; `expo install --check`; `expo-doctor`; Android export smoke | Yes                             |
+| node-suites | Discovers every `test:*` script in `package.json` (except `test:jest`) and runs each one                                 | Yes                             |
+| jest        | `npm run test:jest`                                                                                                      | Yes                             |
+| audit       | Full `npm audit` report (informational); critical-severity gate over production dependencies                             | Gate only on the critical check |
+| secrets     | gitleaks over the PR/push history                                                                                        | Yes                             |
 
 The node-suites discovery is deliberate: when a branch that adds a
 suite merges (P0.6's `test:monitoring` is the first example), CI runs
@@ -62,46 +61,39 @@ manual-only and is **not** part of CI gating; see "Maestro smoke".
 
 ## Lint policy
 
-- `npm run lint` is `eslint .` — non-mutating. `npm run lint:fix` is
-  the explicit local fixing variant. CI never runs a mutating lint.
-- The full-repo baseline is **1 error + 8 warnings, all pre-existing
-  legacy findings** in `screens/` and `Controllers/` (the error is
-  the `react-hooks/set-state-in-effect` finding in
-  `screens/HomeScreen.tsx`). The plan assigns that cleanup to a later
-  package, not P0.7; do not fix it inside unrelated PRs.
-- `npm run lint:strict` runs ESLint over the P0-owned paths — `api/`,
-  `auth/`, `versionGate/`, `deepLinks/`, `Constants/`, `features/`,
-  `scripts/`, `__tests__/`, and the root config/entry files — and
-  must report **zero findings**. This is the CI gate: new code in
-  P0-owned areas can never add a finding, and the legacy baseline
-  cannot hide a regression there.
-- In CI the full lint still runs, informational only
-  (`continue-on-error`), so a change in the legacy count is visible
-  in the log without blocking on the known baseline. When the legacy
-  cleanup lands and the full lint reaches zero, promote it to a gate
-  and retire this split.
+- `npm run lint` is `eslint . --max-warnings 0` — non-mutating, and
+  it is the single gate: **zero errors and zero warnings across the
+  whole repository.** `npm run lint:fix` is the explicit local fixing
+  variant. CI never runs a mutating lint.
+- There is no legacy exemption and no informational baseline. P0.7
+  introduced a split gate (strict over P0-owned paths, informational
+  full lint with a tracked 1-error/8-warning legacy baseline); P0.8
+  fixed those findings and retired the split, along with the
+  `lint:strict` script. If lint fails, the code changes — the gate
+  does not. Narrow, justified inline suppressions are the only
+  exception, and each needs a comment saying why.
 
 ## Format policy (Prettier)
 
 - `.prettierrc.json` codifies the style the codebase already used
   (Prettier defaults: double quotes, semicolons, trailing commas,
-  print width 80). Prettier was already a devDependency; P0.7 adds
+  print width 80). Prettier was already a devDependency; P0.7 added
   the config and the gate.
-- `npm run format:check` enforces that style over the P0-owned
-  scope: root configs and entry files (`package.json`,
-  `tsconfig.json`, `app.json`, `*.config.*`, `App.tsx`, `index.ts`),
-  `Constants/`, `api/`, `auth/`, `versionGate/`, `deepLinks/`,
-  `features/`, `scripts/`, `__tests__/`, `.github/`, `.maestro/`.
+- `npm run format:check` enforces that style over the **whole
+  maintained tree**: `**/*.{ts,tsx,js,mjs,json,md,yml,yaml}` —
+  source, tests, configuration, workflows, and documentation.
   `npm run format:write` applies it.
-- Legacy V1 areas (`screens/`, `Controllers/`, `Models/`, `Styles/`,
-  `components/`, `types/`, `props.tsx`, `utils.ts`) are excluded via
-  `.prettierignore` — reformatting the whole legacy tree in one PR
-  would bury real changes in formatting noise.
-- Expansion path: when a PR next makes a substantive change to a
-  legacy file, run `prettier --write` on that file in the same PR,
-  remove its area from `.prettierignore` once the whole area is
-  clean, and add the area to the `format:check`/`format:write`
-  patterns. The enforced scope should only ever grow.
+- `.prettierignore` now excludes only what should never be
+  hand-formatted: dependencies, build output, generated native
+  projects, the machine-managed `package-lock.json`, and binary
+  assets. (P0.7 excluded the legacy areas to avoid one giant
+  reformat; P0.8 paid that cost once, deliberately, in its own
+  mechanical commit.)
+- Note: Prettier's markdown formatter occasionally needs two
+  `--write` passes to converge on long runbooks with list
+  continuations. If `format:check` still flags a doc right after a
+  `--write`, run `--write` once more; the converged result is
+  stable.
 
 ## Jest conventions
 
@@ -124,6 +116,15 @@ manual-only and is **not** part of CI gating; see "Maestro smoke".
 - Mock at the seams the node suites already use (e.g.
   `versionGate/remoteConfig.ts`'s `RemoteConfigSource` shape) rather
   than mocking internals of the module under test.
+- RNTL v14 is async: `render` and `renderHook` return promises and
+  `rerender` returns a promise — `await` all three. (P0.8)
+- `jest.mock` factories may only reference out-of-scope variables
+  whose names start with `mock`, and factories execute while the
+  module graph is still initializing. Share marker components from
+  `__tests__/helpers/` and import them FIRST in the test file,
+  mock-prefixed (`mockMarker`, `MockBoundary`), instead of calling
+  `require()` inside factories (which also trips the
+  `no-require-imports` lint rule). (P0.8)
 - `babel.config.js` enables `babel-plugin-dynamic-import-node` only
   in the test env: Jest here runs without
   `--experimental-vm-modules`, so a real dynamic `import()` throws —
@@ -246,6 +247,8 @@ by this deferral note alone.
   automation tokens that lack the `workflow` scope; if a push of a
   workflow change is rejected, Frank pushes the file from his own
   client — the file contents are the deliverable either way.
-- Legacy lint baseline (1 error + 8 warnings) and the legacy format
-  exclusions shrink via the expansion paths above, owned by the
-  later cleanup package and by whichever PRs touch legacy files next.
+- Resolved in P0.8: the legacy lint baseline (1 error + 8 warnings)
+  is fixed and the lint/format gates now cover the whole repository
+  with no legacy exemptions (see "Lint policy" / "Format policy").
+  The architecture restructure that accompanied it is documented in
+  `docs/architecture.md`.

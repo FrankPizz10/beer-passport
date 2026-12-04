@@ -88,7 +88,7 @@ and environment configuration have been restored.
       scope) in EAS. These are build secrets, **never** `EXPO_PUBLIC_*`
       values and never committed.
 - [ ] Rebuild the development client (`eas build --profile
-      development`): the Sentry native module only exists in binaries
+development`): the Sentry native module only exists in binaries
       built after this change. JS-only delivery (OTA) cannot add it —
       see the runtime-version note under Rollback.
 - [ ] Verify: launch the dev client, trigger the controlled crash
@@ -129,20 +129,20 @@ events, breadcrumbs, and contexts and asserts none survive.
 One table (`monitoring/classify.ts`) decides what becomes an error
 event. Expected states never do:
 
-| API error kind | Decision | Why |
-|---|---|---|
-| `cancelled` | ignore | caller/user intent |
-| `validation` | ignore | expected form/response validation outcome |
-| `notFound` | ignore | domain answer; mapped to null by the domain layer |
-| `authentication` | ignore | session expiry / missing token is a lifecycle state |
-| `authorization` | ignore | e.g. a private account is a domain outcome |
-| `application` | ignore | the backend's business `{ Error }` result, shown to the user |
-| `rateLimit` | ignore | flow control; Retry-After handling covers it |
-| `network` | report only when final | one attempt usually means the device is offline; after retries it is signal |
-| `timeout` | report only when final | same reasoning as network |
-| `server` | report | HTTP 5xx is an operational failure |
-| `unexpected` | report | unclassified by definition |
-| non-`ApiError` | report | the client normalizes its failures; anything else is a bug |
+| API error kind   | Decision               | Why                                                                         |
+| ---------------- | ---------------------- | --------------------------------------------------------------------------- |
+| `cancelled`      | ignore                 | caller/user intent                                                          |
+| `validation`     | ignore                 | expected form/response validation outcome                                   |
+| `notFound`       | ignore                 | domain answer; mapped to null by the domain layer                           |
+| `authentication` | ignore                 | session expiry / missing token is a lifecycle state                         |
+| `authorization`  | ignore                 | e.g. a private account is a domain outcome                                  |
+| `application`    | ignore                 | the backend's business `{ Error }` result, shown to the user                |
+| `rateLimit`      | ignore                 | flow control; Retry-After handling covers it                                |
+| `network`        | report only when final | one attempt usually means the device is offline; after retries it is signal |
+| `timeout`        | report only when final | same reasoning as network                                                   |
+| `server`         | report                 | HTTP 5xx is an operational failure                                          |
+| `unexpected`     | report                 | unclassified by definition                                                  |
+| non-`ApiError`   | report                 | the client normalizes its failures; anything else is a bug                  |
 
 "Final" means the failure survived the retry policy: TanStack Query
 reports through its cache `onError` after retries are exhausted
@@ -271,7 +271,7 @@ the update's. Consequences, stated plainly:
    copy fix.
 2. Publish to the **production** channel with a partial rollout where
    the EAS CLI supports it (`eas update --channel production
-   --rollout-percentage <n>`; confirm the flag on the installed CLI
+--rollout-percentage <n>`; confirm the flag on the installed CLI
    at execution time), starting small (10–25%).
 3. Watch the signals for several hours before increasing the
    percentage; complete the rollout only when they are clean.
