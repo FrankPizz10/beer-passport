@@ -36,7 +36,9 @@ export function createConsoleTransport(
       );
     },
     addBreadcrumb(breadcrumb) {
-      log(`[monitoring] breadcrumb ${breadcrumb.category}: ${breadcrumb.message}`);
+      log(
+        `[monitoring] breadcrumb ${breadcrumb.category}: ${breadcrumb.message}`,
+      );
     },
   };
 }
