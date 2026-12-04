@@ -17,6 +17,7 @@
 import { AppState } from "react-native";
 import { focusManager, onlineManager } from "@tanstack/react-query";
 import * as Network from "expo-network";
+import { isOffline, toConnectivitySnapshot } from "../monitoring/connectivityState";
 
 export function setupQueryLifecycle(): () => void {
   focusManager.setEventListener((handleFocus) => {
@@ -31,7 +32,7 @@ export function setupQueryLifecycle(): () => void {
   onlineManager.setEventListener((setOnline) => {
     // Seed the initial state; the listener only fires on changes.
     Network.getNetworkStateAsync()
-      .then((state) => setOnline(state.isConnected !== false))
+      .then((state) => setOnline(!isOffline(toConnectivitySnapshot(state))))
       .catch(() => {
         // If the initial probe fails, assume online; the change listener
         // will correct the state on the next transition.
