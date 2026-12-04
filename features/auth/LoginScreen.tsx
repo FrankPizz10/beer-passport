@@ -98,19 +98,12 @@ const LoginScreen = (props: LoginProps) => {
       // profile loads separately and recovers on its own.
       await signInWithEmailAndPassword(auth, email, password);
       // If a social sign-in earlier found this email already had an
-      // account, the pending provider credential now links to this
-      // UID, completing the recovery the linking prompt promised.
-      if (providerSignInFlow.getPendingLink()) {
-        const linkOutcome = await providerSignInFlow.completePendingLink();
-        if (linkOutcome.status === "linked") {
-          setNotice("Your social sign-in is now linked to this account.");
-        } else if (
-          linkOutcome.status === "alreadyResolved" ||
-          linkOutcome.status === "error"
-        ) {
-          setNotice(linkOutcome.message);
-        }
-      }
+      // account, the pending provider credential links now — but the
+      // link is driven by the auth provider layer (AuthContext), not
+      // from here: this sign-in triggers auth-state navigation that
+      // can unmount this screen mid-link, so the outcome is recorded
+      // on the flow and surfaced by the provider layer's banner on
+      // whichever screen the user lands on (P0.9 review finding 2).
     } catch (error: any) {
       const errorCode = error.code;
       alert(getErrorMessage(errorCode, serverConnected));

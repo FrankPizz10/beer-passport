@@ -1,3 +1,5 @@
+import type { AppleConsentData } from "./appleConsent";
+
 /**
  * Social provider sign-in orchestration (P0.9, hub §14.5).
  *
@@ -24,14 +26,42 @@
  * 1. captures the pending credential (the wiring extracts it from
  *    the Firebase error and retains it — the credential itself never
  *    enters this module, only the fact that one is pending),
- * 2. looks up the account's existing sign-in methods for the email,
- * 3. lands in the explicit `linkingRequired` outcome: the UI tells
+ * 2. lands in the explicit `linkingRequired` outcome: the UI tells
  *    the user the email already has an account and asks them to sign
- *    in with the existing method, and
- * 4. once that sign-in has happened, `completePendingLink()` links
- *    the pending credential to the SAME UID
- *    (`linkWithCredential`), so future provider sign-ins land on the
- *    existing account.
+ *    in with the method they originally used, and
+ * 3. once that sign-in has happened, the link completes onto the
+ *    SAME account — but only after verifying the signed-in account
+ *    IS the collision's account (its email must match the email the
+ *    collision referred to). A different signed-in account aborts
+ *    the link and discards the pending credential; a provider
+ *    credential is never linked onto an unintended account
+ *    (P0.9 review finding 2).
+ *
+ * The recovery deliberately does NOT consult
+ * `fetchSignInMethodsForEmail`: with Firebase email-enumeration
+ * protection enabled (the project's configuration), that call
+ * returns an empty list and reveals nothing, so the copy never
+ * claims to know which method the existing account uses — it asks
+ * the user to sign in the way they originally did. (Verified
+ * against the installed Firebase JS SDK: the collision surfaces as
+ * `auth/account-exists-with-different-credential` with the account
+ * email on `error.customData.email`, and the pending credential is
+ * recoverable from the same error via the provider's
+ * `credentialFromError`, which reads `customData._tokenResponse`.)
+ *
+ * Link completion is driven from the auth provider layer
+ * (`handleSessionSignedIn`), not from a screen: sign-in triggers
+ * auth-state navigation that can unmount the login screen while a
+ * link is in flight, so the attempt is single-flight, deduped per
+ * pending link, and its outcome is recorded on this flow
+ * (`getLastLinkOutcome`) where the provider layer surfaces it in a
+ * banner that survives navigation.
+ *
+ * The pending credential's scope is deliberately narrow: it lives
+ * only in the wiring layer's memory (never persisted), is bound to
+ * the collision's email and provider, and is cleared on link
+ * success, on every terminal link outcome, on sign-out, on account
+ * switch, and when a new provider sign-in flow starts.
  *
  * The other collisions are handled deliberately too:
  * `auth/credential-already-in-use` (the provider account already
@@ -56,6 +86,15 @@
  * record) at that moment, treated as absent ever after, and never
  * used to overwrite an existing profile. Private relay addresses are
  * ordinary emails as far as this flow is concerned.
+ *
+ * Because an interruption between that first consent and profile
+ * provisioning would lose the data forever (later authorizations
+ * omit it), first-consent data is also persisted on device, scoped
+ * to the Firebase UID it belongs to (`auth/appleConsent.ts`): it is
+ * merged (never erased by a later data-less authorization), applied
+ * only to that same UID's provisioning, and cleared when
+ * provisioning completes or the session ends first (P0.9 review
+ * finding 4).
  *
  * ## Provider availability degrades, never crashes
  *
@@ -138,8 +177,6 @@ export type ProviderSignInOutcome =
       status: "linkingRequired";
       provider: SocialProviderId;
       email: string;
-      /** The account's existing sign-in methods (e.g. ["password"]), for the UI copy. */
-      existingMethods: string[];
       message: string;
     }
   | { status: "unavailable"; provider: SocialProviderId; message: string }
@@ -148,8 +185,8 @@ export type ProviderSignInOutcome =
 /** A provider credential waiting to be linked to an existing account. */
 export interface PendingLink {
   provider: SocialProviderId;
+  /** The email the collision referred to; the link may only land on this account. */
   email: string;
-  existingMethods: string[];
 }
 
 export type LinkOutcome =
@@ -157,6 +194,13 @@ export type LinkOutcome =
   | { status: "noPendingLink" }
   | { status: "notSignedIn"; message: string }
   | { status: "alreadyResolved"; provider: SocialProviderId; message: string }
+  /**
+   * A different account than the collision's is signed in. The link
+   * was NOT attempted and the pending credential was discarded:
+   * linking onto an unintended account is the one outcome this flow
+   * must never produce.
+   */
+  | { status: "wrongAccount"; provider: SocialProviderId; message: string }
   | { status: "error"; message: string };
 
 export interface ProviderSignInDeps {
@@ -204,12 +248,32 @@ export interface ProviderSignInDeps {
      * `auth/requires-recent-login`, ...).
      */
     linkPendingCredential(): Promise<{ uid: string }>;
-    /** The account's existing sign-in methods for an email (may be empty). */
-    fetchSignInMethods(email: string): Promise<string[]>;
-    /** The live session UID, or null when signed out. */
-    getCurrentUid(): string | null;
+    /**
+     * Drop the retained pending credential without linking it. The
+     * flow calls this whenever the pending link is consumed or
+     * discarded, so a stale credential can never be linked later by
+     * accident.
+     */
+    clearPendingCredential(): void;
+    /**
+     * The live session's identity (UID + email), or null when signed
+     * out. The email is what the link verification compares against
+     * the collision's email.
+     */
+    getCurrentUser(): { uid: string; email: string | null } | null;
     /** Sign the Firebase session out. */
     signOut(): Promise<void>;
+  };
+  consent: {
+    /**
+     * Persist Apple first-consent data for `uid` (merge semantics:
+     * omitted fields keep stored values). See `auth/appleConsent.ts`.
+     */
+    save(uid: string, data: AppleConsentData): Promise<void>;
+    /** The stored first-consent data for `uid`, or null. */
+    load(uid: string): Promise<AppleConsentData | null>;
+    /** Drop the stored first-consent data for `uid`. */
+    clear(uid: string): Promise<void>;
   };
   nonce: {
     /** A fresh nonce pair: raw for Firebase, SHA-256 hash for Apple. */
@@ -288,6 +352,18 @@ export class ProviderSignInFlow {
   private inFlight = false;
   private pendingLink: PendingLink | null = null;
   private pendingProvisioning: PendingProvisioning | null = null;
+  /**
+   * The in-flight (or most recent) link attempt, keyed to the
+   * pending link it belongs to. `handleSessionSignedIn` dedupes on
+   * this: auth-state effects can fire repeatedly, and a remount
+   * mid-link must join the same attempt, never start a second one.
+   */
+  private linkAttempt: {
+    pending: PendingLink;
+    promise: Promise<LinkOutcome>;
+  } | null = null;
+  /** The most recent terminal link outcome, for the UI banner. */
+  private lastLinkOutcome: LinkOutcome | null = null;
 
   constructor(private readonly deps: ProviderSignInDeps) {}
 
@@ -297,6 +373,16 @@ export class ProviderSignInFlow {
 
   getPendingProvisioning(): PendingProvisioning | null {
     return this.pendingProvisioning;
+  }
+
+  /** The most recent terminal link outcome (null when none). */
+  getLastLinkOutcome(): LinkOutcome | null {
+    return this.lastLinkOutcome;
+  }
+
+  /** The banner was dismissed; forget the recorded outcome. */
+  clearLastLinkOutcome(): void {
+    this.lastLinkOutcome = null;
   }
 
   /**
@@ -309,9 +395,34 @@ export class ProviderSignInFlow {
     this.pendingProvisioning = pending;
   }
 
-  /** Profile completion finished; the context is consumed. */
-  clearPendingProvisioning(): void {
+  /**
+   * Profile completion finished; the context is consumed, and any
+   * stored Apple first-consent data for that UID is cleared with it
+   * (its only purpose was to survive until provisioning).
+   */
+  async clearPendingProvisioning(): Promise<void> {
+    const pending = this.pendingProvisioning;
     this.pendingProvisioning = null;
+    if (pending) {
+      await this.deps.consent.clear(pending.uid).catch(() => undefined);
+    }
+  }
+
+  /**
+   * Discard the pending link and the wiring's retained credential.
+   * Used on every terminal link outcome, on sign-out, on account
+   * switch, and when a new provider sign-in supersedes the stale
+   * collision context.
+   */
+  private discardPendingLink(): void {
+    this.pendingLink = null;
+    this.linkAttempt = null;
+    try {
+      this.deps.firebase.clearPendingCredential();
+    } catch {
+      // Clearing is hygiene; a throwing wiring shim must not break
+      // the flow that is trying to discard the credential.
+    }
   }
 
   async signInWithGoogle(): Promise<ProviderSignInOutcome> {
@@ -369,6 +480,15 @@ export class ProviderSignInFlow {
       };
     }
     this.inFlight = true;
+    // A fresh attempt with the SAME provider supersedes that
+    // provider's stale collision context: it either signs into the
+    // intended account directly (nothing left to link) or collides
+    // again and records a fresh pending link. A DIFFERENT provider's
+    // pending link is kept — signing in with it may be exactly the
+    // recovery sign-in the link is waiting for.
+    if (this.pendingLink && this.pendingLink.provider === provider) {
+      this.discardPendingLink();
+    }
     try {
       const obtained = await obtain();
       if (obtained.kind === "unavailable") {
@@ -387,11 +507,35 @@ export class ProviderSignInFlow {
       }
 
       const profileStatus = await this.checkProfileSafely(identity.uid);
+      if (provider === "apple.com") {
+        await this.applyAppleConsent(
+          identity.uid,
+          obtained.consent,
+          profileStatus,
+        );
+      }
       if (profileStatus === "missing") {
+        let consentEmail = obtained.consent.email;
+        let consentName = obtained.consent.displayName;
+        if (
+          provider === "apple.com" &&
+          (consentEmail === null || consentName === null)
+        ) {
+          // An earlier first authorization may have captured what
+          // this one omitted; the stored consent is keyed to this
+          // UID, so it can only ever be this identity's own data.
+          const stored = await this.deps.consent
+            .load(identity.uid)
+            .catch(() => null);
+          if (stored) {
+            consentEmail = consentEmail ?? stored.email;
+            consentName = consentName ?? stored.fullName;
+          }
+        }
         this.pendingProvisioning = {
           uid: identity.uid,
-          email: identity.email ?? obtained.consent.email,
-          displayName: obtained.consent.displayName,
+          email: identity.email ?? consentEmail,
+          displayName: consentName,
         };
       }
       return {
@@ -422,6 +566,34 @@ export class ProviderSignInFlow {
     }
   }
 
+  /**
+   * Apple first-consent bookkeeping (finding 4). When the profile
+   * already exists there is nothing to provision: any stored consent
+   * for this UID is a leftover from an interrupted earlier attempt
+   * and is cleared. Otherwise, consent data from this authorization
+   * is persisted (merge semantics in the store) so an interruption
+   * before provisioning cannot lose it.
+   */
+  private async applyAppleConsent(
+    uid: string,
+    consent: { email: string | null; displayName: string | null },
+    profileStatus: ProviderProfileStatus,
+  ): Promise<void> {
+    try {
+      if (profileStatus === "existing") {
+        await this.deps.consent.clear(uid);
+      } else if (consent.email !== null || consent.displayName !== null) {
+        await this.deps.consent.save(uid, {
+          email: consent.email,
+          fullName: consent.displayName,
+        });
+      }
+    } catch {
+      // Consent persistence is best-effort: losing it degrades the
+      // provisioning prefill, never the sign-in itself.
+    }
+  }
+
   private async handleExchangeError(
     provider: SocialProviderId,
     error: unknown,
@@ -430,25 +602,19 @@ export class ProviderSignInFlow {
     if (code === ACCOUNT_EXISTS_CODE) {
       const email = accountExistsEmail(error);
       if (email) {
-        let existingMethods: string[] = [];
-        try {
-          existingMethods = await this.deps.firebase.fetchSignInMethods(email);
-        } catch {
-          // The lookup is copy-only; the link flow works without it.
-          existingMethods = [];
-        }
-        this.pendingLink = { provider, email, existingMethods };
-        const methodHint =
-          existingMethods.length > 0
-            ? ` Sign in with ${describeMethods(existingMethods)} first, and ${providerName(provider)} will be linked to that account.`
-            : ` Sign in the way you usually do first, and ${providerName(provider)} will be linked to that account.`;
+        this.pendingLink = { provider, email };
         return {
           status: "linkingRequired",
           provider,
           email,
-          existingMethods,
+          // Enumeration protection means the app cannot know which
+          // method the existing account uses, and the copy must not
+          // pretend otherwise: the user is asked for the method
+          // THEY originally used.
           message:
-            `That email already has a Beer Passport account.` + methodHint,
+            `That email already has a Beer Passport account. ` +
+            `Sign in with the method you originally used for that account, ` +
+            `and ${providerName(provider)} will be linked to it.`,
         };
       }
     }
@@ -470,57 +636,121 @@ export class ProviderSignInFlow {
   }
 
   /**
+   * The auth-provider layer's entry point when a session resolves as
+   * signed in: if a provider link is pending, attempt it now.
+   * Attempts are deduped per pending link — repeated calls (effect
+   * re-fires, remounts, a second trigger while the first attempt is
+   * still in flight) join the SAME attempt, so the link is applied
+   * exactly once and every caller observes the same outcome. The
+   * outcome is also recorded (`getLastLinkOutcome`) for the banner
+   * the provider layer renders. Returns null when nothing is
+   * pending.
+   */
+  handleSessionSignedIn(): Promise<LinkOutcome | null> {
+    const pending = this.pendingLink;
+    if (!pending) return Promise.resolve(null);
+    if (this.linkAttempt && this.linkAttempt.pending === pending) {
+      return this.linkAttempt.promise;
+    }
+    const promise = this.completePendingLink().then((outcome) => {
+      // A retryable outcome leaves the pending link in place; clear
+      // the attempt record so the NEXT sign-in trigger retries the
+      // link instead of re-reporting this settled attempt. Terminal
+      // outcomes already discarded the pending link (and the record
+      // with it), so this only fires for the retryable case.
+      if (
+        this.linkAttempt?.pending === pending &&
+        this.pendingLink === pending
+      ) {
+        this.linkAttempt = null;
+      }
+      return outcome;
+    });
+    this.linkAttempt = { pending, promise };
+    return promise;
+  }
+
+  /**
    * Link the pending provider credential to the account the user has
-   * since signed into with its existing method. Consumes the pending
-   * link on success and on the two "already resolved" collisions;
-   * keeps it on retryable failures.
+   * since signed into with its existing method — after verifying the
+   * signed-in account IS the collision's account (its email must
+   * match the email the collision referred to; an unverifiable or
+   * different account aborts the link and discards the credential).
+   * Consumes the pending link on success, on the two "already
+   * resolved" collisions, and on the wrong-account abort; keeps it
+   * on retryable failures.
    */
   async completePendingLink(): Promise<LinkOutcome> {
     const pending = this.pendingLink;
     if (!pending) return { status: "noPendingLink" };
-    const uid = this.deps.firebase.getCurrentUid();
-    if (!uid) {
+    const current = this.deps.firebase.getCurrentUser();
+    if (!current) {
       return {
         status: "notSignedIn",
         message:
           "Sign in with your existing method first; the link will complete right after.",
       };
     }
+    if (!emailsMatch(current.email, pending.email)) {
+      // Fail closed: the account that is signed in is not provably
+      // the account the collision belongs to, so the credential must
+      // NOT be linked here. The pending credential is discarded —
+      // retaining it would let a later, unrelated sign-in inherit a
+      // link it was never verified for.
+      this.discardPendingLink();
+      return this.recordLinkOutcome({
+        status: "wrongAccount",
+        provider: pending.provider,
+        message:
+          `You are signed in with a different account than the one that email belongs to, ` +
+          `so ${providerName(pending.provider)} was not linked. Sign in with the account for ` +
+          `${pending.email} if you want to link it.`,
+      });
+    }
     try {
       const linked = await this.deps.firebase.linkPendingCredential();
-      this.pendingLink = null;
-      return { status: "linked", provider: pending.provider, uid: linked.uid };
+      this.discardPendingLink();
+      return this.recordLinkOutcome({
+        status: "linked",
+        provider: pending.provider,
+        uid: linked.uid,
+      });
     } catch (error) {
       const code = errorCode(error);
       if (code === PROVIDER_ALREADY_LINKED_CODE) {
-        this.pendingLink = null;
-        return {
+        this.discardPendingLink();
+        return this.recordLinkOutcome({
           status: "alreadyResolved",
           provider: pending.provider,
           message: `${providerName(pending.provider)} is already linked to this account.`,
-        };
+        });
       }
       if (code === CREDENTIAL_IN_USE_CODE) {
-        this.pendingLink = null;
-        return {
+        this.discardPendingLink();
+        return this.recordLinkOutcome({
           status: "alreadyResolved",
           provider: pending.provider,
           message: `That ${providerName(pending.provider)} account is already connected to a different Beer Passport account, so it cannot be linked here.`,
-        };
+        });
       }
       if (code === REQUIRES_RECENT_LOGIN_CODE) {
-        return {
+        return this.recordLinkOutcome({
           status: "error",
           message:
             "For your security, linking needs a fresh sign-in. Sign out, sign back in with your existing method, and the link will be offered again.",
-        };
+        });
       }
-      return {
+      return this.recordLinkOutcome({
         status: "error",
         message:
           "Linking did not finish. You are signed in; linking can be retried from the sign-in screen.",
-      };
+      });
     }
+  }
+
+  private recordLinkOutcome(outcome: LinkOutcome): LinkOutcome {
+    this.lastLinkOutcome = outcome;
+    return outcome;
   }
 
   /**
@@ -529,7 +759,9 @@ export class ProviderSignInFlow {
    * then the Firebase session ends, which drives the ordinary P0.4
    * sign-out machinery (session state, cache isolation). Pending
    * link/provisioning context belongs to the signed-out identity and
-   * is dropped.
+   * is dropped; stored Apple consent for an identity whose
+   * provisioning never completed is dropped with it (abandonment —
+   * see `auth/appleConsent.ts`).
    */
   async signOut(): Promise<void> {
     try {
@@ -538,25 +770,23 @@ export class ProviderSignInFlow {
       // Best-effort only: a stale provider session is a convenience
       // problem, never a reason to keep the Firebase session alive.
     }
-    this.pendingLink = null;
+    const abandonedUid = this.pendingProvisioning?.uid ?? null;
+    this.discardPendingLink();
     this.pendingProvisioning = null;
+    if (abandonedUid) {
+      await this.deps.consent.clear(abandonedUid).catch(() => undefined);
+    }
     await this.deps.firebase.signOut();
   }
 }
 
-/** Human phrasing for Firebase sign-in method IDs in the linking copy. */
-export function describeMethods(methods: string[]): string {
-  const names = methods.map((method) => {
-    switch (method) {
-      case "password":
-        return "your email and password";
-      case "google.com":
-        return "Google";
-      case "apple.com":
-        return "Apple";
-      default:
-        return "your existing sign-in method";
-    }
-  });
-  return names.join(" or ");
+/**
+ * Whether two email addresses denote the same account email.
+ * Case-insensitive (Firebase treats account emails
+ * case-insensitively); a missing address on either side is NOT a
+ * match — the link verification fails closed.
+ */
+function emailsMatch(a: string | null, b: string): boolean {
+  if (a === null) return false;
+  return a.trim().toLowerCase() === b.trim().toLowerCase();
 }

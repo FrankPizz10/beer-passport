@@ -28,10 +28,10 @@
  * by the Google config plugin at prebuild time — it is not in source.
  */
 import { Platform } from "react-native";
+import AsyncStorage from "@react-native-async-storage/async-storage";
 import {
   GoogleAuthProvider,
   OAuthProvider,
-  fetchSignInMethodsForEmail,
   getAdditionalUserInfo,
   linkWithCredential,
   signInWithCredential,
@@ -40,6 +40,11 @@ import {
   type UserCredential,
 } from "firebase/auth";
 import { getAuthInstance } from "./firebase";
+import {
+  clearAppleConsent,
+  loadAppleConsent,
+  saveAppleConsent,
+} from "./appleConsent";
 import {
   ProviderSignInFlow,
   PROVIDER_CANCELLED_CODE,
@@ -336,13 +341,12 @@ const firebaseDeps: ProviderSignInDeps["firebase"] = {
     pendingCredential = null;
     return { uid: result.user.uid };
   },
-  async fetchSignInMethods(email: string): Promise<string[]> {
-    const auth = getAuthInstance();
-    if (!auth) return [];
-    return fetchSignInMethodsForEmail(auth, email);
+  clearPendingCredential(): void {
+    pendingCredential = null;
   },
-  getCurrentUid(): string | null {
-    return getAuthInstance()?.currentUser?.uid ?? null;
+  getCurrentUser(): { uid: string; email: string | null } | null {
+    const user = getAuthInstance()?.currentUser ?? null;
+    return user ? { uid: user.uid, email: user.email ?? null } : null;
   },
   async signOut(): Promise<void> {
     const auth = getAuthInstance();
@@ -385,6 +389,24 @@ const profileDeps: ProviderSignInDeps["profile"] = {
 };
 
 /**
+ * Apple first-consent persistence, bound to AsyncStorage (the same
+ * storage the deletion stage marker uses) through the pure helpers
+ * in `auth/appleConsent.ts`, which own the keying, merging, and
+ * shape rules.
+ */
+const consentDeps: ProviderSignInDeps["consent"] = {
+  async save(uid, data) {
+    await saveAppleConsent(AsyncStorage, uid, data);
+  },
+  async load(uid) {
+    return loadAppleConsent(AsyncStorage, uid);
+  },
+  async clear(uid) {
+    await clearAppleConsent(AsyncStorage, uid);
+  },
+};
+
+/**
  * The app-wide provider sign-in flow. A single instance is shared by
  * the auth screens on purpose: the pending-link and
  * pending-provisioning context it holds must survive navigation
@@ -396,7 +418,33 @@ export const providerSignInFlow = new ProviderSignInFlow({
   firebase: firebaseDeps,
   nonce: nonceDeps,
   profile: profileDeps,
+  consent: consentDeps,
 });
+
+/**
+ * Run a provider's native flow and return a FRESH Firebase
+ * credential for it, without signing in. Used by account deletion's
+ * provider re-authentication (`auth/deletionClient.ts`): the caller
+ * re-authenticates the current user with the credential and verifies
+ * the identity itself. Adapter errors propagate with their codes —
+ * in particular `provider/cancelled` when the user backs out of the
+ * provider sheet, which the deletion flow treats as a resumable
+ * cancellation, never a failure.
+ */
+export async function obtainFreshProviderCredential(
+  provider: "google.com" | "apple.com",
+): Promise<AuthCredential> {
+  if (provider === "google.com") {
+    const data = await googleAdapter.signIn();
+    return GoogleAuthProvider.credential(data.idToken);
+  }
+  const nonce = await nonceDeps.generate();
+  const data = await appleAdapter.signIn(nonce.hashedNonce);
+  return new OAuthProvider("apple.com").credential({
+    idToken: data.identityToken,
+    rawNonce: nonce.rawNonce,
+  });
+}
 
 /** Whether Google sign-in is configured in this build (button enablement). */
 export function isGoogleSignInConfigured(): boolean {

@@ -27,20 +27,50 @@
  * `missing` state so the app can route the user to profile completion
  * (`auth/provisioning.ts`) instead of an error retry. Every other
  * failure remains the retryable `error` state.
+ *
+ * The 404 this relies on is a real server contract, not an accident
+ * of status codes (P0.9 review finding 1): `GET /api/userbyuid` is
+ * the self-profile read — it takes no client-supplied uid and returns
+ * only the caller's own row — and the server's auth middleware
+ * deliberately lets a VERIFIED identity with no database row reach
+ * it, so the handler answers 404 for "your profile does not exist
+ * yet". A genuinely invalid token still fails verification in the
+ * middleware and answers 401, which the API client maps to its
+ * `authentication` kind: that lands here as an ordinary (retryable)
+ * load failure, NEVER as `missing`, so bad credentials can never be
+ * mistaken for a missing profile and routed to completion.
  */
 
 /**
  * Thrown by the injected fetcher when the backend authoritatively
  * reports that no profile row exists for the UID (HTTP 404). The
  * wiring in `auth/AuthContext.tsx` translates the API client's
- * `notFound` error into this type; any other rejection is treated as
- * a (retryable) load failure.
+ * `notFound` error into this type (via `translateProfileFetchError`);
+ * any other rejection is treated as a (retryable) load failure.
  */
 export class ProfileNotFoundError extends Error {
   constructor(message = "No profile exists for this user.") {
     super(message);
     this.name = "ProfileNotFoundError";
   }
+}
+
+/**
+ * Translate an API-client rejection from the profile read into the
+ * fetcher contract this loader understands: the client's `notFound`
+ * kind (HTTP 404, the server's unambiguous "no profile row for your
+ * own uid") becomes `ProfileNotFoundError`; everything else —
+ * including the `authentication` kind a genuinely invalid token
+ * produces — passes through unchanged as a retryable failure.
+ */
+export function translateProfileFetchError(error: unknown): Error {
+  const kind = (error as { kind?: unknown } | null)?.kind;
+  if (kind === "notFound") {
+    return new ProfileNotFoundError();
+  }
+  return error instanceof Error
+    ? error
+    : new Error("The profile request failed.");
 }
 
 /** The backend user row, as returned by `GET /api/userbyuid`. */
@@ -108,6 +138,23 @@ export class ProfileLoader {
     ) {
       return;
     }
+    this.beginLoad(uid);
+  }
+
+  /**
+   * Force a fresh load for `uid`, even when a result (or an in-flight
+   * load) for the same UID already exists. Used right after profile
+   * creation: any earlier answer — above all a `missing` recorded
+   * before the row existed — is known-stale, and the app must observe
+   * the new row without an app restart (P0.9 review finding 1). The
+   * generation bump invalidates the superseded in-flight load, so a
+   * late pre-create answer can never overwrite the fresh one.
+   */
+  refreshFor(uid: string): void {
+    this.beginLoad(uid);
+  }
+
+  private beginLoad(uid: string): void {
     const generation = ++this.generation;
     this.setState({ status: "loading", uid });
     this.fetchProfile(uid).then(

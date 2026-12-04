@@ -22,6 +22,7 @@ import {
   englishRecommendedTransformers,
 } from "obscenity";
 import AuthContext, { checkUserExists } from "../../auth/AuthContext";
+import { checkServerConnected } from "../../api/legacyRequests";
 import { provisionProfileWithApi } from "../../auth/provisioningClient";
 import {
   isAppleSignInAvailable,
@@ -55,7 +56,7 @@ const CreateNewAccount = (props: CreateAccountProps) => {
     throw new Error("useContext must be used within an AuthProvider");
   }
 
-  const { setCreateUser, serverConnected } = authContext;
+  const { setCreateUser, setServerConnected, refreshProfile } = authContext;
 
   useEffect(() => {
     let cancelled = false;
@@ -111,28 +112,44 @@ const CreateNewAccount = (props: CreateAccountProps) => {
   const handleSignUp = async () => {
     if (busyMethod) return;
     if (!validateInputs()) return;
-    if (!serverConnected) {
-      // Sign-up needs the backend (the profile is created against
-      // it), so an outage still stops here — but see below: once the
-      // identity exists, a provisioning failure no longer destroys
-      // it, and completion resumes on the profile-completion screen.
-      alert("Server not connected");
-      return;
-    }
     setBusyMethod("email");
+    // Connectivity is probed FRESH here, never read from the context
+    // flag: that flag is a mount-time/onlineManager signal and can be
+    // stale in either direction (P0.9 review finding 5). The probe's
+    // only job is deciding whether the availability pre-check can
+    // run — the check is SKIPPED, not failed, when the API is
+    // unreachable, and sign-up itself never hard-fails on
+    // connectivity: the identity is created with Firebase (which has
+    // its own reachability), and if the profile step cannot complete
+    // the user lands in the recoverable provisioning path below. The
+    // fresh result also refreshes the context flag for other screens.
+    const reachable = await checkServerConnected();
+    setServerConnected(reachable);
     try {
       // Availability pre-check for a NEW registration only (the
       // login screen's preflight was removed in P0.9: it blocked
       // sign-in during outages and leaked registered emails). The
-      // server stays authoritative — it enforces uniqueness itself.
-      const existsRes = await checkUserExists(email, username);
-      if (existsRes.exists) {
-        if (existsRes.type === "email") {
-          alert("Email already exists");
-        } else {
-          alert("Username already exists");
+      // server stays authoritative — it enforces uniqueness itself,
+      // so skipping the check during an outage loses nothing: a
+      // duplicate surfaces as Firebase's email-already-in-use or the
+      // provisioning conflict outcome instead.
+      if (reachable) {
+        let existsRes: Awaited<ReturnType<typeof checkUserExists>> | null =
+          null;
+        try {
+          existsRes = await checkUserExists(email, username);
+        } catch {
+          // A failed pre-check is a skipped pre-check (see above).
+          existsRes = null;
         }
-        return;
+        if (existsRes?.exists) {
+          if (existsRes.type === "email") {
+            alert("Email already exists");
+          } else {
+            alert("Username already exists");
+          }
+          return;
+        }
       }
       const userCredentials = await createUserWithEmailAndPassword(
         auth,
@@ -149,6 +166,10 @@ const CreateNewAccount = (props: CreateAccountProps) => {
       if (outcome.status === "created" || outcome.status === "alreadyExisted") {
         //sendEmailVerification(userCredentials.user);
         setCreateUser(userCredentials.user);
+        // The profile loader may already hold a `missing` result for
+        // this brand-new identity (its first load raced the create);
+        // force a refetch so the app settles on the loaded profile.
+        refreshProfile();
         navigation.replace("BottomTabNavigator");
         return;
       }
@@ -173,7 +194,7 @@ const CreateNewAccount = (props: CreateAccountProps) => {
     } catch (error: any) {
       const errorCode = error.code;
       console.log(error);
-      alert(getErrorMessage(errorCode, serverConnected));
+      alert(getErrorMessage(errorCode, reachable));
     } finally {
       setBusyMethod(null);
     }

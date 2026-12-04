@@ -8,8 +8,14 @@
  *   `DELETE /api/users/` with the response validated against
  *   `deletedUserSchema` — never a raw fetch;
  * - the identity step uses the current Firebase user;
- * - re-authentication uses the existing email/password credential
- *   provider only (no new auth methods are introduced);
+ * - re-authentication uses the email/password credential when the
+ *   account has one, and otherwise a fresh credential from the
+ *   account's social provider, obtained through the provider
+ *   adapters (`auth/providersClient.ts`) and applied with
+ *   `reauthenticateWithCredential` — Firebase itself refuses a
+ *   credential belonging to a different account
+ *   (`auth/user-mismatch`), and the wiring re-verifies the UID
+ *   before and after;
  * - the completed-step marker is persisted in AsyncStorage, keyed by
  *   nothing user-derived beyond the flow itself, so an app restart
  *   between the two steps resumes at the identity step.
@@ -42,8 +48,10 @@ import {
   AccountDeletionFlow,
   SESSION_CHANGED_CODE,
   type AccountDeletionDeps,
+  type DeletionReauthProvider,
   type DeletionStageStore,
 } from "./deletion";
+import { obtainFreshProviderCredential } from "./providersClient";
 
 const STAGE_KEY = "@beerpassport/account-deletion-stage-v1";
 
@@ -114,6 +122,35 @@ export const accountDeletionDeps: AccountDeletionDeps = {
     const user = getAuthInstance()?.currentUser ?? null;
     if (!user || user.uid !== expectedUid) return false;
     return user.providerData.some((p) => p.providerId === "password");
+  },
+  reauthProvider(expectedUid: string): DeletionReauthProvider | null {
+    const user = getAuthInstance()?.currentUser ?? null;
+    if (!user || user.uid !== expectedUid) return null;
+    const ids = user.providerData.map((p) => p.providerId);
+    if (ids.includes("google.com")) return "google.com";
+    if (ids.includes("apple.com")) return "apple.com";
+    return null;
+  },
+  async reauthenticateWithProvider(
+    expectedUid: string,
+    provider: DeletionReauthProvider,
+  ) {
+    // Verify before opening the provider sheet: a session that
+    // already changed should abort without user-facing provider UI.
+    requireUserForUid(expectedUid);
+    // Adapter errors propagate unchanged — notably
+    // `provider/cancelled`, which the flow treats as a resumable
+    // cancellation rather than a failure.
+    const credential = await obtainFreshProviderCredential(provider);
+    // The provider round-trip took time; verify again before the
+    // credential is applied, then let Firebase enforce the binding:
+    // reauthenticateWithCredential rejects with `auth/user-mismatch`
+    // when the credential belongs to a different account.
+    const liveUser = requireUserForUid(expectedUid);
+    await reauthenticateWithCredential(liveUser, credential);
+    if ((getAuthInstance()?.currentUser?.uid ?? null) !== expectedUid) {
+      throw sessionChangedError();
+    }
   },
   stageStore,
 };
