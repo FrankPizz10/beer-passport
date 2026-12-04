@@ -161,7 +161,16 @@ function makeDeletionDeps(overrides = {}) {
       },
     },
   };
-  return { deps, calls, events, store, auth, backendArgs, firebaseArgs, reauthArgs };
+  return {
+    deps,
+    calls,
+    events,
+    store,
+    auth,
+    backendArgs,
+    firebaseArgs,
+    reauthArgs,
+  };
 }
 
 /** An ApiError-shaped authorization failure, as the typed client throws it. */
@@ -291,8 +300,7 @@ async function main() {
     await new Promise((r) => setTimeout(r, 10));
     check(
       "profile: backend outage produces a retryable profile error",
-      loader.getState().status === "error" &&
-        loader.getState().uid === "uid-a",
+      loader.getState().status === "error" && loader.getState().uid === "uid-a",
     );
     check(
       "profile: the SAME Firebase UID stays signed in during the outage",
@@ -440,8 +448,7 @@ async function main() {
         return "uid-a";
       },
     };
-    const fetchFn = async () =>
-      jsonResponse(401, { message: "Unauthorized" });
+    const fetchFn = async () => jsonResponse(401, { message: "Unauthorized" });
     const client = new ApiClient({
       baseUrl: "https://api.example.test",
       auth: provider,
