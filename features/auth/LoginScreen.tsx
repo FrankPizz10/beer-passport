@@ -28,6 +28,7 @@ import {
   providerSignInFlow,
 } from "../../auth/providersClient";
 import type { SocialProviderId } from "../../auth/providers";
+import { analytics } from "../../analytics";
 
 type BusyMethod = "email" | SocialProviderId;
 
@@ -97,6 +98,9 @@ const LoginScreen = (props: LoginProps) => {
       // API outage and leaked whether an email was registered. The
       // profile loads separately and recovers on its own.
       await signInWithEmailAndPassword(auth, email, password);
+      // P0.11: success only, method only — never the account. A
+      // failed sign-in logs nothing.
+      analytics.log("login", { method: "password" });
       // If a social sign-in earlier found this email already had an
       // account, the pending provider credential links now — but the
       // link is driven by the auth provider layer (AuthContext), not
@@ -123,6 +127,17 @@ const LoginScreen = (props: LoginProps) => {
           : await providerSignInFlow.signInWithApple();
       switch (outcome.status) {
         case "signedIn":
+          // P0.11: success only, method only. A profile-less
+          // identity is a first sign-up (`sign_up`); an existing
+          // profile is a return sign-in (`login`). Cancellation,
+          // linking-required, unavailable, and error outcomes log
+          // nothing.
+          analytics.log(
+            outcome.profileStatus === "missing" ? "sign_up" : "login",
+            {
+              method: provider === "google.com" ? "google" : "apple",
+            },
+          );
           if (outcome.profileStatus === "missing") {
             navigation.replace("CompleteProfile");
           }

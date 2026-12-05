@@ -30,6 +30,7 @@ import {
 } from "../../theme/colors";
 import { Entypo, Ionicons } from "@expo/vector-icons";
 import MaterialIcons from "@expo/vector-icons/MaterialIcons";
+import { analytics } from "../../analytics";
 
 const BeerScreen = (props: BeerProps) => {
   const beerId = props.route.params.beer_id;
@@ -76,6 +77,10 @@ const BeerScreen = (props: BeerProps) => {
     };
     try {
       await Share.share(shareOptions);
+      // P0.11: the share sheet opened (the user may then share or
+      // dismiss it — either way the action was taken). The target
+      // only; never the beer, its name, or the shared URL.
+      analytics.log("share_opened", { target: "beer" });
     } catch (err) {
       console.log("Error => ", err);
     }
