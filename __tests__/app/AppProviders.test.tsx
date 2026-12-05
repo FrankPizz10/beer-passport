@@ -56,6 +56,14 @@ jest.mock("../../auth/AuthContext", () => ({
 }));
 jest.mock("@react-navigation/native", () => ({
   NavigationContainer: mockMarker("navigationContainer"),
+  // P0.11: AppProviders reads the container ref for the initial
+  // screen_view (onReady). The mock ref is never ready, so the
+  // listener no-ops; the real ref is covered by the navigation
+  // suite and by device validation.
+  useNavigationContainerRef: () => ({
+    isReady: () => false,
+    getCurrentRoute: () => undefined,
+  }),
 }));
 
 async function renderProviders() {

@@ -43,6 +43,7 @@ import React, {
 import { AppState, Linking } from "react-native";
 import { GateTelemetryEmitter } from "../monitoring/gateTelemetry";
 import { monitoring } from "../monitoring/index";
+import { analytics } from "../analytics";
 import {
   DEFAULT_POLICY,
   GateEvaluation,
@@ -161,6 +162,24 @@ export function VersionGate({ children }: { children: ReactNode }) {
     }
   }, []);
 
+  // P0.11: the gate's blocking outcome is an analytics event too —
+  // once per required policy (keyed by latest version), not once
+  // per recheck. `version_gate_dismissed` is logged in the banner's
+  // onDismiss below. Both are fire-and-forget and never influence
+  // the evaluation or the render.
+  const blockedLoggedForRef = useRef<string | null>(null);
+  useEffect(() => {
+    if (evaluation?.state === "required") {
+      const key = evaluation.policy.latestVersion;
+      if (blockedLoggedForRef.current !== key) {
+        blockedLoggedForRef.current = key;
+        analytics.log("version_gate_blocked");
+      }
+    } else {
+      blockedLoggedForRef.current = null;
+    }
+  }, [evaluation]);
+
   useEffect(() => {
     // Deferred a tick so the check's state updates land outside the
     // effect body itself; the first render is the checking view.
@@ -219,6 +238,8 @@ export function VersionGate({ children }: { children: ReactNode }) {
             void Linking.openURL(evaluation.policy.updateUrl);
           }}
           onDismiss={() => {
+            // P0.11: the user dismissed the optional-update nudge.
+            analytics.log("version_gate_dismissed");
             setDismissedForLatestVersion(evaluation.policy.latestVersion);
           }}
         />
