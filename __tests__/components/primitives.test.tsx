@@ -123,6 +123,26 @@ describe("Button", () => {
     await userEvent.setup().press(button);
     expect(onPress).not.toHaveBeenCalled();
   });
+
+  it("keeps its accessible label while loading when no loading label is supplied", async () => {
+    const onPress = jest.fn();
+    const screen = await render(
+      <Button
+        label="Check again"
+        onPress={onPress}
+        accessibilityLabel="Check again"
+        loading
+      />,
+    );
+    const button = screen.getByLabelText("Check again");
+    expect(button).toBeOnTheScreen();
+    expect(button.props.accessibilityState).toEqual({
+      disabled: true,
+      busy: true,
+    });
+    await userEvent.setup().press(button);
+    expect(onPress).not.toHaveBeenCalled();
+  });
 });
 
 describe("AppText", () => {

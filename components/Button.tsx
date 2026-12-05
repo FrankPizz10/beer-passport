@@ -90,7 +90,9 @@ export function Button({
       disabled={inactive}
       accessibilityRole="button"
       accessibilityLabel={
-        loading ? loadingAccessibilityLabel : accessibilityLabel
+        loading
+          ? (loadingAccessibilityLabel ?? accessibilityLabel)
+          : accessibilityLabel
       }
       accessibilityState={{ disabled: inactive, busy: loading }}
     >
