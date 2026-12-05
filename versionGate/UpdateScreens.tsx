@@ -1,39 +1,57 @@
 /**
- * Version-gate screens (P0.3a): the blocking required-update screen
- * and the dismissible optional-update banner.
+ * Version-gate screens (P0.3a; styling migrated in P0.10): the
+ * blocking required-update screen and the dismissible
+ * optional-update banner.
  *
- * These are utility surfaces, deliberately minimal and consistent with
- * the app's existing visual language (brand navy/red from
- * Styles/colors.ts, plain React Native primitives like the rest of
- * V1). Accessibility is part of the contract: headings are exposed as
- * headers, body copy is plain readable text, and every action is a
- * labelled button with at least a 48pt touch target.
+ * These are utility surfaces, deliberately minimal. Since P0.10
+ * they are built from the shared primitives (Button, AppText, Card)
+ * and consume semantic theme roles only — no palette constants or
+ * color literals remain in this file, so an appearance change is a
+ * provider-level event for these screens. Every style value
+ * resolves (through the light theme) to exactly the value the
+ * pre-migration StyleSheet used; the parity is pinned by the Jest
+ * suites. Accessibility is part of the contract: headings are
+ * exposed as headers, body copy is plain readable text, and every
+ * action is a labelled button with at least a 48pt touch target.
  */
 import React from "react";
-import {
-  ActivityIndicator,
-  StyleSheet,
-  Text,
-  TouchableOpacity,
-  View,
-} from "react-native";
-import { BackgroundColor, ButtonColor, TitleColor } from "../theme/colors";
+import { ActivityIndicator, View, type ViewStyle } from "react-native";
+import { AppText } from "../components/AppText";
+import { Button } from "../components/Button";
+import { Card } from "../components/Card";
+import { useTheme, type Theme } from "../theme";
 import type { VersionPolicy } from "./policy";
+
+function centeredStyle(theme: Theme): ViewStyle {
+  return {
+    flex: 1,
+    backgroundColor: theme.colors.background,
+    alignItems: "center",
+    justifyContent: "center",
+    paddingHorizontal: theme.spacing.xxxxl,
+  };
+}
 
 /** Neutral view shown while the first policy evaluation is running. */
 export function GateCheckingView() {
+  const theme = useTheme();
   return (
     <View
-      style={styles.centered}
+      style={centeredStyle(theme)}
       accessible
       accessibilityLabel="Checking for required updates"
     >
-      <Text style={styles.appName} accessibilityRole="header">
+      <AppText
+        variant="display"
+        color="title"
+        accessibilityRole="header"
+        style={{ marginBottom: theme.spacing.xxxl }}
+      >
         BEER PASSPORT
-      </Text>
+      </AppText>
       <ActivityIndicator
         size="large"
-        color={TitleColor}
+        color={theme.colors.title}
         accessibilityLabel="Loading"
       />
     </View>
@@ -62,39 +80,51 @@ export function UpdateRequiredScreen({
   rechecking,
   onUpdate,
 }: UpdateRequiredScreenProps) {
+  const theme = useTheme();
   return (
-    <View style={styles.centered}>
-      <Text style={styles.title} accessibilityRole="header">
+    <View style={centeredStyle(theme)}>
+      <AppText
+        variant="title"
+        color="title"
+        align="center"
+        accessibilityRole="header"
+        style={{ marginBottom: theme.spacing.xl }}
+      >
         Update required
-      </Text>
-      <Text style={styles.body}>
+      </AppText>
+      <AppText
+        variant="body"
+        align="center"
+        // 28 is an off-scale spacing value kept from the original
+        // screen; spacing tokens cover the scale in theme/tokens.ts
+        // and off-scale values stay local (docs/architecture.md).
+        style={{ marginBottom: 28 }}
+      >
         This version of Beer Passport ({installedVersion}) is no longer
         supported. Please update to version {policy.minimumVersion} or newer to
         keep using the app.
-      </Text>
+      </AppText>
       {policy.updateUrl !== "" && (
-        <TouchableOpacity
-          style={styles.primaryButton}
+        <Button
+          variant="primary"
+          label="Update now"
           onPress={onUpdate}
-          accessibilityRole="button"
           accessibilityLabel="Update Beer Passport in the app store"
-        >
-          <Text style={styles.primaryButtonText}>Update now</Text>
-        </TouchableOpacity>
+          style={{
+            minWidth: theme.sizing.buttonMinWidth,
+            marginBottom: theme.spacing.lg,
+          }}
+        />
       )}
-      <TouchableOpacity
-        style={styles.secondaryButton}
+      <Button
+        variant="ghost"
+        label="I updated, check again"
         onPress={onRecheck}
-        disabled={rechecking}
-        accessibilityRole="button"
+        loading={rechecking}
         accessibilityLabel="Check again to see if the app has been updated"
-      >
-        {rechecking ? (
-          <ActivityIndicator color={TitleColor} accessibilityLabel="Checking" />
-        ) : (
-          <Text style={styles.secondaryButtonText}>I updated, check again</Text>
-        )}
-      </TouchableOpacity>
+        loadingAccessibilityLabel="Checking"
+        style={{ minWidth: theme.sizing.buttonMinWidth }}
+      />
     </View>
   );
 }
@@ -115,133 +145,58 @@ export function UpdateAvailableBanner({
   onUpdate,
   onDismiss,
 }: UpdateAvailableBannerProps) {
+  const theme = useTheme();
   return (
-    <View style={styles.banner} accessibilityLabel="An app update is available">
-      <Text style={styles.bannerText}>
+    <Card
+      color="surface"
+      elevation="raised"
+      radius="lg"
+      padding="xl"
+      accessibilityLabel="An app update is available"
+      style={{
+        position: "absolute",
+        left: theme.spacing.xl,
+        right: theme.spacing.xl,
+        bottom: theme.spacing.xxxl,
+        borderColor: theme.colors.title,
+        borderWidth: theme.borderWidths.thin,
+      }}
+    >
+      <AppText variant="bodySmall" style={{ marginBottom: theme.spacing.lg }}>
         Beer Passport {policy.latestVersion} is available. Update for the latest
         beers and fixes.
-      </Text>
-      <View style={styles.bannerActions}>
+      </AppText>
+      <View
+        style={{
+          flexDirection: "row",
+          justifyContent: "flex-end",
+          alignItems: "center",
+        }}
+      >
         {policy.updateUrl !== "" && (
-          <TouchableOpacity
-            style={styles.bannerUpdateButton}
+          <Button
+            variant="primary"
+            label="Update"
             onPress={onUpdate}
-            accessibilityRole="button"
             accessibilityLabel="Update Beer Passport in the app store"
-          >
-            <Text style={styles.primaryButtonText}>Update</Text>
-          </TouchableOpacity>
+            style={{
+              marginRight: theme.spacing.sm,
+              paddingHorizontal: theme.spacing.xxl,
+              paddingVertical: theme.spacing.md,
+            }}
+          />
         )}
-        <TouchableOpacity
-          style={styles.bannerDismissButton}
+        <Button
+          variant="ghost"
+          label="Not now"
           onPress={onDismiss}
-          accessibilityRole="button"
           accessibilityLabel="Dismiss the update reminder"
-        >
-          <Text style={styles.secondaryButtonText}>Not now</Text>
-        </TouchableOpacity>
+          style={{
+            paddingHorizontal: theme.spacing.lg,
+            paddingVertical: theme.spacing.md,
+          }}
+        />
       </View>
-    </View>
+    </Card>
   );
 }
-
-const styles = StyleSheet.create({
-  centered: {
-    flex: 1,
-    backgroundColor: BackgroundColor,
-    alignItems: "center",
-    justifyContent: "center",
-    paddingHorizontal: 32,
-  },
-  appName: {
-    fontSize: 28,
-    fontWeight: "bold",
-    color: TitleColor,
-    marginBottom: 24,
-  },
-  title: {
-    fontSize: 24,
-    fontWeight: "bold",
-    color: TitleColor,
-    marginBottom: 16,
-    textAlign: "center",
-  },
-  body: {
-    fontSize: 16,
-    lineHeight: 22,
-    textAlign: "center",
-    marginBottom: 28,
-  },
-  primaryButton: {
-    backgroundColor: ButtonColor,
-    borderRadius: 8,
-    minHeight: 48,
-    minWidth: 200,
-    alignItems: "center",
-    justifyContent: "center",
-    paddingHorizontal: 24,
-    paddingVertical: 12,
-    marginBottom: 12,
-  },
-  primaryButtonText: {
-    color: "white",
-    fontSize: 16,
-    fontWeight: "bold",
-  },
-  secondaryButton: {
-    minHeight: 48,
-    minWidth: 200,
-    alignItems: "center",
-    justifyContent: "center",
-    paddingHorizontal: 24,
-    paddingVertical: 12,
-  },
-  secondaryButtonText: {
-    color: TitleColor,
-    fontSize: 16,
-    fontWeight: "600",
-  },
-  banner: {
-    position: "absolute",
-    left: 16,
-    right: 16,
-    bottom: 24,
-    backgroundColor: BackgroundColor,
-    borderColor: TitleColor,
-    borderWidth: 1,
-    borderRadius: 12,
-    padding: 16,
-    shadowColor: "#000",
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.2,
-    shadowRadius: 4,
-    elevation: 4,
-  },
-  bannerText: {
-    fontSize: 15,
-    lineHeight: 20,
-    marginBottom: 12,
-  },
-  bannerActions: {
-    flexDirection: "row",
-    justifyContent: "flex-end",
-    alignItems: "center",
-  },
-  bannerUpdateButton: {
-    backgroundColor: ButtonColor,
-    borderRadius: 8,
-    minHeight: 48,
-    alignItems: "center",
-    justifyContent: "center",
-    paddingHorizontal: 20,
-    paddingVertical: 10,
-    marginRight: 8,
-  },
-  bannerDismissButton: {
-    minHeight: 48,
-    alignItems: "center",
-    justifyContent: "center",
-    paddingHorizontal: 12,
-    paddingVertical: 10,
-  },
-});

@@ -7,6 +7,8 @@
 import { afterEach, describe, expect, it, jest } from "@jest/globals";
 import { cleanup, render, userEvent } from "@testing-library/react-native";
 import React from "react";
+import { StyleSheet } from "react-native";
+import { ThemeProvider } from "../../theme/ThemeProvider";
 import type { VersionPolicy } from "../../versionGate/policy";
 import {
   GateCheckingView,
@@ -104,6 +106,50 @@ describe("UpdateAvailableBanner", () => {
       screen.getByLabelText("Update Beer Passport in the app store"),
     );
     expect(onUpdate).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("UpdateScreens appearance plumbing (P0.10)", () => {
+  it("renders the blocking screen under the dark provider unchanged in structure", async () => {
+    const screen = await render(
+      <ThemeProvider appearance="dark">
+        <UpdateRequiredScreen
+          policy={POLICY}
+          installedVersion="1.0.12"
+          onRecheck={() => undefined}
+          rechecking={false}
+          onUpdate={() => undefined}
+        />
+      </ThemeProvider>,
+    );
+    expect(
+      screen.getByRole("header", { name: "Update required" }),
+    ).toBeOnTheScreen();
+    expect(
+      screen.getByLabelText("Update Beer Passport in the app store"),
+    ).toBeOnTheScreen();
+  });
+
+  it("resolves the primary action from the light theme by default", async () => {
+    const screen = await render(
+      <UpdateRequiredScreen
+        policy={POLICY}
+        installedVersion="1.0.12"
+        onRecheck={() => undefined}
+        rechecking={false}
+        onUpdate={() => undefined}
+      />,
+    );
+    const button = screen.getByLabelText(
+      "Update Beer Passport in the app store",
+    );
+    const style = StyleSheet.flatten(button.props.style) as Record<
+      string,
+      unknown
+    >;
+    // theme/colors.ts ButtonColor, via the semantic primary role.
+    expect(style.backgroundColor).toBe("#C8102E");
+    expect(style.minHeight).toBe(48);
   });
 });
 

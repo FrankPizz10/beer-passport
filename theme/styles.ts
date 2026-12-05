@@ -1,7 +1,13 @@
 /**
- * Shared style objects (moved from Styles/styles.ts in P0.8). Part of
- * the theme/ boundary; P0.10 will grow this into token-driven shared
- * primitives. Values are unchanged from the V1 definitions.
+ * Shared style objects (moved from Styles/styles.ts in P0.8).
+ *
+ * LEGACY surface (P0.10): these static objects are bound to the
+ * light appearance by construction and are kept only for the
+ * unmigrated screens that already consume them. The token-driven
+ * successor is the shared primitives in components/ (Card, Button,
+ * AppText), which resolve the active theme at render time. New
+ * code must not import these styles; values are unchanged from the
+ * V1 definitions so unmigrated screens render exactly as before.
  */
 import { Dimensions, StyleSheet } from "react-native";
 import { MainButtonColor } from "./colors";

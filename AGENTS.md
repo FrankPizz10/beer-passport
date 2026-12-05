@@ -114,6 +114,19 @@ the hub rules and Frank's direct instructions win.
   coordinator exactly once, after the version gate and sign-in allow
   access. New link shapes are added to the route table (with tests),
   never as one-off parsing in screens.
+- **Styling (P0.10):** all styling goes through the design system
+  in `theme/` (see the styling chapter in `docs/architecture.md`).
+  New code consumes semantic roles via `useTheme()` and the shared
+  primitives in `components/` (`Button`, `AppText`, `Card`); it
+  never imports `theme/colors.ts` constants, `theme/styles.ts`, or
+  `theme/palette.ts` (palette is theme-internal), and never writes
+  raw color literals. Primitive props take token keys, not raw
+  values. The provider follows the device appearance by default
+  (the explicit `appearance` prop is the override seam); the dark
+  theme's values are structural placeholders identical to the
+  light values, NOT an approved palette — do not design dark
+  values or present the placeholders as designed without Frank's
+  approval.
 - **Version gate (P0.3a):** the app-entry gate in `versionGate/`
   enforces the per-platform Remote Config version policy
   (see `docs/version-gate.md`). It evaluates the **installed binary**
