@@ -120,6 +120,17 @@ Configuration (in `app.json`, resolved per build):
 > client ID URL scheme is read from `GoogleService-Info.plist` at
 > prebuild time, so a stale plist silently breaks Google sign-in on
 > iOS.
+>
+> **P0.11 rebuild requirement:** Firebase Analytics adds a native
+> module (`@react-native-firebase/analytics`) and native config
+> (the analytics config plugin, and the `firebase.json` analytics
+> keys). **It requires a NEW development-client / binary build and
+> cannot ship via OTA.** Existing dev clients do not contain the
+> module; the analytics client detects that and stays disabled
+> until the rebuild. The native Firebase config files
+> (`google-services.json`, `GoogleService-Info.plist`) are unchanged
+> — the same files the `@react-native-firebase/app` plugin already
+> consumes carry the Analytics config. See `docs/analytics.md`.
 
 ### Channel isolation: why preview updates cannot reach production
 
@@ -187,6 +198,12 @@ this document.
 - [ ] In the **development** and **preview** environments only, also set
       `EXPO_PUBLIC_PRODUCTION_API_URL` to the production API base URL so
       the startup guard can refuse production targets there.
+- [ ] (P0.11) Firebase Analytics needs no new EAS variable: collection
+      follows the build by default (on in preview/production, off in
+      development). Only set `EXPO_PUBLIC_ANALYTICS_ENABLED` if
+      collection must be forced on (`true`, the DebugView override for
+      a dev client) or off (`false`, the kill-switch) in an
+      environment. See `docs/analytics.md`.
 - [ ] Confirm the update channels exist (`development`, `preview`,
       `production`). EAS creates a channel when a build or update first
       references it; if a channel is missing, create it with

@@ -148,6 +148,23 @@ the hub rules and Frank's direct instructions win.
   changes never touch the Firebase session. Only Frank authorizes
   production changes (OTA publishes, channel moves, Remote Config
   edits, Sentry project changes).
+- **Firebase Analytics (P0.11):** all product analytics goes
+  through the `analytics` singleton in `analytics/` (see
+  `docs/analytics.md`). Never import the Analytics SDK outside
+  `analytics/analyticsTransport.ts`, never call `setUserId` or set
+  user properties, and never log an event that is not in the closed
+  taxonomy in `analytics/events.ts` — new events need a schema
+  entry and an inventory-table row in `docs/analytics.md` first.
+  Parameters are closed enums / booleans / finite numbers only: no
+  user IDs, emails, names, free text, search queries, tokens, raw
+  errors, payloads, or location, ever. Log only on success paths
+  (failures, cancellations, and account deletion log nothing), and
+  never let analytics block or delay auth, navigation, or API
+  behavior. Screen views come only from the single listener in
+  `app/AppProviders.tsx`. Collection is off in development by
+  default and off whenever `EXPO_PUBLIC_ANALYTICS_ENABLED=false`;
+  there is no in-app consent prompt yet — that is Frank's decision
+  before store submission, recorded in `docs/analytics.md`.
 
 ## Before pushing (run the checks)
 
@@ -168,6 +185,7 @@ npm run test:auth   # auth lifecycle + deletion scenarios (mocked Firebase/trans
 npm run test:links  # deep-link pipeline scenarios (fake sinks/clock) + association config
 npm run test:jest   # Jest + RNTL render tests (__tests__/; conventions in docs/ci-and-testing.md)
 npm run test:monitoring # monitoring scrubbing/classification/boundary/gate-telemetry/network-recovery scenarios
+npm run test:analytics # analytics taxonomy/scrubbing/disabled-behavior/screen-dedupe/policy scenarios
 ```
 
 Report exactly which checks ran and their outcomes. If a check cannot run in

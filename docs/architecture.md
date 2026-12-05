@@ -22,6 +22,8 @@ auth/                    Firebase identity: init, session, profile,
 versionGate/             Remote Config version policy (P0.3a)
 deepLinks/               the one inbound-link pipeline (P0.5)
 monitoring/              error reporting, boundaries, connectivity
+analytics/               Firebase Analytics: closed taxonomy,
+                         scrubbing, client, transports (P0.11)
 theme/                   styling boundary (skeleton; P0.10 owns it)
 components/              shared UI used by more than one feature
 shared/                  cross-feature pure helpers (no domain owner)
@@ -35,20 +37,21 @@ docs/                    runbooks (api, auth, gate, links, monitoring,
 
 ## Folder ownership and dependency direction
 
-| Folder               | Owns                                                                                                                                                                            | May depend on                                                                                                                  |
-| -------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------ |
-| `app/`               | Composition: providers, navigator, navigation types                                                                                                                             | Everything below (it is the composition root)                                                                                  |
-| `features/<domain>/` | That domain's screens and hooks (see the feature map below)                                                                                                                     | `api/`, `auth/` (context + pure modules), `deepLinks/` route types, `components/`, `theme/`, `shared/`, `Constants/`, `types/` |
-| `components/`        | Shared UI: the P0.10 primitives (`Button`, `AppText`, `Card`) plus shared components (`Badge`, `SimpleCard`)                                                                    | `theme/`, `shared/`, `types/`, `app/navigationTypes`                                                                           |
-| `api/`               | Transport (typed client), TanStack Query client/provider, cache lifecycle, Zod schemas, the frozen legacy helpers                                                               | `Constants/`, `auth/` token adapter seam, `monitoring/` reporting hook                                                         |
-| `auth/`              | Firebase initialization, session state machine, profile loader, `AuthProvider`, provider sign-in/linking + provisioning orchestration (P0.9), deletion orchestration + wiring   | `api/` (typed client), `Constants/`, `monitoring/`, `theme/` (provider fallback styling)                                       |
-| `versionGate/`       | Version policy evaluation + gate UI                                                                                                                                             | `Constants/`, `monitoring/` (telemetry), native Remote Config adapter                                                          |
-| `deepLinks/`         | Link parsing/validation, coordination, intake, delivery provider                                                                                                                | `auth/` (session context), `versionGate/` (render state), `app/navigationTypes`                                                |
-| `monitoring/`        | Reporter + scrubbing + classification, error boundaries, connectivity, Sentry transport                                                                                         | `Constants/`; the Sentry SDK is imported ONLY in `monitoring/sentryTransport.ts`                                               |
-| `theme/`             | The design-token system: primitive palette, non-color scales, semantic themes for both appearances, the selection provider; legacy colors/styles surface for unmigrated screens | `react-native` only                                                                                                            |
-| `shared/`            | Pure helpers with no domain owner (`utils.ts`)                                                                                                                                  | `types/`                                                                                                                       |
-| `Constants/`         | `env.ts`: Zod-validated `EXPO_PUBLIC_*` configuration                                                                                                                           | Nothing in the app                                                                                                             |
-| `types/`             | Shared type definitions                                                                                                                                                         | Nothing in the app                                                                                                             |
+| Folder               | Owns                                                                                                                                                                            | May depend on                                                                                                                                                                                      |
+| -------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `app/`               | Composition: providers, navigator, navigation types                                                                                                                             | Everything below (it is the composition root)                                                                                                                                                      |
+| `features/<domain>/` | That domain's screens and hooks (see the feature map below)                                                                                                                     | `api/`, `auth/` (context + pure modules), `analytics/` (the `analytics` singleton only — never a vendor SDK), `deepLinks/` route types, `components/`, `theme/`, `shared/`, `Constants/`, `types/` |
+| `components/`        | Shared UI: the P0.10 primitives (`Button`, `AppText`, `Card`) plus shared components (`Badge`, `SimpleCard`)                                                                    | `theme/`, `shared/`, `types/`, `app/navigationTypes`                                                                                                                                               |
+| `api/`               | Transport (typed client), TanStack Query client/provider, cache lifecycle, Zod schemas, the frozen legacy helpers                                                               | `Constants/`, `auth/` token adapter seam, `monitoring/` reporting hook                                                                                                                             |
+| `auth/`              | Firebase initialization, session state machine, profile loader, `AuthProvider`, provider sign-in/linking + provisioning orchestration (P0.9), deletion orchestration + wiring   | `api/` (typed client), `Constants/`, `monitoring/`, `theme/` (provider fallback styling)                                                                                                           |
+| `versionGate/`       | Version policy evaluation + gate UI                                                                                                                                             | `Constants/`, `monitoring/` (telemetry), `analytics/` (gate outcome events), native Remote Config adapter                                                                                          |
+| `deepLinks/`         | Link parsing/validation, coordination, intake, delivery provider                                                                                                                | `auth/` (session context), `versionGate/` (render state), `app/navigationTypes`                                                                                                                    |
+| `monitoring/`        | Reporter + scrubbing + classification, error boundaries, connectivity, Sentry transport                                                                                         | `Constants/`; the Sentry SDK is imported ONLY in `monitoring/sentryTransport.ts`                                                                                                                   |
+| `analytics/`         | Analytics client + scrubbing + taxonomy, screen tracking, native Analytics transport                                                                                            | `Constants/` (lazy, in the wiring only — see below); the Analytics SDK is imported ONLY in `analytics/analyticsTransport.ts`                                                                       |
+| `theme/`             | The design-token system: primitive palette, non-color scales, semantic themes for both appearances, the selection provider; legacy colors/styles surface for unmigrated screens | `react-native` only                                                                                                                                                                                |
+| `shared/`            | Pure helpers with no domain owner (`utils.ts`)                                                                                                                                  | `types/`                                                                                                                                                                                           |
+| `Constants/`         | `env.ts`: Zod-validated `EXPO_PUBLIC_*` configuration                                                                                                                           | Nothing in the app                                                                                                                                                                                 |
+| `types/`             | Shared type definitions                                                                                                                                                         | Nothing in the app                                                                                                                                                                                 |
 
 Rules that keep the graph acyclic and reviewable:
 
@@ -64,13 +67,20 @@ Rules that keep the graph acyclic and reviewable:
   `auth/deletion.ts`, `auth/providers.ts` (P0.9),
   `auth/provisioning.ts` (P0.9), `deepLinks/parse.ts`,
   `deepLinks/coordinator.ts`, `versionGate/policy.ts`,
-  `monitoring/classify.ts` and friends take injected dependencies
-  and import no React Native / Firebase code — that is what lets
-  the node suites in `scripts/` exercise them headlessly. Do not
-  add platform imports to them. Native SDKs (Google Sign-In, Apple
-  authentication) are loaded only inside the wiring adapters
-  (`auth/providersClient.ts`), lazily, so binaries without the
-  native modules degrade instead of crashing.
+  `monitoring/classify.ts` and friends, and `analytics/events.ts`,
+  `analytics/client.ts`, `analytics/transports.ts`,
+  `analytics/navigation.ts`, `analytics/policy.ts` (P0.11) take
+  injected dependencies and import no React Native / Firebase code
+  — that is what lets the node suites in `scripts/` exercise them
+  headlessly. Do not add platform imports to them. Native SDKs
+  (Google Sign-In, Apple authentication) are loaded only inside
+  the wiring adapters (`auth/providersClient.ts`), lazily, so
+  binaries without the native modules degrade instead of crashing;
+  the same applies to the Analytics SDK, loaded only inside
+  `analytics/analyticsTransport.ts`. The analytics wiring
+  (`analytics/index.ts`) reads `Constants/env.ts` lazily inside
+  `initAnalytics()` — never at module load — so importing the
+  `analytics` singleton from screens can never throw at load time.
 - **App runtime config is read through `Constants/env.ts`.** Expo build
   config and test tooling resolve their own environment inputs.
 
@@ -161,6 +171,17 @@ load-bearing and is pinned by
 - **Monitoring**: everything reportable goes through `monitoring/`
   (scrubbed, classified; expected states are not errors). See
   `docs/error-monitoring-and-recovery.md`.
+- **Analytics**: every analytics event goes through the
+  `analytics` singleton (`analytics/`), on success paths only, and
+  only with a name and parameters from the closed taxonomy in
+  `analytics/events.ts` (closed enums / booleans / finite numbers —
+  no free text, no identity, no payloads). Never import the
+  Analytics SDK outside `analytics/analyticsTransport.ts`, never
+  call `setUserId` or set user properties, and never let analytics
+  block or delay auth, navigation, or API behavior — every call is
+  fire-and-forget behind the never-throw client. Screen views come
+  only from the single listener in `app/AppProviders.tsx`. See
+  `docs/analytics.md`.
 - **Navigation**: React Navigation (native-stack + bottom-tabs),
   retained by decision. The route table is `app/RootNavigator.tsx`;
   route names are a product contract shared with
@@ -477,7 +498,11 @@ Adding, say, a "breweries near me" screen:
   `components/` (only once a second feature needs it). New pure
   helper with no owner → `shared/`. New transport → `api/` via the
   typed client. New identity behavior → `auth/`, keeping the pure
-  modules pure.
+  modules pure. New analytics event → `analytics/events.ts`
+  (closed taxonomy + scrubbing) with a call site that logs only on
+  success, and an inventory-table row in `docs/analytics.md` —
+  never a direct SDK call, never a new parameter shape without a
+  schema entry, never identity or free text.
 - A new top-level folder needs a demonstrated need and an update to
   this document in the same PR.
 - Every directory is under the repo-wide quality gates (zero lint
