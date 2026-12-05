@@ -32,6 +32,7 @@
  *
  * Run: npm run test:analytics
  */
+import { Buffer } from "node:buffer";
 import { execFileSync } from "node:child_process";
 import { rmSync } from "node:fs";
 import { dirname, join } from "node:path";
