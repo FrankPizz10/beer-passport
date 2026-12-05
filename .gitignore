@@ -61,3 +61,6 @@ firebase-debug.log
 
 # auth test scratch output (scripts/test-auth.mjs, normally self-cleaning)
 .tmp-auth-test/
+
+# analytics test scratch output (scripts/test-analytics.mjs, normally self-cleaning)
+.tmp-analytics-test/
