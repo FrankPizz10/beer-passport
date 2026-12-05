@@ -21,6 +21,14 @@ export const getErrorMessage = (
       return "User account not found.";
     case "auth/wrong-password":
       return "Incorrect password.";
+    case "auth/invalid-credential":
+      // Firebase's enumeration-safe refusal: it deliberately does
+      // not say whether the email or the password was wrong.
+      return "Incorrect email or password.";
+    case "auth/network-request-failed":
+      return "Network error. Check your connection and try again.";
+    case "auth/too-many-requests":
+      return "Too many attempts. Please wait a moment and try again.";
     case "auth/missing-password":
       return "Missing password.";
     case "auth/weak-password":

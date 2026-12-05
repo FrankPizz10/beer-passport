@@ -22,7 +22,13 @@ import {
   sessionReducer,
   type SessionState,
 } from "./session";
-import { ProfileLoader, type ProfileState } from "./profile";
+import {
+  ProfileLoader,
+  translateProfileFetchError,
+  type ProfileState,
+} from "./profile";
+import { providerSignInFlow } from "./providersClient";
+import type { LinkOutcome } from "./providers";
 import { monitoring } from "../monitoring/index";
 import { config } from "../Constants/env";
 import { ButtonColor, TitleColor } from "../theme/colors";
@@ -73,6 +79,25 @@ interface AuthContextType {
   profile: ProfileState;
   /** Re-run the profile load for the current identity after an error. */
   retryProfile: () => void;
+  /**
+   * Force a fresh profile load for the current identity, even when a
+   * result already exists. Used after profile creation, where any
+   * earlier answer (above all `missing`) is known-stale.
+   */
+  refreshProfile: () => void;
+  /**
+   * The outcome of the most recent provider account-link completion
+   * (P0.9 review finding 2), as a user-facing message. Link
+   * completion is driven HERE, at the provider level, because
+   * sign-in triggers auth-state navigation that can unmount the
+   * login screen while a link is still in flight; the message is
+   * rendered in a banner above the navigation tree so it reaches
+   * the user on whatever screen they land on. Null when there is
+   * nothing to report.
+   */
+  linkNotice: string | null;
+  /** Dismiss the link-outcome banner. */
+  dismissLinkNotice: () => void;
   /** Retry Firebase initialization from `recoverableFailure`. */
   retrySession: () => void;
   serverConnected: boolean;
@@ -93,11 +118,24 @@ interface AuthProviderProps {
  * Fetch the backend profile for `uid` through the typed API client.
  * Any failure (outage, 5xx, offline) rejects, and the ProfileLoader
  * turns that into its retryable error state; the session is untouched.
+ * A 404 is translated to `ProfileNotFoundError` (P0.9): "no profile
+ * row yet" is a distinct, recoverable state (interrupted sign-up,
+ * first social sign-in), not a load failure.
  */
 async function fetchProfile(uid: string) {
-  const row = await api.get("/api/userbyuid", {
-    schema: userProfileSchema,
-  });
+  let row;
+  try {
+    row = await api.get("/api/userbyuid", {
+      schema: userProfileSchema,
+    });
+  } catch (error) {
+    // The server's contract (P0.9 review finding 1) makes this
+    // translation exact: 404 means the verified identity has no
+    // profile row yet (`missing`); a 401 for a genuinely invalid
+    // token arrives as the client's `authentication` kind and stays
+    // an ordinary retryable failure — it is never a `missing`.
+    throw translateProfileFetchError(error);
+  }
   if (row.uid !== uid) {
     throw new Error("Profile response did not match the signed-in user.");
   }
@@ -114,7 +152,9 @@ export const AuthProvider = ({ children }: AuthProviderProps) => {
   const [serverConnected, setServerConnected] = useState(false);
   const [createUser, setCreateUser] = useState<FirebaseUser | null>(null);
   const [userExists, setUserExists] = useState<UserExists>({} as UserExists);
+  const [linkNotice, setLinkNotice] = useState<string | null>(null);
 
+  const currentUidRef = useRef<string | null>(null);
   const profileLoaderRef = useRef<ProfileLoader | null>(null);
   if (profileLoaderRef.current === null) {
     profileLoaderRef.current = new ProfileLoader(fetchProfile);
@@ -146,6 +186,39 @@ export const AuthProvider = ({ children }: AuthProviderProps) => {
     }
   }, [session.status]);
 
+  // Provider account-link completion is driven here (P0.9 review
+  // finding 2). When a social sign-in found the email already had an
+  // account, the pending credential waits in the provider flow; the
+  // moment a session resolves as signed in, the flow attempts the
+  // link (it verifies the signed-in account is the collision's
+  // account before linking). Driving it from this provider — not
+  // from the login screen — means the auth-state navigation that
+  // sign-in triggers cannot lose the outcome: the result is stored
+  // as `linkNotice` and rendered above the navigation tree, on
+  // whatever screen the user lands on. The flow dedupes attempts
+  // per pending link, so this effect re-firing is harmless.
+  const sessionUid = session.status === "signedIn" ? session.uid : null;
+  useEffect(() => {
+    if (!sessionUid) return;
+    if (!providerSignInFlow.getPendingLink()) return;
+    let cancelled = false;
+    providerSignInFlow
+      .handleSessionSignedIn()
+      .then((outcome) => {
+        if (cancelled || !outcome) return;
+        const message = linkNoticeMessage(outcome);
+        if (message) setLinkNotice(message);
+      })
+      .catch(() => {
+        // handleSessionSignedIn resolves typed outcomes and does not
+        // throw by contract; a rejection here would be a wiring bug,
+        // and the pending link remains for the next sign-in.
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [sessionUid]);
+
   // The auth observer is attached exactly once for the provider's
   // lifetime. Its callback touches only stable setters, the session
   // reducer, and the profile loader — never changing state that the
@@ -163,6 +236,7 @@ export const AuthProvider = ({ children }: AuthProviderProps) => {
     }
     unsubscribeRef.current = onFirebaseAuthStateChanged((authUser) => {
       setFirebaseUser(authUser);
+      currentUidRef.current = authUser?.uid ?? null;
       dispatchSession({
         type: "AUTH_STATE_RESOLVED",
         uid: authUser?.uid ?? null,
@@ -220,6 +294,16 @@ export const AuthProvider = ({ children }: AuthProviderProps) => {
     profileLoaderRef.current?.retry();
   }, []);
 
+  const refreshProfile = useCallback(() => {
+    const uid = currentUidRef.current;
+    if (uid) profileLoaderRef.current?.refreshFor(uid);
+  }, []);
+
+  const dismissLinkNotice = useCallback(() => {
+    setLinkNotice(null);
+    providerSignInFlow.clearLastLinkOutcome();
+  }, []);
+
   if (session.status === "recoverableFailure") {
     // Startup failure is surfaced, not suppressed: a plain recovery
     // screen with a retry, in place of the app, until Firebase Auth
@@ -250,6 +334,9 @@ export const AuthProvider = ({ children }: AuthProviderProps) => {
         user: session.status === "signedIn" ? firebaseUser : null,
         profile,
         retryProfile,
+        refreshProfile,
+        linkNotice,
+        dismissLinkNotice,
         retrySession,
         serverConnected,
         setServerConnected,
@@ -259,10 +346,45 @@ export const AuthProvider = ({ children }: AuthProviderProps) => {
         setUserExists,
       }}
     >
+      {linkNotice !== null && (
+        <View style={styles.linkNoticeBar} accessibilityRole="alert">
+          <Text style={styles.linkNoticeText} maxFontSizeMultiplier={1.2}>
+            {linkNotice}
+          </Text>
+          <TouchableOpacity
+            onPress={dismissLinkNotice}
+            accessibilityRole="button"
+            accessibilityLabel="Dismiss"
+          >
+            <Text style={styles.linkNoticeDismiss} maxFontSizeMultiplier={1.2}>
+              Dismiss
+            </Text>
+          </TouchableOpacity>
+        </View>
+      )}
       {children}
     </AuthContext.Provider>
   );
 };
+
+/**
+ * The user-facing sentence for a link outcome, or null when the
+ * outcome needs no announcement (`noPendingLink`, `notSignedIn` —
+ * the latter simply means the trigger fired before the recovery
+ * sign-in the flow is waiting for).
+ */
+function linkNoticeMessage(outcome: LinkOutcome): string | null {
+  switch (outcome.status) {
+    case "linked":
+      return `Your ${outcome.provider === "google.com" ? "Google" : "Apple"} sign-in is now linked to this account.`;
+    case "alreadyResolved":
+    case "wrongAccount":
+    case "error":
+      return outcome.message;
+    default:
+      return null;
+  }
+}
 
 const styles = StyleSheet.create({
   failureContainer: {
@@ -296,6 +418,25 @@ const styles = StyleSheet.create({
   retryButtonText: {
     color: "white",
     fontSize: 16,
+    fontWeight: "bold",
+  },
+  linkNoticeBar: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    backgroundColor: "#424242",
+    paddingVertical: 8,
+    paddingHorizontal: 16,
+  },
+  linkNoticeText: {
+    color: "white",
+    fontSize: 13,
+    flex: 1,
+    paddingRight: 12,
+  },
+  linkNoticeDismiss: {
+    color: "white",
+    fontSize: 13,
     fontWeight: "bold",
   },
 });

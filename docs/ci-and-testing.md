@@ -24,15 +24,15 @@ npx expo export --platform android   # bundle smoke
 `npm test` chains the individual suites. Each suite also runs on its
 own:
 
-| Suite            | Command                   | What it covers                                                  |
-| ---------------- | ------------------------- | --------------------------------------------------------------- |
-| Config scenarios | `npm run test:config`     | Env/build configuration validation (node, `scripts/`)           |
-| API scenarios    | `npm run test:api`        | Typed API client + query layer against a mock transport         |
-| Gate scenarios   | `npm run test:gate`       | Version-gate policy against fake Remote Config sources          |
-| Auth scenarios   | `npm run test:auth`       | Auth lifecycle + account deletion, mocked Firebase              |
-| Links scenarios  | `npm run test:links`      | Deep-link pipeline + association-file config                    |
-| Jest render      | `npm run test:jest`       | jest-expo + React Native Testing Library render tests           |
-| Monitoring       | `npm run test:monitoring` | P0.6 scrubbing, classification, recovery, boundaries, telemetry |
+| Suite            | Command                   | What it covers                                                                            |
+| ---------------- | ------------------------- | ----------------------------------------------------------------------------------------- |
+| Config scenarios | `npm run test:config`     | Env/build configuration validation (node, `scripts/`)                                     |
+| API scenarios    | `npm run test:api`        | Typed API client + query layer against a mock transport                                   |
+| Gate scenarios   | `npm run test:gate`       | Version-gate policy against fake Remote Config sources                                    |
+| Auth scenarios   | `npm run test:auth`       | Auth lifecycle, provider sign-in/linking, provisioning, account deletion, mocked Firebase |
+| Links scenarios  | `npm run test:links`      | Deep-link pipeline + association-file config                                              |
+| Jest render      | `npm run test:jest`       | jest-expo + React Native Testing Library render tests                                     |
+| Monitoring       | `npm run test:monitoring` | P0.6 scrubbing, classification, recovery, boundaries, telemetry                           |
 
 The six `scripts/test-*.mjs` suites are plain-node scenario suites.
 They are not Jest tests and are not being ported to Jest; the two
@@ -120,6 +120,12 @@ The link scenario suite still checks its contents.
 - Mock at the seams the node suites already use (e.g.
   `versionGate/remoteConfig.ts`'s `RemoteConfigSource` shape) rather
   than mocking internals of the module under test.
+- Screen tests that need auth state use
+  `__tests__/helpers/mockAuthContext.ts` (import it first,
+  mock-prefixed): a stand-in `auth/AuthContext` module whose value
+  reads through getters into a mutable state object, so a test sets
+  the session/profile/server state it wants without the real
+  provider's Firebase and API wiring (P0.9).
 - RNTL v14 is async: `render` and `renderHook` return promises and
   `rerender` returns a promise — `await` all three. (P0.8)
 - `jest.mock` factories may only reference out-of-scope variables

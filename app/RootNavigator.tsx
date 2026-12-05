@@ -27,6 +27,7 @@ import {
 import { MainHighlightColor } from "../theme/colors";
 import type { RootStackParamList } from "./navigationTypes";
 import LoginScreen from "../features/auth/LoginScreen";
+import CompleteProfileScreen from "../features/auth/CompleteProfile";
 import CategoryScreen from "../features/catalog/CategoryScreen";
 import BeerScreen from "../features/catalog/BeerScreen";
 import CreatNewAccount from "../features/auth/CreateNewAccount";
@@ -125,6 +126,7 @@ export default function RootNavigator() {
         }}
       />
       <Stack.Screen name="CreateNewAccount" component={CreatNewAccount} />
+      <Stack.Screen name="CompleteProfile" component={CompleteProfileScreen} />
       <Stack.Screen name="Category" component={CategoryScreen} />
       <Stack.Screen name="Beer" component={BeerScreen} />
       <Stack.Screen name="Brewery" component={BreweryScreen} />

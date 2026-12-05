@@ -300,6 +300,20 @@ are preserved legacy behavior until their owning work package fixes them.
   throw in its catch, so callers cannot distinguish failure from
   success. The client layer's typed errors replace this pattern as
   endpoints migrate.
+- **D12 — `GET /api/userbyuid` could not answer "no profile yet"
+  (resolved in the P0.9 review, server-side).** The handler has a 404
+  for a missing row, but the auth middleware rejected a verified
+  identity with no row with 401 before the handler ran, so "profile
+  missing" and "token invalid" were indistinguishable to the client.
+  The server now passes a verified-but-rowless identity through for
+  this self-profile read only (all other routes unchanged), making
+  the contract three-valued: `200` + row (exists), `404` (verified,
+  no row for the token's own UID), `401` (token unverifiable). The
+  read remains bound to the token's UID and takes no UID input. The
+  profile loader's `missing` state and the provisioning read-back
+  disambiguation rely on this; see
+  `docs/auth-and-account-deletion.md` and the server repo's
+  `docs/profile-existence-contract.md`.
 
 ## Remaining legacy migration
 

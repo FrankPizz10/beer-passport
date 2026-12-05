@@ -41,7 +41,7 @@ function runScenario(overrides) {
     [
       "-e",
       `const m = require(${JSON.stringify(compiledModule)});` +
-        `console.log(JSON.stringify({ appEnv: m.config.appEnv, apiUrl: m.config.apiUrl }));`,
+        `console.log(JSON.stringify({ appEnv: m.config.appEnv, apiUrl: m.config.apiUrl, googleWebClientId: m.config.googleWebClientId ?? null }));`,
     ],
     { env: { PATH: process.env.PATH, ...env }, encoding: "utf8" },
   );
@@ -115,6 +115,22 @@ const scenarios = [
     },
     expectOk: false,
     expectOutput: "EXPO_PUBLIC_FIREBASE_EMULATOR",
+  },
+  {
+    name: "Google web client ID is optional and exposed when set (P0.9)",
+    overrides: {
+      EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID:
+        "1234567890-example.apps.googleusercontent.com",
+    },
+    expectOk: true,
+    expectOutput:
+      '"googleWebClientId":"1234567890-example.apps.googleusercontent.com"',
+  },
+  {
+    name: "configuration is valid with Google sign-in unconfigured (P0.9)",
+    overrides: {},
+    expectOk: true,
+    expectOutput: '"googleWebClientId":null',
   },
 ];
 

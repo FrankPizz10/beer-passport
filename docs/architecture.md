@@ -17,7 +17,8 @@ app/                     application composition (this package's work)
 features/<domain>/       screens, feature hooks, feature components
 api/                     typed API client, query client, schemas
 auth/                    Firebase identity: init, session, profile,
-                         provider, account deletion
+                         provider, provider sign-in + linking and
+                         profile provisioning (P0.9), account deletion
 versionGate/             Remote Config version policy (P0.3a)
 deepLinks/               the one inbound-link pipeline (P0.5)
 monitoring/              error reporting, boundaries, connectivity
@@ -34,20 +35,20 @@ docs/                    runbooks (api, auth, gate, links, monitoring,
 
 ## Folder ownership and dependency direction
 
-| Folder               | Owns                                                                                                              | May depend on                                                                                                                  |
-| -------------------- | ----------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------ |
-| `app/`               | Composition: providers, navigator, navigation types                                                               | Everything below (it is the composition root)                                                                                  |
-| `features/<domain>/` | That domain's screens and hooks (see the feature map below)                                                       | `api/`, `auth/` (context + pure modules), `deepLinks/` route types, `components/`, `theme/`, `shared/`, `Constants/`, `types/` |
-| `components/`        | Shared UI primitives used by 2+ features (`Badge`, `HomeButton`, `SimpleCard`)                                    | `theme/`, `shared/`, `types/`, `app/navigationTypes`                                                                           |
-| `api/`               | Transport (typed client), TanStack Query client/provider, cache lifecycle, Zod schemas, the frozen legacy helpers | `Constants/`, `auth/` token adapter seam, `monitoring/` reporting hook                                                         |
-| `auth/`              | Firebase initialization, session state machine, profile loader, `AuthProvider`, deletion orchestration + wiring   | `api/` (typed client), `Constants/`, `monitoring/`, `theme/` (provider fallback styling)                                       |
-| `versionGate/`       | Version policy evaluation + gate UI                                                                               | `Constants/`, `monitoring/` (telemetry), native Remote Config adapter                                                          |
-| `deepLinks/`         | Link parsing/validation, coordination, intake, delivery provider                                                  | `auth/` (session context), `versionGate/` (render state), `app/navigationTypes`                                                |
-| `monitoring/`        | Reporter + scrubbing + classification, error boundaries, connectivity, Sentry transport                           | `Constants/`; the Sentry SDK is imported ONLY in `monitoring/sentryTransport.ts`                                               |
-| `theme/`             | Palette constants, shared styles, theme token structure + provider                                                | `react-native` only                                                                                                            |
-| `shared/`            | Pure helpers with no domain owner (`utils.ts`)                                                                    | `types/`                                                                                                                       |
-| `Constants/`         | `env.ts`: Zod-validated `EXPO_PUBLIC_*` configuration                                                             | Nothing in the app                                                                                                             |
-| `types/`             | Shared type definitions                                                                                           | Nothing in the app                                                                                                             |
+| Folder               | Owns                                                                                                                                                                          | May depend on                                                                                                                  |
+| -------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------ |
+| `app/`               | Composition: providers, navigator, navigation types                                                                                                                           | Everything below (it is the composition root)                                                                                  |
+| `features/<domain>/` | That domain's screens and hooks (see the feature map below)                                                                                                                   | `api/`, `auth/` (context + pure modules), `deepLinks/` route types, `components/`, `theme/`, `shared/`, `Constants/`, `types/` |
+| `components/`        | Shared UI primitives used by 2+ features (`Badge`, `HomeButton`, `SimpleCard`)                                                                                                | `theme/`, `shared/`, `types/`, `app/navigationTypes`                                                                           |
+| `api/`               | Transport (typed client), TanStack Query client/provider, cache lifecycle, Zod schemas, the frozen legacy helpers                                                             | `Constants/`, `auth/` token adapter seam, `monitoring/` reporting hook                                                         |
+| `auth/`              | Firebase initialization, session state machine, profile loader, `AuthProvider`, provider sign-in/linking + provisioning orchestration (P0.9), deletion orchestration + wiring | `api/` (typed client), `Constants/`, `monitoring/`, `theme/` (provider fallback styling)                                       |
+| `versionGate/`       | Version policy evaluation + gate UI                                                                                                                                           | `Constants/`, `monitoring/` (telemetry), native Remote Config adapter                                                          |
+| `deepLinks/`         | Link parsing/validation, coordination, intake, delivery provider                                                                                                              | `auth/` (session context), `versionGate/` (render state), `app/navigationTypes`                                                |
+| `monitoring/`        | Reporter + scrubbing + classification, error boundaries, connectivity, Sentry transport                                                                                       | `Constants/`; the Sentry SDK is imported ONLY in `monitoring/sentryTransport.ts`                                               |
+| `theme/`             | Palette constants, shared styles, theme token structure + provider                                                                                                            | `react-native` only                                                                                                            |
+| `shared/`            | Pure helpers with no domain owner (`utils.ts`)                                                                                                                                | `types/`                                                                                                                       |
+| `Constants/`         | `env.ts`: Zod-validated `EXPO_PUBLIC_*` configuration                                                                                                                         | Nothing in the app                                                                                                             |
+| `types/`             | Shared type definitions                                                                                                                                                       | Nothing in the app                                                                                                             |
 
 Rules that keep the graph acyclic and reviewable:
 
@@ -60,11 +61,16 @@ Rules that keep the graph acyclic and reviewable:
   implementations.** Shared navigation types in `app/navigationTypes.ts`
   are a type-only dependency for deep links, features and shared components.
 - **Pure modules stay pure.** `auth/session.ts`, `auth/profile.ts`,
-  `auth/deletion.ts`, `deepLinks/parse.ts`, `deepLinks/coordinator.ts`,
-  `versionGate/policy.ts`, `monitoring/classify.ts` and friends take
-  injected dependencies and import no React Native / Firebase code —
-  that is what lets the node suites in `scripts/` exercise them
-  headlessly. Do not add platform imports to them.
+  `auth/deletion.ts`, `auth/providers.ts` (P0.9),
+  `auth/provisioning.ts` (P0.9), `deepLinks/parse.ts`,
+  `deepLinks/coordinator.ts`, `versionGate/policy.ts`,
+  `monitoring/classify.ts` and friends take injected dependencies
+  and import no React Native / Firebase code — that is what lets
+  the node suites in `scripts/` exercise them headlessly. Do not
+  add platform imports to them. Native SDKs (Google Sign-In, Apple
+  authentication) are loaded only inside the wiring adapters
+  (`auth/providersClient.ts`), lazily, so binaries without the
+  native modules degrade instead of crashing.
 - **App runtime config is read through `Constants/env.ts`.** Expo build
   config and test tooling resolve their own environment inputs.
 
@@ -72,7 +78,7 @@ Rules that keep the graph acyclic and reviewable:
 
 | Feature                 | Contents                                                                                         |
 | ----------------------- | ------------------------------------------------------------------------------------------------ |
-| `features/auth/`        | `LoginScreen`, `CreateNewAccount`                                                                |
+| `features/auth/`        | `LoginScreen`, `CreateNewAccount`, `CompleteProfile` (P0.9)                                      |
 | `features/home/`        | `HomeScreen`, `BottomTabNavigator` (the tab shell)                                               |
 | `features/account/`     | `ProfileScreen`, `AccountScreen`, `DeleteAccountButton`                                          |
 | `features/catalog/`     | `CategoryScreen`, `BeerScreen`, `BreweryScreen`                                                  |
@@ -236,7 +242,10 @@ Adding, say, a "breweries near me" screen:
 - **`auth/AuthContext.tsx` `checkUserExists`** still posts to
   `/userexists/` with a raw `fetch` (the endpoint predates the typed
   client's contract; see the discrepancy list in
-  `docs/api-and-data.md`).
+  `docs/api-and-data.md`). Since P0.9 its only consumer is the
+  signup screen's availability check; the login screen's preflight
+  use was removed (it gated identity on API reachability and leaked
+  account existence — see `docs/auth-and-account-deletion.md`).
 
 ## Extension rules
 

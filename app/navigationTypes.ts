@@ -7,6 +7,7 @@ export type RootStackParamList = {
   Beer: { beer_id: number };
   Brewery: { brewery_id: number };
   CreateNewAccount: undefined;
+  CompleteProfile: undefined;
   YourBeers: undefined;
   SearchBeers: undefined;
   YourBadges: undefined;
@@ -44,6 +45,11 @@ export type BreweryProps = NativeStackScreenProps<
 export type CreateAccountProps = NativeStackScreenProps<
   RootStackParamList,
   "CreateNewAccount"
+>;
+
+export type CompleteProfileProps = NativeStackScreenProps<
+  RootStackParamList,
+  "CompleteProfile"
 >;
 
 export type YourBeersProps = NativeStackScreenProps<

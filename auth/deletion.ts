@@ -63,10 +63,12 @@
  *
  * Firebase may refuse identity deletion with
  * `auth/requires-recent-login`. That is its own state: the user
- * re-authenticates with their existing email/password credential and
- * the flow resumes at the identity step. If deletion still demands a
- * recent login after a successful re-authentication, the flow ends in
- * a terminal `failed` state with support guidance instead of looping.
+ * re-authenticates — with their email/password credential, or, for
+ * an account without one, with a fresh credential from its social
+ * provider (P0.9 review finding 3) — and the flow resumes at the
+ * identity step. If deletion still demands a recent login after a
+ * successful re-authentication, the flow ends in a terminal `failed`
+ * state with support guidance instead of looping.
  *
  * **Single-flight (P1 review fix).** Every public entry point
  * (`start`, `retry`, `reauthenticateAndResume`) holds a synchronous
@@ -119,8 +121,33 @@ export interface AccountDeletionDeps {
   ): Promise<void>;
   /** Whether `expectedUid` has an email/password credential. */
   hasPasswordProvider(expectedUid: string): boolean;
+  /**
+   * Re-authenticate `expectedUid` with a fresh credential from one
+   * of its social providers (P0.9 review finding 3). The wiring runs
+   * the provider's native flow and re-authenticates the CURRENT user
+   * with the resulting credential. Rejects with `provider/cancelled`
+   * when the user backs out of the provider sheet (a resumable
+   * cancellation, not a failure), with `auth/session-changed` when
+   * the live session is no longer `expectedUid`, and with Firebase
+   * codes (e.g. `auth/user-mismatch`) when the provider account
+   * presented is not the account being deleted.
+   */
+  reauthenticateWithProvider?(
+    expectedUid: string,
+    provider: DeletionReauthProvider,
+  ): Promise<void>;
+  /**
+   * The social provider `expectedUid` can re-authenticate with, or
+   * null when it has none. Consulted only when the account has no
+   * email/password credential (the password path stays the default
+   * for accounts that have one).
+   */
+  reauthProvider?(expectedUid: string): DeletionReauthProvider | null;
   stageStore: DeletionStageStore;
 }
+
+/** The social providers deletion re-authentication can use. */
+export type DeletionReauthProvider = "google.com" | "apple.com";
 
 export type DeletionState =
   | { status: "idle" }
@@ -161,8 +188,15 @@ export type DeletionState =
    * Firebase requires a recent login before it will delete the
    * identity. The backend step is already complete at this point.
    * `message` carries the last re-authentication error, if any.
+   * `provider` is null for email/password re-authentication, or the
+   * social provider the user must re-authenticate with when the
+   * account has no password credential.
    */
-  | { status: "requiresReauthentication"; message: string | null }
+  | {
+      status: "requiresReauthentication";
+      message: string | null;
+      provider: DeletionReauthProvider | null;
+    }
   /**
    * Backend data is deleted but the Firebase identity still exists.
    * Retryable; retry resumes at the identity step only.
@@ -176,6 +210,14 @@ export type DeletionState =
   | { status: "complete" };
 
 const REQUIRES_RECENT_LOGIN = "auth/requires-recent-login";
+
+/**
+ * The provider adapters' cancellation code (the same string
+ * `auth/providers.ts` exports as PROVIDER_CANCELLED_CODE; repeated
+ * here so this module stays dependency-free). The wiring rethrows
+ * it unchanged from the provider re-authentication dependency.
+ */
+const PROVIDER_CANCELLED_CODE = "provider/cancelled";
 
 /** Thrown by the wiring when its own point-of-operation UID check fails. */
 export const SESSION_CHANGED_CODE = "auth/session-changed";
@@ -516,7 +558,83 @@ export class AccountDeletionFlow {
           error,
           "Re-authentication failed. Check your password and try again.",
         ),
+        provider: null,
       });
+      return;
+    }
+    this.reauthAttempted = true;
+    await this.deleteIdentityStep();
+  }
+
+  /**
+   * Re-authenticate with a social provider (Google or Apple) and
+   * resume at the identity step. Only valid in the
+   * `requiresReauthentication` state that names a provider. The same
+   * guarantees as the password path apply: single-flight, UID
+   * binding before and after, and cancellation of the provider sheet
+   * simply returns to the prompt with the resumable state intact.
+   */
+  async reauthenticateWithProviderAndResume(
+    provider: DeletionReauthProvider,
+  ): Promise<void> {
+    if (
+      this.inFlight ||
+      this.busy ||
+      this.state.status !== "requiresReauthentication" ||
+      this.state.provider !== provider
+    )
+      return;
+    this.inFlight = true;
+    try {
+      await this.runReauthenticateWithProvider(provider);
+    } finally {
+      this.inFlight = false;
+    }
+  }
+
+  private async runReauthenticateWithProvider(
+    provider: DeletionReauthProvider,
+  ): Promise<void> {
+    const uid = this.uid;
+    if (!uid || !this.deps.reauthenticateWithProvider) return;
+    // UID binding: never re-authenticate a different (or signed-out)
+    // session than the one that initiated the deletion.
+    if (!this.sessionMatches(uid)) {
+      this.abortSessionChanged(true);
+      return;
+    }
+    try {
+      await this.deps.reauthenticateWithProvider(uid, provider);
+    } catch (error) {
+      if (isSessionChangedError(error)) {
+        this.abortSessionChanged(true);
+        return;
+      }
+      if (errorCode(error) === PROVIDER_CANCELLED_CODE) {
+        // The user backed out of the provider sheet: nothing was
+        // attempted against the identity, the backend step stays
+        // complete, and the prompt simply re-renders.
+        this.setState({
+          status: "requiresReauthentication",
+          message: null,
+          provider,
+        });
+        return;
+      }
+      this.setState({
+        status: "requiresReauthentication",
+        message: errorMessage(
+          error,
+          "Re-authentication did not finish. Please try again.",
+        ),
+        provider,
+      });
+      return;
+    }
+    // The provider flow could have resolved against a session that
+    // changed underneath it; verify before the destructive step.
+    if (!this.sessionMatches(uid)) {
+      this.abortSessionChanged(true);
       return;
     }
     this.reauthAttempted = true;
@@ -554,12 +672,26 @@ export class AccountDeletionFlow {
           // do not loop. Terminal, with guidance.
           this.setState({ status: "failed", message: SUPPORT_GUIDANCE });
         } else if (this.deps.hasPasswordProvider(uid)) {
-          this.setState({ status: "requiresReauthentication", message: null });
+          this.setState({
+            status: "requiresReauthentication",
+            message: null,
+            provider: null,
+          });
         } else {
-          // No email/password credential to re-authenticate with
-          // (e.g. a federated-only account). The client cannot complete
-          // this step; say so plainly instead of spinning.
-          this.setState({ status: "failed", message: SUPPORT_GUIDANCE });
+          // No email/password credential: a social-provider account
+          // re-authenticates with its provider instead (finding 3),
+          // when the wiring supports it. Only an account with NO
+          // re-authentication path at all ends terminally here.
+          const provider = this.deps.reauthProvider?.(uid) ?? null;
+          if (provider && this.deps.reauthenticateWithProvider) {
+            this.setState({
+              status: "requiresReauthentication",
+              message: null,
+              provider,
+            });
+          } else {
+            this.setState({ status: "failed", message: SUPPORT_GUIDANCE });
+          }
         }
         return;
       }
