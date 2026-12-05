@@ -1,0 +1,120 @@
+/**
+ * Button (P0.10): the shared action primitive.
+ *
+ * Variants map to semantic color roles — the app historically uses
+ * two action colors, and both stay available without a design
+ * decision: `primary` is the brand red (version-gate actions),
+ * `highlight` is the brand navy (in-app primary actions, headers),
+ * `danger` is the destructive red, and `ghost` is a text-only
+ * action in the title color. All sizing comes from tokens,
+ * including the 48pt minimum touch target the gate screens
+ * established as the accessibility contract.
+ *
+ * States:
+ * - `loading`: shows an ActivityIndicator in the variant's text
+ *   color, blocks presses, and reports `busy` + `disabled`
+ *   accessibility state (the gate's "check again" behavior).
+ * - `disabled`: blocks presses and reports the disabled state.
+ *   There is deliberately NO disabled visual treatment: the app
+ *   has never had one, and inventing an opacity/color here would
+ *   be a design decision (docs/architecture.md).
+ */
+import React from "react";
+import {
+  ActivityIndicator,
+  StyleSheet,
+  TouchableOpacity,
+  type StyleProp,
+  type ViewStyle,
+} from "react-native";
+import { useTheme } from "../theme/ThemeProvider";
+import type { ThemeColors } from "../theme/theme";
+import { AppText } from "./AppText";
+
+export type ButtonVariant = "primary" | "highlight" | "danger" | "ghost";
+
+const VARIANT_COLORS: Record<
+  ButtonVariant,
+  { background: keyof ThemeColors | null; text: keyof ThemeColors }
+> = {
+  primary: { background: "primary", text: "primaryText" },
+  highlight: { background: "highlight", text: "highlightText" },
+  danger: { background: "danger", text: "dangerText" },
+  ghost: { background: null, text: "title" },
+};
+
+interface ButtonProps {
+  variant?: ButtonVariant;
+  label: string;
+  onPress: () => void;
+  disabled?: boolean;
+  loading?: boolean;
+  /** Required: every action carries an explicit accessible label. */
+  accessibilityLabel: string;
+  /** Label announced while `loading` (defaults to accessibilityLabel). */
+  loadingAccessibilityLabel?: string;
+  /** Layout overrides only (margins, width); colors/sizing are tokens. */
+  style?: StyleProp<ViewStyle>;
+}
+
+export function Button({
+  variant = "primary",
+  label,
+  onPress,
+  disabled = false,
+  loading = false,
+  accessibilityLabel,
+  loadingAccessibilityLabel,
+  style,
+}: ButtonProps) {
+  const theme = useTheme();
+  const colors = VARIANT_COLORS[variant];
+  const inactive = disabled || loading;
+
+  return (
+    <TouchableOpacity
+      style={[
+        styles.base,
+        {
+          minHeight: theme.sizing.minTouchTarget,
+          paddingHorizontal: theme.spacing.xxxl,
+          paddingVertical: theme.spacing.lg,
+          borderRadius: theme.radii.md,
+        },
+        colors.background !== null
+          ? { backgroundColor: theme.colors[colors.background] }
+          : null,
+        style,
+      ]}
+      onPress={onPress}
+      disabled={inactive}
+      accessibilityRole="button"
+      accessibilityLabel={
+        loading ? loadingAccessibilityLabel : accessibilityLabel
+      }
+      accessibilityState={{ disabled: inactive, busy: loading }}
+    >
+      {loading ? (
+        // No label on the spinner itself: the button's label (the
+        // loading label while busy) plus its busy state announce
+        // the state once, not twice.
+        <ActivityIndicator color={theme.colors[colors.text]} />
+      ) : (
+        <AppText
+          variant="button"
+          color={colors.text}
+          weight={variant === "ghost" ? "semibold" : "bold"}
+        >
+          {label}
+        </AppText>
+      )}
+    </TouchableOpacity>
+  );
+}
+
+const styles = StyleSheet.create({
+  base: {
+    alignItems: "center",
+    justifyContent: "center",
+  },
+});

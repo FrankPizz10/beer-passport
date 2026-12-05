@@ -1,27 +1,70 @@
 /**
- * ThemeProvider (P0.8 skeleton; P0.10 owns the full system).
+ * ThemeProvider (P0.10): the single place the active theme is
+ * selected for the whole tree.
  *
- * Establishes the consumption boundary for theme tokens: components
- * below this provider read the theme via useTheme(). Today the
- * provider is a deliberate passthrough — it supplies `currentTheme`
- * (the legacy palette, role-mapped in theme/theme.ts) and renders its
- * children unchanged, so appearance is exactly what it was before the
- * boundary existed. P0.10 will grow this into the real system
- * (token sets, variants, accessibility states) behind the same hook.
+ * Components below this provider read the resolved theme via
+ * useTheme() and the resolved appearance via useAppearanceMode();
+ * they consume semantic roles only and never branch on appearance
+ * themselves. That is what makes a future dark appearance a
+ * provider-level change instead of a screen-level one.
+ *
+ * Resolution today: the `appearance` prop, defaulting to "light".
+ * The app entry (app/AppProviders.tsx) passes nothing, so the app
+ * renders exactly the light appearance it always has. Two future
+ * inputs are documented in docs/architecture.md ("Activating dark
+ * appearance") and deliberately NOT wired here yet, because both
+ * are product decisions: the device appearance (React Native
+ * Appearance / useColorScheme) and a persisted user preference.
+ * When one is approved, it is resolved HERE and passed as the
+ * `appearance` prop; no screen changes.
  */
-import React, { createContext, useContext, type ReactNode } from "react";
-import { currentTheme, type Theme } from "./theme";
+import React, {
+  createContext,
+  useContext,
+  useMemo,
+  type ReactNode,
+} from "react";
+import { lightTheme, themes, type AppearanceMode, type Theme } from "./theme";
 
-const ThemeContext = createContext<Theme>(currentTheme);
+interface ThemeContextValue {
+  theme: Theme;
+  mode: AppearanceMode;
+}
 
-export function ThemeProvider({ children }: { children: ReactNode }) {
+const ThemeContext = createContext<ThemeContextValue>({
+  theme: lightTheme,
+  mode: "light",
+});
+
+interface ThemeProviderProps {
+  /**
+   * The appearance to resolve. Defaults to "light" — the app's
+   * only approved appearance today. "dark" resolves the structural
+   * dark theme (placeholder values, NOT an approved palette; see
+   * theme/theme.ts) and exists so the selection path is real and
+   * tested before any dark design work lands.
+   */
+  appearance?: AppearanceMode;
+  children: ReactNode;
+}
+
+export function ThemeProvider({
+  appearance = "light",
+  children,
+}: ThemeProviderProps) {
+  const value = useMemo<ThemeContextValue>(
+    () => ({ theme: themes[appearance], mode: appearance }),
+    [appearance],
+  );
   return (
-    <ThemeContext.Provider value={currentTheme}>
-      {children}
-    </ThemeContext.Provider>
+    <ThemeContext.Provider value={value}>{children}</ThemeContext.Provider>
   );
 }
 
 export function useTheme(): Theme {
-  return useContext(ThemeContext);
+  return useContext(ThemeContext).theme;
+}
+
+export function useAppearanceMode(): AppearanceMode {
+  return useContext(ThemeContext).mode;
 }
