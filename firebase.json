@@ -1,12 +1,15 @@
 {
+  "$schema": "./node_modules/@react-native-firebase/app/firebase-schema.json",
   "emulators": {
-    "auth": {
-      "port": 9099,
-      "host": "0.0.0.0"
-    },
-    "ui": {
-      "enabled": true
-    },
-    "singleProjectMode": true
+    "auth": { "host": "0.0.0.0", "port": 9099 },
+    "singleProjectMode": true,
+    "ui": { "enabled": true }
+  },
+  "react-native": {
+    "analytics_idfv_collection_enabled": false,
+    "google_analytics_adid_collection_enabled": false,
+    "google_analytics_automatic_screen_reporting_enabled": false,
+    "google_analytics_registration_with_ad_network_enabled": false,
+    "google_analytics_ssaid_collection_enabled": false
   }
 }

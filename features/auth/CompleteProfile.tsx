@@ -17,6 +17,7 @@ import { providerSignInFlow } from "../../auth/providersClient";
 import { provisionProfileWithApi } from "../../auth/provisioningClient";
 import { MainHighlightColor } from "../../theme/colors";
 import { ProfanityMatcher } from "./CreateNewAccount";
+import { analytics } from "../../analytics";
 
 /**
  * Profile completion (P0.9).
@@ -110,6 +111,9 @@ const CompleteProfileScreen = (props: CompleteProfileProps) => {
       switch (outcome.status) {
         case "created":
         case "alreadyExisted":
+          // P0.11: the profile now exists — completion succeeded.
+          // Conflict/rejected/failed outcomes log nothing.
+          analytics.log("profile_completed");
           await providerSignInFlow.clearPendingProvisioning();
           // Force a fresh profile load even though the loader's
           // current state for this UID is `missing` (a plain retry

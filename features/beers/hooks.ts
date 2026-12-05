@@ -10,6 +10,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "../../api";
 import { useAuthUid } from "../../api/auth";
+import { analytics } from "../../analytics";
 import { createBeersApi } from "./api";
 import {
   removeUserBeerMutationOptions,
@@ -56,16 +57,40 @@ export function useUserBeer(beerId: number) {
  * Optimistic behavior and invalidation follow the policy documented in
  * `features/beers/mutations.ts`: only the user's own row is ever
  * optimistic; badges/stamps/completion are server-authoritative.
+ *
+ * P0.11: the factory's `onSuccess` is composed with a `beer_logged`
+ * event (source `beer_screen` — the Beer screen is the only call
+ * site today). The event fires only after the server confirms the
+ * row; an optimistic update or a failed mutation logs nothing. The
+ * parameter carries the source only — never the beer, the user, or
+ * the row.
  */
 export function useSetUserBeer() {
   const queryClient = useQueryClient();
   const uid = useAuthUid() ?? SIGNED_OUT_UID;
-  return useMutation(setUserBeerMutationOptions(beersApi, queryClient, uid));
+  const options = setUserBeerMutationOptions(beersApi, queryClient, uid);
+  return useMutation({
+    ...options,
+    onSuccess: (data, input) => {
+      options.onSuccess(data, input);
+      analytics.log("beer_logged", { source: "beer_screen" });
+    },
+  });
 }
 
-/** The un-try mutation (DELETE /api/userbeers/:beer_id). */
+/**
+ * The un-try mutation (DELETE /api/userbeers/:beer_id). P0.11: same
+ * rule as above — `beer_unlogged` fires only on server-confirmed
+ * success.
+ */
 export function useRemoveUserBeer() {
   const queryClient = useQueryClient();
   const uid = useAuthUid() ?? SIGNED_OUT_UID;
-  return useMutation(removeUserBeerMutationOptions(beersApi, queryClient, uid));
+  const options = removeUserBeerMutationOptions(beersApi, queryClient, uid);
+  return useMutation({
+    ...options,
+    onSuccess: () => {
+      analytics.log("beer_unlogged", { source: "beer_screen" });
+    },
+  });
 }

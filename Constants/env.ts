@@ -83,6 +83,16 @@ const envSchema = z.object({
    * it outside development builds.
    */
   crashTest: z.enum(["true", "false"]).optional(),
+  /**
+   * Firebase Analytics kill-switch / DebugView override (P0.11).
+   * Optional: when unset, collection follows the build — on in
+   * preview/production, off in development. The literal "false"
+   * disables collection in every build; the literal "true" enables
+   * it even in a development build (the DebugView override for
+   * validating events on a rebuilt dev client). It is a plain
+   * on/off flag, never a secret. See docs/analytics.md.
+   */
+  analyticsEnabled: z.enum(["true", "false"]).optional(),
 });
 
 type EnvInput = z.infer<typeof envSchema>;
@@ -103,6 +113,7 @@ const rawEnv = {
   sentryDsn: process.env.EXPO_PUBLIC_SENTRY_DSN,
   crashTest: process.env.EXPO_PUBLIC_CRASH_TEST,
   googleWebClientId: process.env.EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID,
+  analyticsEnabled: process.env.EXPO_PUBLIC_ANALYTICS_ENABLED,
 };
 
 /** Maps each schema field back to the environment variable that feeds it. */
@@ -122,6 +133,7 @@ const variableNames: Record<keyof typeof rawEnv, string> = {
   sentryDsn: "EXPO_PUBLIC_SENTRY_DSN",
   crashTest: "EXPO_PUBLIC_CRASH_TEST",
   googleWebClientId: "EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID",
+  analyticsEnabled: "EXPO_PUBLIC_ANALYTICS_ENABLED",
 };
 
 function urlOrigin(value: string): string {
@@ -275,6 +287,19 @@ export const config = {
    * Google sign-in only. Read only by `auth/providersClient.ts`.
    */
   googleWebClientId: parsed.googleWebClientId,
+  /**
+   * Firebase Analytics collection flag (P0.11): `true` when
+   * `EXPO_PUBLIC_ANALYTICS_ENABLED` is the literal "true", `false`
+   * when it is the literal "false", `undefined` when unset (the
+   * default build-follows policy applies). Read only by
+   * `analytics/index.ts`.
+   */
+  analyticsEnabled:
+    parsed.analyticsEnabled === "true"
+      ? true
+      : parsed.analyticsEnabled === "false"
+        ? false
+        : undefined,
 } as const;
 
 export type AppConfig = typeof config;

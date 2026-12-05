@@ -24,17 +24,18 @@ npx expo export --platform android   # bundle smoke
 `npm test` chains the individual suites. Each suite also runs on its
 own:
 
-| Suite            | Command                   | What it covers                                                                            |
-| ---------------- | ------------------------- | ----------------------------------------------------------------------------------------- |
-| Config scenarios | `npm run test:config`     | Env/build configuration validation (node, `scripts/`)                                     |
-| API scenarios    | `npm run test:api`        | Typed API client + query layer against a mock transport                                   |
-| Gate scenarios   | `npm run test:gate`       | Version-gate policy against fake Remote Config sources                                    |
-| Auth scenarios   | `npm run test:auth`       | Auth lifecycle, provider sign-in/linking, provisioning, account deletion, mocked Firebase |
-| Links scenarios  | `npm run test:links`      | Deep-link pipeline + association-file config                                              |
-| Jest render      | `npm run test:jest`       | jest-expo + React Native Testing Library render tests                                     |
-| Monitoring       | `npm run test:monitoring` | P0.6 scrubbing, classification, recovery, boundaries, telemetry                           |
+| Suite            | Command                   | What it covers                                                                                                                   |
+| ---------------- | ------------------------- | -------------------------------------------------------------------------------------------------------------------------------- |
+| Config scenarios | `npm run test:config`     | Env/build configuration validation (node, `scripts/`)                                                                            |
+| API scenarios    | `npm run test:api`        | Typed API client + query layer against a mock transport                                                                          |
+| Gate scenarios   | `npm run test:gate`       | Version-gate policy against fake Remote Config sources                                                                           |
+| Auth scenarios   | `npm run test:auth`       | Auth lifecycle, provider sign-in/linking, provisioning, account deletion, mocked Firebase                                        |
+| Links scenarios  | `npm run test:links`      | Deep-link pipeline + association-file config                                                                                     |
+| Jest render      | `npm run test:jest`       | jest-expo + React Native Testing Library render tests                                                                            |
+| Monitoring       | `npm run test:monitoring` | P0.6 scrubbing, classification, recovery, boundaries, telemetry                                                                  |
+| Analytics        | `npm run test:analytics`  | P0.11 closed taxonomy, parameter scrubbing, disabled/no-op behavior, screen dedupe, enabled policy, native-transport degradation |
 
-The six `scripts/test-*.mjs` suites are plain-node scenario suites.
+The seven `scripts/test-*.mjs` suites are plain-node scenario suites.
 They are not Jest tests and are not being ported to Jest; the two
 systems coexist (see "Jest conventions").
 

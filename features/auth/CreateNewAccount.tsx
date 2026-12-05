@@ -30,6 +30,7 @@ import {
   providerSignInFlow,
 } from "../../auth/providersClient";
 import type { SocialProviderId } from "../../auth/providers";
+import { analytics } from "../../analytics";
 
 export const ProfanityMatcher = new RegExpMatcher({
   ...englishDataset.build(),
@@ -156,6 +157,9 @@ const CreateNewAccount = (props: CreateAccountProps) => {
         email,
         password,
       );
+      // P0.11: the identity was created; the method is logged here,
+      // the profile completion below. A failed create logs nothing.
+      analytics.log("sign_up", { method: "password" });
       const userUID = userCredentials.user.uid;
       const outcome = await provisionProfileWithApi({
         uid: userUID,
@@ -164,6 +168,8 @@ const CreateNewAccount = (props: CreateAccountProps) => {
         age: parseInt(age),
       });
       if (outcome.status === "created" || outcome.status === "alreadyExisted") {
+        // P0.11: the profile now exists (provisioned here, inline).
+        analytics.log("profile_completed");
         //sendEmailVerification(userCredentials.user);
         setCreateUser(userCredentials.user);
         // The profile loader may already hold a `missing` result for
@@ -210,6 +216,15 @@ const CreateNewAccount = (props: CreateAccountProps) => {
           : await providerSignInFlow.signInWithApple();
       switch (outcome.status) {
         case "signedIn":
+          // P0.11: success only, method only — same rule as the
+          // login screen: a profile-less identity is a first
+          // sign-up, an existing profile is a return sign-in.
+          analytics.log(
+            outcome.profileStatus === "missing" ? "sign_up" : "login",
+            {
+              method: provider === "google.com" ? "google" : "apple",
+            },
+          );
           // New identity without a profile: the flow captured the
           // provisioning context; completion collects user_name and
           // age. An existing profile enters the app directly.

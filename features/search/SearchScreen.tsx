@@ -1,4 +1,4 @@
-import React, { useCallback, useState } from "react";
+import React, { useCallback, useEffect, useRef, useState } from "react";
 import {
   StyleSheet,
   View,
@@ -23,6 +23,7 @@ import { BackgroundColor, MainHighlightColor } from "../../theme/colors";
 import { config } from "../../Constants/env";
 import { auth } from "../../auth/firebase";
 import SimpleCard from "../../components/SimpleCard";
+import { analytics } from "../../analytics";
 
 const SearchScreen = (props: SearchBeersProps) => {
   const navigation = useNavigation<(typeof props)["navigation"]>();
@@ -37,6 +38,21 @@ const SearchScreen = (props: SearchBeersProps) => {
   >([] as BasicBrewery[]);
   const [categories, setCategories] = useState<Category[]>([] as Category[]);
   const [searchInput, setSearchInput] = useState("");
+
+  // P0.11: one `search_performed` event per search session — when
+  // the query transitions from empty to non-empty. The query text,
+  // result counts, and result contents are never logged; the event
+  // carries no parameters at all. Clearing the query re-arms it so
+  // the next search logs again.
+  const searchWasEmptyRef = useRef(true);
+  useEffect(() => {
+    if (searchInput.length > 0 && searchWasEmptyRef.current) {
+      searchWasEmptyRef.current = false;
+      analytics.log("search_performed");
+    } else if (searchInput.length === 0) {
+      searchWasEmptyRef.current = true;
+    }
+  }, [searchInput]);
 
   const dismissKeyboard = () => {
     Keyboard.dismiss();

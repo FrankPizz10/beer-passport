@@ -42,7 +42,10 @@
  *     It must be inside both the gate and the NavigationContainer.
  */
 import React, { type ReactNode } from "react";
-import { NavigationContainer } from "@react-navigation/native";
+import {
+  NavigationContainer,
+  useNavigationContainerRef,
+} from "@react-navigation/native";
 import { ThemeProvider } from "../theme";
 import { QueryProvider } from "../api/QueryProvider";
 import {
@@ -54,8 +57,46 @@ import { ConnectivityProvider } from "../monitoring/connectivity";
 import { CrashTestTrigger } from "../monitoring/CrashTestTrigger";
 import { VersionGate } from "../versionGate/VersionGate";
 import { AuthProvider } from "../auth/AuthContext";
+import { analytics } from "../analytics";
+import { getActiveRouteName } from "../analytics/navigation";
+import type { RootStackParamList } from "./navigationTypes";
 
 export default function AppProviders({ children }: { children: ReactNode }) {
+  // P0.11: the ONE screen-view listener. It lives on the
+  // NavigationContainer because the container is the only object
+  // that emits navigation state changes (see
+  // `analytics/navigation.ts` for why it cannot live in
+  // RootNavigator). `onReady` logs the initial screen from the
+  // container ref; every `onStateChange` resolves the newly focused
+  // route from the state it receives, via the pure
+  // `getActiveRouteName` helper (deepest focused route, so tab
+  // switches inside BottomTabNavigator are covered).
+  // `analytics.logScreen` dedupes consecutive identical names and
+  // drops names outside the closed route allowlist, so a duplicate
+  // or unknown route can never produce a duplicate or stray
+  // `screen_view`. Fire-and-forget: it never blocks navigation.
+  // The container deliberately still receives NO `linking` prop.
+  const navigationRef = useNavigationContainerRef<RootStackParamList>();
+  const logInitialScreen = () => {
+    if (!navigationRef.isReady()) return;
+    const route = navigationRef.getCurrentRoute();
+    if (route?.name) {
+      analytics.logScreen(route.name);
+    }
+  };
+  const logStateChange = (
+    state: Parameters<
+      NonNullable<
+        React.ComponentProps<typeof NavigationContainer>["onStateChange"]
+      >
+    >[0],
+  ) => {
+    const name = getActiveRouteName(state);
+    if (name !== undefined) {
+      analytics.logScreen(name);
+    }
+  };
+
   return (
     <ThemeProvider>
       <QueryProvider>
@@ -74,7 +115,11 @@ export default function AppProviders({ children }: { children: ReactNode }) {
               <AppErrorBoundary boundaryName="app">
                 <CrashTestTrigger />
                 <AuthProvider>
-                  <NavigationContainer>
+                  <NavigationContainer
+                    ref={navigationRef}
+                    onReady={logInitialScreen}
+                    onStateChange={logStateChange}
+                  >
                     <DeepLinkProvider>{children}</DeepLinkProvider>
                   </NavigationContainer>
                 </AuthProvider>

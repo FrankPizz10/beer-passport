@@ -28,6 +28,7 @@ import { auth } from "../../auth/firebase";
 import { standardStyles } from "../../theme/styles";
 import Badge from "../../components/Badge";
 import SimpleCard from "../../components/SimpleCard";
+import { analytics } from "../../analytics";
 
 const OtherUserScreen = (props: FriendProfileProps) => (
   <FriendProfile key={props.route.params.friend_id} {...props} />
@@ -105,6 +106,9 @@ const FriendProfile = (props: FriendProfileProps) => {
 
   const handleAddFriend = async () => {
     await addFriend(props.route.params.friend_id);
+    // P0.11: the request was sent (the await resolved). No params:
+    // never the friend's id, name, or profile.
+    analytics.log("friend_request_sent");
     setIsFriend(true);
   };
 
