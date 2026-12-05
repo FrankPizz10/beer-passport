@@ -88,14 +88,18 @@ function compileModules() {
 
 // ---------- fixtures ----------
 
+function encodeFixtureSegment(value) {
+  return Buffer.from(JSON.stringify(value)).toString("base64url");
+}
+
 const PLANTED = {
   email: "frank.test@example.com",
   bearer: "SECRET_BEARER_TOKEN_123",
   // Build a JWT-shaped fake at runtime so secret scanners do not mistake
   // this scrubber test fixture for a credential committed to source.
   jwt: [
-    Buffer.from(JSON.stringify({ alg: "HS256", typ: "JWT" })).toString("base64url"),
-    Buffer.from(JSON.stringify({ sub: "test-fixture", scope: "fixture" })).toString("base64url"),
+    encodeFixtureSegment({ alg: "HS256", typ: "JWT" }),
+    encodeFixtureSegment({ sub: "test-fixture", scope: "fixture" }),
     "fixture-signature",
   ].join("."),
   uid: "firebase-uid-9f8e7d6c5b",
