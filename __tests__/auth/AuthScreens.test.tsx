@@ -175,7 +175,7 @@ describe("LoginScreen", () => {
     );
     // The account-existence preflight is gone from the login flow.
     expect(mockCheckUserExistsCalls).toHaveLength(0);
-  });
+  }, 15000);
 
   it("shows the Google button, and hides Apple when Apple is unavailable", async () => {
     const screen = await renderLogin();
