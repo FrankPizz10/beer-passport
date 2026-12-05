@@ -26,6 +26,9 @@
       "environment": "production",
       "channel": "production",
       "autoIncrement": true,
+      "ios": {
+        "image": "macos-sequoia-15.6-xcode-26.2"
+      },
       "env": {
         "EXPO_PUBLIC_APP_ENV": "production"
       }
