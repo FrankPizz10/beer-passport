@@ -67,7 +67,7 @@
     "updates": {
       "url": "https://u.expo.dev/451c62c3-bd28-4fc1-8724-1571c640478c"
     },
-    "userInterfaceStyle": "light",
+    "userInterfaceStyle": "automatic",
     "version": "1.0.12",
     "web": {
       "favicon": "./assets/BeerIcon.png"

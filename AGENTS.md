@@ -121,10 +121,12 @@ the hub rules and Frank's direct instructions win.
   never imports `theme/colors.ts` constants, `theme/styles.ts`, or
   `theme/palette.ts` (palette is theme-internal), and never writes
   raw color literals. Primitive props take token keys, not raw
-  values. The app resolves the light appearance only; the dark
-  theme's values are structural placeholders, NOT an approved
-  palette — do not activate dark appearance or present its values
-  as designed without Frank's approval.
+  values. The provider follows the device appearance by default
+  (the explicit `appearance` prop is the override seam); the dark
+  theme's values are structural placeholders identical to the
+  light values, NOT an approved palette — do not design dark
+  values or present the placeholders as designed without Frank's
+  approval.
 - **Version gate (P0.3a):** the app-entry gate in `versionGate/`
   enforces the per-platform Remote Config version policy
   (see `docs/version-gate.md`). It evaluates the **installed binary**

@@ -130,9 +130,10 @@ const lightColors: ThemeColors = {
  * flipping the resolved mode needs no screen or convention changes.
  * Its values are the LIGHT values copied role-for-role as explicit
  * placeholders: nobody has designed or approved a dark palette, and
- * no value here is a design decision. The app resolves `light` by
- * default and nothing in this PR activates dark appearance.
- * Supplying real dark values is future design work
+ * no value here is a design decision. The provider follows the
+ * device appearance, so a dark-mode device resolves THIS theme —
+ * and still renders the light colors, because the placeholders are
+ * identical. Supplying real dark values is future design work
  * (docs/architecture.md, "Activating dark appearance").
  */
 const darkColors: ThemeColors = { ...lightColors };

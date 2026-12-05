@@ -315,10 +315,21 @@ components, not primitives; `SimpleCard` is migrated (below),
   role currently maps to the light value, marked in code and here
   as STRUCTURE ONLY — nobody has designed or approved dark colors.
 - Selection is centralized in `ThemeProvider`
-  (`theme/ThemeProvider.tsx`): it takes an optional `appearance`
-  prop and exposes `useTheme()` / `useAppearanceMode()`. The app
-  passes nothing and therefore resolves **light, always**, in this
-  state. Consumers never branch on appearance; they read roles.
+  (`theme/ThemeProvider.tsx`), the only place appearance is
+  resolved. Precedence: (1) the explicit `appearance` prop when
+  provided (the override seam for tests and a future persisted
+  user preference), (2) the device appearance via React Native's
+  `useColorScheme()`, (3) `"light"` when the system reports no
+  preference. The app passes nothing, so **the app follows the
+  device appearance**. Consumers never branch on appearance; they
+  read roles via `useTheme()` / `useAppearanceMode()`.
+- Because the dark values are placeholders identical to the light
+  values, following the device changes nothing visually today: a
+  dark-mode device resolves the dark theme object and renders
+  exactly the light colors. `app.json`'s `userInterfaceStyle` is
+  `"automatic"`, so native system chrome (which the app does not
+  draw) follows the OS setting as well; no `StatusBar` component
+  exists in the app.
 - Migrated surfaces (primitives, SimpleCard, the version-gate
   screens) consume roles only, so flipping the provider's resolved
   mode later changes their appearance with NO screen-structure or
@@ -326,20 +337,24 @@ components, not primitives; `SimpleCard` is migrated (below),
   render a primitive and the blocking gate screen under a dark
   provider.
 
-#### Activating dark appearance (future, owner-approved steps)
+#### Activating a real dark appearance (future, owner-approved steps)
+
+Already done (this change): the device-appearance input is wired
+(`ThemeProvider` resolves `useColorScheme()` by default, explicit
+prop as override) and `app.json`'s `userInterfaceStyle` is
+`"automatic"`, so the selection path and system chrome already
+follow the device — with placeholder parity, nothing renders
+differently. Remaining steps:
 
 1. Design and approve real dark values for every role; replace
    the placeholder mapping in `theme/theme.ts` (the parity tests
    are updated in the same change, deliberately).
-2. Decide the input: device appearance (React Native
-   `Appearance` / `useColorScheme`) and/or a persisted user
-   preference. Resolve it in `app/AppProviders.tsx` and pass it as
-   `ThemeProvider`'s `appearance` prop — the only call-site change.
-3. Change `app.json`'s `userInterfaceStyle` from `"light"` to
-   `"automatic"` in the same change (until then it stays
-   `"light"` so system chrome cannot diverge from the app's
-   approved appearance), and add a `StatusBar` whose `barStyle`
-   follows the resolved mode (no `StatusBar` exists today).
+2. Optionally, add a persisted user preference and pass it as
+   `ThemeProvider`'s `appearance` prop — the only call-site
+   change; it overrides the device appearance by design.
+3. Add a `StatusBar` whose `barStyle` follows the resolved mode
+   (no `StatusBar` exists today) so in-app chrome matches the
+   approved appearance, not just the OS setting.
 4. Migrate the remaining surfaces that still read raw constants
    (the 25 `theme/colors.ts` importers and `app/RootNavigator.tsx`'s
    header, which will consume `highlight` / `highlightText`)
