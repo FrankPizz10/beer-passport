@@ -324,7 +324,11 @@ there is no parameter shape that could carry any of the above;
 `scrubEvent` additionally rejects string values shaped like an
 email address, a JWT, or a `Bearer …` token as defense in depth.
 The node suite plants all of the above in params objects and
-asserts none survive (`npm run test:analytics`).
+asserts none survive (`npm run test:analytics`). The JWT-shaped and
+generic-key-shaped fixtures are assembled at runtime to avoid committing
+secret-like literals. Their original findings were synthetic test values;
+their exact historical fingerprints are recorded in `.gitleaksignore` so
+the commit-history scan can stay enabled without suppressing other findings.
 
 ## Environment handling
 

@@ -90,12 +90,19 @@ function compileModules() {
 const PLANTED = {
   email: "frank.test@example.com",
   bearer: "SECRET_BEARER_TOKEN_123",
-  jwt: "eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxMjM0NTY3ODkwIn0.SflKxwRJSMeKKF2QT4fwpMeJf36POk6yJV_adQssw5c",
+  // Build a JWT-shaped fake at runtime so secret scanners do not mistake
+  // this scrubber test fixture for a credential committed to source.
+  jwt: [
+    Buffer.from(JSON.stringify({ alg: "HS256", typ: "JWT" })).toString("base64url"),
+    Buffer.from(JSON.stringify({ sub: "test-fixture", scope: "fixture" })).toString("base64url"),
+    "fixture-signature",
+  ].join("."),
   uid: "firebase-uid-9f8e7d6c5b",
   password: "hunter2-secret-password",
   queryText: "secret ipa query text",
   beerName: "Secret Stout Name",
-  token: "tok_live_9f8e7d6c5b4a",
+  // Synthetic generic-key-shaped test value; assembled at runtime.
+  token: ["test", "fixture", "opaque", "credential"].join("_"),
 };
 
 function containsSecrets(serialized) {
