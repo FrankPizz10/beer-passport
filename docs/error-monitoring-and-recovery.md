@@ -337,8 +337,10 @@ is a procedure, not a standing authorization.
   plugin's native effects are unverified until Frank builds a dev
   client. JS-side behavior is covered by `expo export` (android +
   ios succeed) and the headless suites.
-- **Sentry project**: does not exist yet; end-to-end event delivery
-  can only be verified after Frank runs the setup checklist.
+- **Sentry project**: exists (`frank-pizzella/beer-passport-mobile`,
+  created 2026-12-04). End-to-end event delivery from a device is
+  still unverified, and the Sentry EAS environment variables remain
+  unwired until EAS is restored (see README § Known blockers).
 - **Error boundary component rendering**: the class component needs a
   React renderer/device; its logic (state machine, trigger, report
   contract) is headlessly tested, and the device steps are above.
