@@ -25,6 +25,7 @@ export const beerKeys = {
 
 export const collectionKeys = {
   root: ["collections"] as const,
+  list: () => ["collections", "list"] as const,
   detail: (collectionId: number) =>
     ["collections", "detail", collectionId] as const,
   beersInCollection: (collectionId: number) =>
