@@ -256,6 +256,17 @@ const LoginScreen = (props: LoginProps) => {
                   : "Continue with Google"}
               </Text>
             </TouchableOpacity>
+            {!googleConfigured && (
+              <Text
+                style={styles.notice}
+                maxFontSizeMultiplier={1.2}
+                testID="google-signin-config-hint"
+              >
+                Google sign-in is unavailable in this build. Set
+                EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID in the local .env and restart
+                Metro.
+              </Text>
+            )}
             {appleAvailable && (
               <TouchableOpacity
                 onPress={() => handleProviderSignIn("apple.com")}
