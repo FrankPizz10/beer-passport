@@ -28,24 +28,29 @@ export const categorySchema = z.looseObject({
 
 export const styleSchema = z.looseObject({
   id: z.number(),
-  cat_id: z.number(),
+  cat_id: z.number().nullable(),
   style_name: z.string(),
 });
 
 export const beerSchema = z.looseObject({
   id: z.number(),
   name: z.string(),
-  brewery_id: z.number(),
-  cat_id: z.number(),
-  style_id: z.number(),
-  abv: z.number(),
-  descript: z.string(),
-  filepath: z.string(),
+  // These columns are nullable in the server's Prisma schema. Detail
+  // responses return their database nulls directly, so requiring a value
+  // here rejects valid beers before BeerScreen can render them.
+  brewery_id: z.number().nullable(),
+  cat_id: z.number().nullable(),
+  style_id: z.number().nullable(),
+  abv: z.number().nullable(),
+  descript: z.string().nullable(),
+  // `filepath` is not part of the current Prisma beer row; accept it only
+  // when an older API still sends it.
+  filepath: z.string().nullable().optional(),
   // String in the current backend schema; number in some legacy rows.
-  upc: z.union([z.string(), z.number()]).optional(),
-  brewery: brewerySchema.optional(),
-  category: categorySchema.optional(),
-  style: styleSchema.optional(),
+  upc: z.union([z.string(), z.number()]).nullable().optional(),
+  brewery: brewerySchema.nullable().optional(),
+  category: categorySchema.nullable().optional(),
+  style: styleSchema.nullable().optional(),
 });
 
 export type BeerResponse = z.infer<typeof beerSchema>;
