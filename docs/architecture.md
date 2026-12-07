@@ -197,10 +197,10 @@ load-bearing and is pinned by
 
 ## Styling and the design system (P0.10)
 
-P0.10 established HOW styling is authored and shared. It approved
-no page layouts, tabs, palettes, or visual redesign: every value in
-the system is a value the app already used, and the current light
-appearance is unchanged, value for value.
+P0.10 established HOW styling is authored and shared. The Heritage
+redesign subsequently approved the semantic Day/Night palette and
+the existing device-appearance behavior. This section records the
+design-system boundary and the remaining legacy migration scope.
 
 ### Inventory findings (December 2026, pre-P0.10)
 
@@ -224,16 +224,15 @@ appearance is unchanged, value for value.
   `Platform.select` for styles anywhere; the only platform split
   is the standard shadow (iOS) vs `elevation` (Android) pairing.
   No `StatusBar` component exists; system chrome follows
-  `app.json`'s `userInterfaceStyle: "light"`. The custom header in
+  `app.json`'s `userInterfaceStyle: "automatic"`. The custom header in
   `app/RootNavigator.tsx` hard-codes the navy bar + white title.
 - The app has no tokenized animation: no `Animated` /
   `LayoutAnimation` usage in UI code; loading is the native
   `ActivityIndicator`.
-- Two legacy inconsistencies the semantic layer now names without
-  resolving (resolving them is a design decision): the brand red
-  and the brand navy both serve as "the primary action color" in
-  different surfaces, and error text is drawn in two different
-  reds (named "red" in forms, the brand red in BeerScreen).
+- Before the Heritage semantic palette, the brand red and brand
+  navy both served as primary actions in different surfaces, and
+  error text used two reds. Remaining legacy screens retain their
+  local colors until their scoped migration.
 
 ### The chosen approach
 
@@ -273,16 +272,14 @@ screens            consume roles via useTheme() or primitives;
 Semantic color roles (`ThemeColors` in `theme/theme.ts`) are named
 by purpose: `background`, `surface`, `surfaceMuted`,
 `surfaceInverse`, `primary`/`primaryText`, `highlight`/
-`highlightText`, `title`, `textPrimary`, `textSecondary`,
+`highlightText`, `title`, `brandInk`, `textPrimary`, `textSecondary`,
 `textDisabled`, `textInverse`, `danger`/`dangerText`, `border`,
 `borderMuted`, `divider`, `overlay`, `inputBorder`,
-`inputPlaceholder`, `accentTryLike`, `accentEarned`, `shadow`.
-Every light role maps to the exact value that played that role
-before P0.10; a parity test fails if a light value changes
-casually. Roles with NO current value in the app (`success`,
-`warning`, a distinct `link` role, an input background fill) are
-deliberately absent — inventing values would be a design decision;
-they arrive with the design work that supplies them.
+`inputPlaceholder`, `accentTryLike`, `accentEarned`,
+`accentEarnedText`, `success`/`successText`, and `shadow`. Heritage
+Day/Night values are recorded in `docs/heritage-theme.md`. Roles
+without an approved value (`warning`, a distinct `link` role, an
+input background fill) remain absent.
 
 Non-color scales (`theme/tokens.ts`): `fontSizes`, `fontWeights`,
 `lineHeights`, `spacing`, `radii`, `borderWidths`, `sizing`
@@ -300,8 +297,8 @@ the shared-component boundary.
 
 ### Shared primitives (`components/`)
 
-- **`Button`** — variants `primary` (brand red), `highlight`
-  (brand navy), `danger`, `ghost` (text-only), mapped to semantic
+- **`Button`** — variants `primary` and `highlight` (Heritage header
+  colors), `danger`, `ghost` (text-only), mapped to semantic
   roles; 48pt minimum target from `sizing`. States: `loading`
   (spinner in the variant's text color, presses blocked, busy +
   disabled accessibility state, the button's label announces the
@@ -325,16 +322,14 @@ like token changes). `Badge` and `SimpleCard` are shared
 components, not primitives; `SimpleCard` is migrated (below),
 `Badge` is not yet.
 
-### Light/dark design (capability, not values)
+### Light/dark design
 
 - `AppearanceMode` is `"light" | "dark"`. `theme/theme.ts` exports
   a structurally complete `Theme` for BOTH modes: the dark theme
   defines every semantic role the light theme defines (the
   `ThemeColors` interface is the contract; a test asserts key-set
   equality and shared non-color scales).
-- **The dark values are placeholders, not a palette.** Each dark
-  role currently maps to the light value, marked in code and here
-  as STRUCTURE ONLY — nobody has designed or approved dark colors.
+- Both themes use the approved Heritage Day/Night semantic values.
 - Selection is centralized in `ThemeProvider`
   (`theme/ThemeProvider.tsx`), the only place appearance is
   resolved. Precedence: (1) the explicit `appearance` prop when
@@ -344,55 +339,21 @@ components, not primitives; `SimpleCard` is migrated (below),
   preference. The app passes nothing, so **the app follows the
   device appearance**. Consumers never branch on appearance; they
   read roles via `useTheme()` / `useAppearanceMode()`.
-- Because the dark values are placeholders identical to the light
-  values, following the device changes nothing visually today: a
-  dark-mode device resolves the dark theme object and renders
-  exactly the light colors. `app.json`'s `userInterfaceStyle` is
-  `"automatic"`, so native system chrome (which the app does not
-  draw) follows the OS setting as well; no `StatusBar` component
-  exists in the app.
-- Migrated surfaces (primitives, SimpleCard, the version-gate
-  screens) consume roles only, so flipping the provider's resolved
-  mode later changes their appearance with NO screen-structure or
-  convention changes — proven at the plumbing level by tests that
-  render a primitive and the blocking gate screen under a dark
-  provider.
-
-#### Activating a real dark appearance (future, owner-approved steps)
-
-Already done (this change): the device-appearance input is wired
-(`ThemeProvider` resolves `useColorScheme()` by default, explicit
-prop as override) and `app.json`'s `userInterfaceStyle` is
-`"automatic"`, so the selection path and system chrome already
-follow the device — with placeholder parity, nothing renders
-differently. Remaining steps:
-
-1. Design and approve real dark values for every role; replace
-   the placeholder mapping in `theme/theme.ts` (the parity tests
-   are updated in the same change, deliberately).
-2. Optionally, add a persisted user preference and pass it as
-   `ThemeProvider`'s `appearance` prop — the only call-site
-   change; it overrides the device appearance by design.
-3. Add a `StatusBar` whose `barStyle` follows the resolved mode
-   (no `StatusBar` exists today) so in-app chrome matches the
-   approved appearance, not just the OS setting.
-4. Migrate the remaining surfaces that still read raw constants
-   (the 25 `theme/colors.ts` importers and `app/RootNavigator.tsx`'s
-   header, which will consume `highlight` / `highlightText`)
-   before enabling the mode for users; unmigrated screens would
-   otherwise stay light inside a dark app.
+- `app.json`'s `userInterfaceStyle` is `"automatic"`. Theme-aware
+  screens and primitives follow the device palette; legacy-colored
+  screens remain listed in `docs/heritage-theme.md` until their own
+  scoped migration.
 
 ### Migration boundary
 
 Migrated in P0.10 (the demonstration slice): the shared
-`SimpleCard` component and the version-gate screens
-(`versionGate/UpdateScreens.tsx`) — chosen because they are small,
-heavily tested, and between them exercise every primitive and both
-elevation presets; every resolved light value matches the
-pre-migration styles, pinned by tests. NOT migrated: all feature
-screens (they keep importing `theme/colors.ts` constants or local
-literals for now), `Badge`, `theme/styles.ts` consumers, and the
-`RootNavigator` header. Rules for the ongoing migration:
+`SimpleCard`, version-gate screens (`versionGate/UpdateScreens.tsx`),
+and the PR #63 Home, Discover, and Passport screens. The Heritage
+theme applies to these token-based surfaces and the tab bar. The
+first Heritage theme PR does not migrate legacy-colored screens;
+the explicit list is maintained in `docs/heritage-theme.md`.
+`Badge`, `theme/styles.ts` consumers, and the `RootNavigator` header
+also remain outside this slice. Rules for ongoing migration:
 
 - New code consumes roles/tokens from day one; no new imports of
   `theme/colors.ts` constants or `theme/styles.ts`.

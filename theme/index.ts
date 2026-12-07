@@ -7,8 +7,7 @@
  * - tokens.ts: the non-color scales (typography, spacing, radii,
  *   borders, sizing, elevation, motion) as closed `as const` sets.
  * - theme.ts: the semantic themes — roles mapped onto the palette,
- *   for both appearances (dark values are structural placeholders,
- *   not an approved palette).
+ *   for both appearances (approved Heritage Day and Night values).
  * - ThemeProvider.tsx: the single selection point; useTheme() /
  *   useAppearanceMode() are the consumption pattern.
  * - colors.ts / styles.ts: the legacy surface (P0.8), kept for

@@ -1,14 +1,14 @@
 /**
- * SimpleCard migration parity tests (P0.10): the component moved
- * from the legacy basicCard styles to the Card/AppText primitives;
- * these assertions pin the resolved values it rendered with before
- * the migration so the move is provably appearance-neutral.
+ * SimpleCard migration tests (P0.10): the component moved from the
+ * legacy basicCard styles to the Card/AppText primitives. These
+ * assertions pin its semantic surface role and preserved layout.
  */
 import { afterEach, describe, expect, it, jest } from "@jest/globals";
 import { cleanup, render, userEvent } from "@testing-library/react-native";
 import React from "react";
 import { Dimensions, StyleSheet } from "react-native";
 import SimpleCard from "../../components/SimpleCard";
+import { lightTheme } from "../../theme/theme";
 
 afterEach(cleanup);
 
@@ -26,7 +26,7 @@ describe("SimpleCard", () => {
     expect(onPress).toHaveBeenCalledWith(7);
   });
 
-  it("resolves the same surface values basicCard defined", async () => {
+  it("uses the themed surface and preserves basicCard layout", async () => {
     const screen = await render(
       <SimpleCard
         item={{ id: 1, name: "Stout Fest" }}
@@ -38,8 +38,8 @@ describe("SimpleCard", () => {
     const style = StyleSheet.flatten(
       (card as { props: { style?: unknown } }).props.style as never,
     ) as Record<string, unknown>;
-    // theme/colors.ts MainButtonColor, basicCard's radius/padding/shadow.
-    expect(style.backgroundColor).toBe("#B4BCC9");
+    // Card's default semantic role; layout and elevation stay unchanged.
+    expect(style.backgroundColor).toBe(lightTheme.colors.surfaceMuted);
     expect(style.borderRadius).toBe(5);
     expect(style.padding).toBe(10);
     expect(style.shadowOpacity).toBe(0.5);

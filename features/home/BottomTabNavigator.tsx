@@ -157,7 +157,7 @@ export const BottomTabNavigator = () => {
             : route.name === "YourBeers"
               ? "Passport"
               : route.name === "Notifications"
-                ? "Activity"
+                ? "Updates"
                 : "Home",
       })}
     >

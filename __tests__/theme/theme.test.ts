@@ -1,84 +1,70 @@
 /**
- * Theme contract tests (P0.10).
+ * Theme contract tests (P0.10 + approved Heritage palette).
  *
  * These pin the design system's safety properties:
- * - PARITY: every light semantic role resolves to exactly the
- *   value the app used before P0.10. Changing a light value must
- *   fail here until it is a deliberate, reviewed design change.
+ * - HERITAGE: semantic roles resolve to the approved Day/Night
+ *   values in the design packet.
  * - COMPLETENESS: the dark theme defines every role the light
  *   theme defines, so mode selection can never hit a missing role.
- * - PLACEHOLDER STATUS: dark values currently equal the light
- *   values role-for-role. That equality is the documented
- *   placeholder state, not a designed palette; when real dark
- *   values are approved, update these assertions with that change.
  */
 import { describe, expect, it } from "@jest/globals";
-import {
-  BackgroundColor,
-  ButtonColor,
-  MainButtonColor,
-  MainHighlightColor,
-  TitleColor,
-  TryLikeButtonColor,
-} from "../../theme/colors";
 import { palette } from "../../theme/palette";
 import { darkTheme, lightTheme } from "../../theme/theme";
 
-describe("light theme parity with the pre-P0.10 values", () => {
-  it("maps the legacy palette constants onto their roles unchanged", () => {
-    expect(lightTheme.colors.primary).toBe(ButtonColor);
-    expect(lightTheme.colors.title).toBe(TitleColor);
-    expect(lightTheme.colors.background).toBe(BackgroundColor);
-    expect(lightTheme.colors.highlight).toBe(MainHighlightColor);
-    expect(lightTheme.colors.surfaceMuted).toBe(MainButtonColor);
-    expect(lightTheme.colors.accentTryLike).toBe(TryLikeButtonColor);
-  });
-
-  it("maps the roles that were named-color literals in screens", () => {
-    expect(lightTheme.colors.surface).toBe("white");
-    expect(lightTheme.colors.primaryText).toBe("white");
-    expect(lightTheme.colors.highlightText).toBe("white");
-    expect(lightTheme.colors.textInverse).toBe("white");
-    expect(lightTheme.colors.dangerText).toBe("white");
-    expect(lightTheme.colors.textPrimary).toBe("black");
-    expect(lightTheme.colors.border).toBe("black");
-    expect(lightTheme.colors.inputBorder).toBe("black");
-    expect(lightTheme.colors.shadow).toBe("black");
-    expect(lightTheme.colors.textSecondary).toBe("gray");
-    expect(lightTheme.colors.textDisabled).toBe("gray");
-    expect(lightTheme.colors.borderMuted).toBe("gray");
-    expect(lightTheme.colors.divider).toBe("gray");
-    expect(lightTheme.colors.inputPlaceholder).toBe("gray");
-    expect(lightTheme.colors.danger).toBe("red");
-    expect(lightTheme.colors.accentEarned).toBe("gold");
-    expect(lightTheme.colors.surfaceInverse).toBe("#424242");
-    expect(lightTheme.colors.overlay).toBe("rgba(0,0,0,0.5)");
-  });
-
-  it("sources its values from the primitive palette layer", () => {
-    expect(lightTheme.colors.primary).toBe(palette.brandRed);
-    expect(lightTheme.colors.highlight).toBe(palette.brandNavy);
-    expect(lightTheme.colors.surfaceMuted).toBe(palette.grayBlue);
-    expect(lightTheme.colors.surfaceInverse).toBe(palette.darkGray);
+describe("Heritage Day semantic colors", () => {
+  it("maps roles to the approved Day values", () => {
+    expect(lightTheme.colors.background).toBe(palette.heritageDayCanvas);
+    expect(lightTheme.colors.surface).toBe(palette.heritageDaySurface);
+    expect(lightTheme.colors.surfaceMuted).toBe(palette.heritageDaySurface);
+    expect(lightTheme.colors.highlight).toBe(palette.heritageDayHeader);
+    expect(lightTheme.colors.highlightText).toBe(palette.heritageDayHeaderText);
+    expect(lightTheme.colors.title).toBe(palette.heritageDayInk);
+    expect(lightTheme.colors.brandInk).toBe(palette.heritageDayInk);
+    expect(lightTheme.colors.textPrimary).toBe(palette.heritageDayText);
+    expect(lightTheme.colors.textSecondary).toBe(
+      palette.heritageDayTextSecondary,
+    );
+    expect(lightTheme.colors.accentEarned).toBe(palette.heritageDayEarned);
+    expect(lightTheme.colors.accentEarnedText).toBe(palette.heritageDayInk);
+    expect(lightTheme.colors.danger).toBe(palette.heritageDayError);
+    expect(lightTheme.colors.success).toBe(palette.heritageDaySuccess);
+    expect(lightTheme.colors.successText).toBe(palette.heritageDayCanvas);
+    expect(lightTheme.colors.border).toBe(palette.heritageDayBoundary);
     expect(lightTheme.colors.overlay).toBe(palette.overlayBlack);
   });
 });
 
-describe("dark theme structure", () => {
+describe("Heritage Night semantic colors", () => {
   it("defines exactly the same semantic roles as the light theme", () => {
     expect(Object.keys(darkTheme.colors).sort()).toEqual(
       Object.keys(lightTheme.colors).sort(),
     );
   });
 
-  it("currently maps every role to the light value (documented placeholder)", () => {
-    for (const role of Object.keys(
-      lightTheme.colors,
-    ) as (keyof typeof lightTheme.colors)[]) {
-      expect(darkTheme.colors[role]).toBe(lightTheme.colors[role]);
-    }
+  it("maps roles to the approved Night values", () => {
+    expect(darkTheme.colors.background).toBe(palette.heritageNightCanvas);
+    expect(darkTheme.colors.surface).toBe(palette.heritageNightSurface);
+    expect(darkTheme.colors.surfaceMuted).toBe(palette.heritageNightSurface);
+    expect(darkTheme.colors.highlight).toBe(palette.heritageNightHeader);
+    expect(darkTheme.colors.highlightText).toBe(
+      palette.heritageNightHeaderText,
+    );
+    expect(darkTheme.colors.title).toBe(palette.heritageNightText);
+    expect(darkTheme.colors.brandInk).toBe(palette.heritageNightInk);
+    expect(darkTheme.colors.textPrimary).toBe(palette.heritageNightText);
+    expect(darkTheme.colors.textSecondary).toBe(
+      palette.heritageNightTextSecondary,
+    );
+    expect(darkTheme.colors.accentEarned).toBe(palette.heritageNightEarned);
+    expect(darkTheme.colors.accentEarnedText).toBe(palette.heritageNightInk);
+    expect(darkTheme.colors.danger).toBe(palette.heritageNightError);
+    expect(darkTheme.colors.success).toBe(palette.heritageNightSuccess);
+    expect(darkTheme.colors.successText).toBe(palette.heritageNightCanvas);
+    expect(darkTheme.colors.border).toBe(palette.heritageNightBoundary);
+    expect(darkTheme.colors.overlay).toBe(palette.overlayBlack);
     expect(darkTheme.mode).toBe("dark");
     expect(lightTheme.mode).toBe("light");
+    expect(darkTheme.colors.background).not.toBe(lightTheme.colors.background);
   });
 
   it("shares the appearance-independent scales with the light theme", () => {

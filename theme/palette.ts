@@ -12,17 +12,38 @@
  * - Nothing outside `theme/` imports this file. Screens and shared
  *   components consume semantic roles, never raw values, so a future
  *   palette or appearance change touches the semantic mapping only.
- * - Every value here already existed in the app before P0.10 (in
- *   theme/colors.ts or as a literal in a screen); P0.10 selected NO
- *   new colors. Adding a value here is a design decision and needs
- *   the same approval as any other palette change.
+ * - `heritage*` values are the approved Heritage Day/Night semantic
+ *   palette. Older values remain for unmigrated legacy screens and
+ *   `theme/colors.ts`; do not use those values in new themed code.
  */
 export const palette = {
-  /** Brand red: primary actions (version-gate), error text accents. */
+  heritageDayCanvas: "#F7F1E5",
+  heritageDaySurface: "#FFFCF5",
+  heritageDayHeader: "#102B45",
+  heritageDayInk: "#102B45",
+  heritageDayText: "#1C2732",
+  heritageDayTextSecondary: "#586572",
+  heritageDayEarned: "#D7B56D",
+  heritageDayError: "#A6313B",
+  heritageDaySuccess: "#28634C",
+  heritageDayBoundary: "#93846C",
+  heritageNightCanvas: "#101820",
+  heritageNightSurface: "#19252F",
+  heritageNightHeader: "#567086",
+  heritageNightInk: "#102B45",
+  heritageNightText: "#F5F1E8",
+  heritageNightTextSecondary: "#C0C7C8",
+  heritageNightEarned: "#E0BD72",
+  heritageNightError: "#FF9C9C",
+  heritageNightSuccess: "#82C6A2",
+  heritageNightBoundary: "#65717A",
+  heritageDayHeaderText: "#F7F1E5",
+  heritageNightHeaderText: "#F5F1E8",
+  /** Legacy brand red, retained for unmigrated screens. */
   brandRed: "#C8102E",
-  /** Brand navy: headers, headings, in-app primary actions. */
+  /** Legacy brand navy, retained for unmigrated screens. */
   brandNavy: "#0D4293",
-  /** Slate blue: try/like action surfaces. */
+  /** Legacy slate blue, retained for unmigrated screens. */
   slateBlue: "#6A5ACD",
   /** Gray-blue: muted surfaces (cards, badges, secondary buttons). */
   grayBlue: "#B4BCC9",
