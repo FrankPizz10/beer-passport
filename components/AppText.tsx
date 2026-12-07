@@ -33,6 +33,7 @@ interface AppTextProps {
   accessibilityRole?: "header" | "text";
   accessibilityLabel?: string;
   maxFontSizeMultiplier?: number;
+  numberOfLines?: number;
   children: ReactNode;
 }
 
@@ -45,6 +46,7 @@ export function AppText({
   accessibilityRole,
   accessibilityLabel,
   maxFontSizeMultiplier,
+  numberOfLines,
   children,
 }: AppTextProps) {
   const theme = useTheme();
@@ -103,6 +105,7 @@ export function AppText({
       accessibilityRole={accessibilityRole}
       accessibilityLabel={accessibilityLabel}
       maxFontSizeMultiplier={maxFontSizeMultiplier}
+      numberOfLines={numberOfLines}
     >
       {children}
     </Text>

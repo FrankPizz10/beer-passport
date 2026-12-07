@@ -14,26 +14,30 @@ import { User } from "../../types/models";
 import { useSearchFilter } from "./useSearchFilter";
 import { fetchAllUsers } from "../../api/legacyRequests";
 import { BackgroundColor } from "../../theme/colors";
-import { getUser } from "../home/HomeScreen";
+import { useAuthContext } from "../../auth/AuthContext";
 import SimpleCard from "../../components/SimpleCard";
 
 const SearchUsersScreen = (props: SearchUsersProps) => {
   const navigation = useNavigation<(typeof props)["navigation"]>();
+  const { profile } = useAuthContext();
   const [users, setUsers] = useState([] as User[]);
   const [searchInput, setSearchInput] = useState("");
 
   useEffect(() => {
     const getAllUsers = async () => {
       const users = await fetchAllUsers();
-      const cur_user = await getUser();
-      setUsers(users.filter((user) => user.id !== cur_user?.id));
+      setUsers(users);
     };
     getAllUsers();
   }, []);
 
+  const currentUserId =
+    profile.status === "loaded" ? profile.profile.id : undefined;
+  const visibleUsers = users.filter((user) => user.id !== currentUserId);
+
   const filteredUserList = useSearchFilter({
     searchInput,
-    initialList: users,
+    initialList: visibleUsers,
     nameKey: "user_name",
     defaultResults: [],
   });

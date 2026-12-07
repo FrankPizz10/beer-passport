@@ -1,174 +1,345 @@
 import React, { useState } from "react";
 import {
-  StyleSheet,
-  Text,
-  View,
-  ScrollView,
-  TouchableOpacity,
+  ActivityIndicator,
+  Pressable,
   SafeAreaView,
-  Dimensions,
+  ScrollView,
+  StyleSheet,
+  View,
 } from "react-native";
-import { YourBeersProps } from "../../app/navigationTypes";
 import { useNavigation } from "@react-navigation/native";
+import { Ionicons } from "@expo/vector-icons";
+import type { YourBeersProps } from "../../app/navigationTypes";
+import { useAuthContext } from "../../auth/AuthContext";
+import { AppText } from "../../components/AppText";
+import { Button } from "../../components/Button";
+import { Card } from "../../components/Card";
+import { useTheme } from "../../theme/ThemeProvider";
 import { useYourBeers } from "./useYourBeers";
-import { BackgroundColor, MainHighlightColor } from "../../theme/colors";
-import { standardStyles } from "../../theme/styles";
-import SimpleCard from "../../components/SimpleCard";
+import type { Beer } from "../../types/models";
 
 const YourBeersScreen = (props: YourBeersProps) => {
   const navigation = useNavigation<(typeof props)["navigation"]>();
-  const [tried, setTried] = useState(true);
-  const [liked, setLiked] = useState(false);
+  const theme = useTheme();
+  const { profile } = useAuthContext();
+  const [selection, setSelection] = useState<"tried" | "liked">("tried");
+  const userId = profile.status === "loaded" ? profile.profile.id : undefined;
+  const { triedBeers, likedBeers } = useYourBeers(userId);
+  const beers = selection === "tried" ? triedBeers : likedBeers;
+  const isLoading =
+    profile.status === "loading" ||
+    (profile.status === "loaded" && beers === undefined);
 
-  const { triedBeers, likedBeers } = useYourBeers(undefined);
-
-  const handleBeerPress = (beerId: number) => {
-    navigation.navigate("Beer", {
-      beer_id: beerId,
-    });
-  };
-
-  const handleTriedPress = () => {
-    setTried(true);
-    setLiked(false);
-  };
-
-  const handleLikedPress = () => {
-    setTried(false);
-    setLiked(true);
-  };
+  const openBeer = (beerId: number) =>
+    navigation.navigate("Beer", { beer_id: beerId });
 
   return (
-    <SafeAreaView style={styles.container}>
-      <View style={styles.titleContainer}>
-        <Text style={styles.title} maxFontSizeMultiplier={1.2}>
-          My Beers
-        </Text>
-      </View>
-      <View style={styles.buttonContainer}>
-        <TouchableOpacity
-          style={{
-            ...styles.button,
-            ...(tried ? styles.clickedFilterButton : {}),
-          }}
-          onPress={handleTriedPress}
-        >
-          <Text
-            style={{
-              ...styles.buttonText,
-              ...(tried ? styles.clickedButtonText : {}),
-            }}
-            maxFontSizeMultiplier={1.2}
+    <SafeAreaView
+      style={[styles.safeArea, { backgroundColor: theme.colors.background }]}
+    >
+      <ScrollView
+        contentContainerStyle={styles.content}
+        showsVerticalScrollIndicator={false}
+      >
+        <View style={styles.heading}>
+          <AppText variant="bodySmall" color="textSecondary" weight="semibold">
+            YOUR COLLECTION
+          </AppText>
+          <AppText
+            variant="display"
+            color="title"
+            accessibilityRole="header"
+            style={styles.title}
           >
-            Tried
-          </Text>
-        </TouchableOpacity>
-        <TouchableOpacity
-          style={{
-            ...styles.button,
-            ...(liked ? styles.clickedFilterButton : {}),
-          }}
-          onPress={handleLikedPress}
-        >
-          <Text
-            style={{
-              ...styles.buttonText,
-              ...(liked ? styles.clickedButtonText : {}),
-            }}
-            maxFontSizeMultiplier={1.2}
+            My passport
+          </AppText>
+          <AppText variant="body" color="textSecondary">
+            A little record of the beers you’ve discovered.
+          </AppText>
+        </View>
+
+        <View style={styles.summaryRow}>
+          <Card
+            color="surfaceInverse"
+            elevation="none"
+            radius="xl"
+            padding="xl"
+            style={styles.summaryCard}
           >
-            Liked
-          </Text>
-        </TouchableOpacity>
-      </View>
-      <ScrollView>
-        {tried &&
-          triedBeers?.map((beer) => {
-            return (
-              <SimpleCard
-                key={beer.id}
-                item={beer}
-                handleCardPress={handleBeerPress}
-              />
-            );
-          })}
-        {tried && triedBeers?.length === 0 && (
-          <View style={standardStyles.basicCard}>
-            <Text
-              style={standardStyles.basicCardText}
-              maxFontSizeMultiplier={1.2}
+            <Ionicons
+              name="book-outline"
+              size={21}
+              color={theme.colors.accentEarned}
+            />
+            <AppText
+              variant="title"
+              color="textInverse"
+              style={styles.summaryValue}
             >
-              You have no tried beers yet!
-            </Text>
-          </View>
-        )}
-        {liked &&
-          likedBeers?.map((beer) => {
-            return (
-              <SimpleCard
-                key={beer.id}
-                item={beer}
-                handleCardPress={handleBeerPress}
-              />
-            );
-          })}
-        {liked && likedBeers?.length === 0 && (
-          <View style={standardStyles.basicCard}>
-            <Text
-              style={standardStyles.basicCardText}
-              maxFontSizeMultiplier={1.2}
+              {triedBeers?.length ?? "—"}
+            </AppText>
+            <AppText variant="bodySmall" color="textInverse">
+              tried
+            </AppText>
+          </Card>
+          <Card
+            color="surfaceMuted"
+            elevation="none"
+            radius="xl"
+            padding="xl"
+            style={styles.summaryCard}
+          >
+            <Ionicons
+              name="heart-outline"
+              size={21}
+              color={theme.colors.highlight}
+            />
+            <AppText variant="title" color="title" style={styles.summaryValue}>
+              {likedBeers?.length ?? "—"}
+            </AppText>
+            <AppText variant="bodySmall" color="textSecondary">
+              favorites
+            </AppText>
+          </Card>
+        </View>
+
+        <View
+          style={[
+            styles.segment,
+            { backgroundColor: theme.colors.surfaceMuted },
+          ]}
+        >
+          <SegmentButton
+            label="Tried"
+            count={triedBeers?.length}
+            selected={selection === "tried"}
+            onPress={() => setSelection("tried")}
+          />
+          <SegmentButton
+            label="Favorites"
+            count={likedBeers?.length}
+            selected={selection === "liked"}
+            onPress={() => setSelection("liked")}
+          />
+        </View>
+
+        {isLoading ? (
+          <View style={styles.status}>
+            <ActivityIndicator color={theme.colors.highlight} size="large" />
+            <AppText
+              variant="bodySmall"
+              color="textSecondary"
+              style={styles.statusCopy}
             >
-              You have no liked beers yet!
-            </Text>
+              Gathering your passport…
+            </AppText>
           </View>
+        ) : profile.status === "error" ? (
+          <Card color="surfaceMuted" elevation="none" radius="lg" padding="xxl">
+            <AppText variant="body" color="textSecondary">
+              {profile.message}
+            </AppText>
+          </Card>
+        ) : beers && beers.length > 0 ? (
+          <View style={styles.list}>
+            {beers.map((beer) => (
+              <PassportBeerRow
+                key={beer.id}
+                beer={beer}
+                onPress={() => openBeer(beer.id)}
+              />
+            ))}
+          </View>
+        ) : (
+          <Card
+            color="surfaceMuted"
+            elevation="none"
+            radius="xl"
+            padding="xxxl"
+            style={styles.emptyCard}
+          >
+            <View
+              style={[
+                styles.emptyIcon,
+                { backgroundColor: theme.colors.surface },
+              ]}
+            >
+              <Ionicons
+                name={selection === "tried" ? "book-outline" : "heart-outline"}
+                size={25}
+                color={theme.colors.highlight}
+              />
+            </View>
+            <AppText
+              variant="title"
+              color="title"
+              accessibilityRole="header"
+              style={styles.emptyTitle}
+            >
+              {selection === "tried"
+                ? "Your passport is ready"
+                : "Your favorites live here"}
+            </AppText>
+            <AppText variant="body" color="textSecondary" align="center">
+              {selection === "tried"
+                ? "Find a beer you’ve enjoyed and add the first entry to your collection."
+                : "When a beer becomes a favorite, save it here for next time."}
+            </AppText>
+            <Button
+              label="Explore beers"
+              accessibilityLabel="Explore beers to add to your passport"
+              variant="highlight"
+              onPress={() => navigation.navigate("SearchBeers")}
+              style={styles.exploreButton}
+            />
+          </Card>
         )}
       </ScrollView>
     </SafeAreaView>
   );
 };
 
+function SegmentButton({
+  label,
+  count,
+  selected,
+  onPress,
+}: {
+  label: string;
+  count?: number;
+  selected: boolean;
+  onPress: () => void;
+}) {
+  const theme = useTheme();
+  return (
+    <Pressable
+      accessibilityRole="tab"
+      accessibilityState={{ selected }}
+      onPress={onPress}
+      style={({ pressed }) => [
+        styles.segmentButton,
+        selected
+          ? { backgroundColor: theme.colors.surface, elevation: 1 }
+          : null,
+        { opacity: pressed ? 0.78 : 1 },
+      ]}
+    >
+      <AppText
+        variant="bodySmall"
+        color={selected ? "title" : "textSecondary"}
+        weight="semibold"
+      >
+        {count === undefined ? label : label + " · " + count}
+      </AppText>
+    </Pressable>
+  );
+}
+
+function PassportBeerRow({
+  beer,
+  onPress,
+}: {
+  beer: Beer;
+  onPress: () => void;
+}) {
+  const theme = useTheme();
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={"View " + beer.name}
+      onPress={onPress}
+      style={({ pressed }) => ({ opacity: pressed ? 0.78 : 1 })}
+    >
+      <Card
+        color="surface"
+        elevation="none"
+        radius="lg"
+        padding="lg"
+        style={[styles.beerRow, { borderColor: theme.colors.borderMuted }]}
+      >
+        <View
+          style={[
+            styles.beerMark,
+            { backgroundColor: theme.colors.surfaceMuted },
+          ]}
+        >
+          <AppText variant="title" color="highlight" weight="bold">
+            {beer.name.slice(0, 1).toUpperCase()}
+          </AppText>
+        </View>
+        <View style={styles.beerCopy}>
+          <AppText
+            variant="body"
+            color="title"
+            weight="semibold"
+            numberOfLines={2}
+          >
+            {beer.name}
+          </AppText>
+          <AppText variant="bodySmall" color="textSecondary" numberOfLines={1}>
+            {beer.brewery?.name ?? beer.style?.style_name ?? "Beer"}
+          </AppText>
+        </View>
+        <Ionicons
+          name="chevron-forward"
+          size={19}
+          color={theme.colors.textSecondary}
+        />
+      </Card>
+    </Pressable>
+  );
+}
+
 export default YourBeersScreen;
 
 const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    backgroundColor: BackgroundColor,
-  },
-  titleContainer: {
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  title: {
-    fontSize: Dimensions.get("window").width * 0.1,
-    fontWeight: "bold",
-  },
-  buttonContainer: {
+  safeArea: { flex: 1 },
+  content: { paddingHorizontal: 20, paddingTop: 18, paddingBottom: 36 },
+  heading: { marginBottom: 20 },
+  title: { marginTop: 4, marginBottom: 4 },
+  summaryRow: { flexDirection: "row", gap: 12, marginBottom: 20 },
+  summaryCard: { flex: 1, minHeight: 112 },
+  summaryValue: { marginTop: 8 },
+  segment: {
+    borderRadius: 14,
     flexDirection: "row",
-    justifyContent: "space-around",
+    padding: 4,
+    marginBottom: 18,
   },
-  button: {
-    padding: 10,
-    margin: 10,
-    borderRadius: 5,
-    borderWidth: 1,
-    shadowColor: "black",
-    shadowOpacity: 0.5,
-    shadowRadius: 5,
-    shadowOffset: {
-      width: 1,
-      height: 1,
-    },
+  segmentButton: {
+    alignItems: "center",
+    borderRadius: 11,
+    flex: 1,
     justifyContent: "center",
+    minHeight: 44,
+    paddingHorizontal: 10,
   },
-  buttonText: {
-    fontSize: Dimensions.get("window").width * 0.05,
-    color: "black",
+  list: { gap: 10 },
+  beerRow: {
+    alignItems: "center",
+    borderWidth: 1,
+    flexDirection: "row",
+    gap: 12,
   },
-  clickedButtonText: {
-    color: "white",
-    fontWeight: "bold",
+  beerMark: {
+    alignItems: "center",
+    borderRadius: 10,
+    height: 54,
+    justifyContent: "center",
+    width: 50,
   },
-  clickedFilterButton: {
-    backgroundColor: MainHighlightColor,
+  beerCopy: { flex: 1, gap: 3 },
+  status: { alignItems: "center", justifyContent: "center", minHeight: 160 },
+  statusCopy: { marginTop: 12 },
+  emptyCard: { alignItems: "center" },
+  emptyIcon: {
+    alignItems: "center",
+    borderRadius: 30,
+    height: 58,
+    justifyContent: "center",
+    width: 58,
+    marginBottom: 10,
   },
+  emptyTitle: { marginBottom: 8, textAlign: "center" },
+  exploreButton: { marginTop: 18, minWidth: 190 },
 });

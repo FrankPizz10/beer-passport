@@ -13,6 +13,11 @@ export const useYourBeers = (userId: number | undefined) => {
   useFocusEffect(
     useCallback(() => {
       let active = true;
+      if (userId === undefined) {
+        return () => {
+          active = false;
+        };
+      }
       const fetchBeers = async (kind: "tried" | "liked") => {
         try {
           const token = await auth.currentUser?.getIdToken();
