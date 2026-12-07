@@ -1,50 +1,68 @@
-import React, { useCallback, useEffect, useRef, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import {
-  StyleSheet,
-  View,
-  ScrollView,
-  TextInput,
-  TouchableWithoutFeedback,
+  ActivityIndicator,
+  Image,
   Keyboard,
-  Dimensions,
-  TouchableOpacity,
-  Text,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  TextInput,
+  View,
 } from "react-native";
-import { SearchBeersProps } from "../../app/navigationTypes";
-import { useNavigation, useFocusEffect } from "@react-navigation/native";
-import { BasicBeer, BasicBrewery, Category } from "../../types/models";
-import {
-  fetchAllBeers,
-  fetchAllBreweries,
-  fetchMostPopularBreweries,
-} from "../../api/legacyRequests";
-import { useSearchFilter } from "./useSearchFilter";
-import { BackgroundColor, MainHighlightColor } from "../../theme/colors";
-import { config } from "../../Constants/env";
-import { auth } from "../../auth/firebase";
-import SimpleCard from "../../components/SimpleCard";
+import { SafeAreaView } from "react-native-safe-area-context";
+import { Ionicons } from "@expo/vector-icons";
+import { useNavigation } from "@react-navigation/native";
+import type { SearchBeersProps } from "../../app/navigationTypes";
+import { AppText } from "../../components/AppText";
+import { Button } from "../../components/Button";
+import { Card } from "../../components/Card";
+import type {
+  BeverageSummary,
+  DiscoveryBrowse,
+} from "../../api/schemas/discovery";
 import { analytics } from "../../analytics";
+import { useTheme } from "../../theme/ThemeProvider";
+import { useDiscoveryBrowse, useDiscoverySearch } from "./discoveryHooks";
 
 const SearchScreen = (props: SearchBeersProps) => {
   const navigation = useNavigation<(typeof props)["navigation"]>();
-  const [beers, setBeers] = useState<BasicBeer[]>([] as BasicBeer[]);
-  const [mostPopularBeers, setMostPopularBeers] = useState<BasicBeer[]>([]);
-  const [filterButtonClicked, setFilterButtonClicked] = useState(0);
-  const [breweries, setBreweries] = useState<BasicBrewery[]>(
-    [] as BasicBrewery[],
-  );
-  const [mostPopularBreweries, setMostPopularBreweries] = useState<
-    BasicBrewery[]
-  >([] as BasicBrewery[]);
-  const [categories, setCategories] = useState<Category[]>([] as Category[]);
+  const theme = useTheme();
+  const browse = useDiscoveryBrowse();
   const [searchInput, setSearchInput] = useState("");
-
-  // P0.11: one `search_performed` event per search session — when
-  // the query transitions from empty to non-empty. The query text,
-  // result counts, and result contents are never logged; the event
-  // carries no parameters at all. Clearing the query re-arms it so
-  // the next search logs again.
+  const [debouncedQuery, setDebouncedQuery] = useState("");
+  const [categoryId, setCategoryId] = useState<number>();
+  const [styleId, setStyleId] = useState<number>();
   const searchWasEmptyRef = useRef(true);
+  const search = useDiscoverySearch(debouncedQuery, { categoryId, styleId });
+  const shelves = browse.data?.shelves ?? [];
+  const categoryShelf = shelves.find((shelf) => shelf.id === "by_category");
+  const styleShelf = shelves.find((shelf) => shelf.id === "styles_to_explore");
+  const breweryShelf = shelves.find(
+    (shelf) => shelf.id === "popular_breweries",
+  );
+  const newestShelf = shelves.find((shelf) => shelf.id === "newest_additions");
+  const categories =
+    categoryShelf?.id === "by_category" ? categoryShelf.items : [];
+  const exploreStyles =
+    styleShelf?.id === "styles_to_explore" ? styleShelf.items : [];
+  const breweries =
+    breweryShelf?.id === "popular_breweries" ? breweryShelf.items : [];
+  const newest =
+    newestShelf?.id === "newest_additions" ? newestShelf.items : [];
+  const results = search.data?.pages.flatMap((page) => page.results) ?? [];
+  const isBrowsing =
+    searchInput.trim().length === 0 &&
+    categoryId === undefined &&
+    styleId === undefined;
+
+  useEffect(() => {
+    const timeout = setTimeout(
+      () => setDebouncedQuery(searchInput.trim()),
+      240,
+    );
+    return () => clearTimeout(timeout);
+  }, [searchInput]);
+
   useEffect(() => {
     if (searchInput.length > 0 && searchWasEmptyRef.current) {
       searchWasEmptyRef.current = false;
@@ -54,284 +72,675 @@ const SearchScreen = (props: SearchBeersProps) => {
     }
   }, [searchInput]);
 
-  const dismissKeyboard = () => {
-    Keyboard.dismiss();
+  const openBeer = (beerId: number) =>
+    navigation.navigate("Beer", { beer_id: beerId });
+  const openBrewery = (breweryId: number) =>
+    navigation.navigate("Brewery", { brewery_id: breweryId });
+  const selectCategory = (id?: number) => {
+    setCategoryId(id);
+    setStyleId(undefined);
   };
-
-  const handleBeerPress = (beerId: number) => {
-    navigation.navigate("Beer", {
-      beer_id: beerId,
-    });
+  const selectStyle = (id?: number) => {
+    setStyleId(id);
+    setCategoryId(undefined);
   };
-
-  const handleBreweryPress = (breweryId: number) => {
-    navigation.navigate("Brewery", {
-      brewery_id: breweryId,
-    });
-  };
-
-  const handleCategoryPress = (categoryId: number) => {
-    navigation.navigate("Category", {
-      cat_id: categoryId,
-    });
-  };
-
-  const filteredBeerList = useSearchFilter({
-    searchInput,
-    initialList: beers,
-    nameKey: "name",
-    defaultResults: mostPopularBeers,
-  });
-
-  const filteredBreweryList = useSearchFilter({
-    searchInput,
-    initialList: breweries,
-    nameKey: "name",
-    defaultResults: mostPopularBreweries,
-  });
-
-  const filteredCategoryList = useSearchFilter({
-    searchInput,
-    initialList: categories,
-    nameKey: "cat_name",
-    defaultResults: categories,
-  });
-
-  useFocusEffect(
-    useCallback(() => {
-      const getMostPopularBeers = async () => {
-        const url = `${config.apiUrl}/api/toplikedbeers`;
-        const token = await auth.currentUser?.getIdToken();
-        const response = await fetch(url, {
-          headers: {
-            "Content-Type": "application/json",
-            Authorization: "Bearer " + token,
-          },
-        });
-        const mostPopularBeers = await response.json();
-        setMostPopularBeers(mostPopularBeers);
-        fetchAllBeers().then((beers) => {
-          setBeers(beers);
-        });
-      };
-      const getAllCategories = async () => {
-        const url = `${config.apiUrl}/api/categories`;
-        const token = await auth.currentUser?.getIdToken();
-        const response = await fetch(url, {
-          headers: {
-            "Content-Type": "application/json",
-            Authorization: "Bearer " + token,
-          },
-        });
-        const categories = await response.json();
-        setCategories(categories);
-      };
-      const fetchData = async () => {
-        await getMostPopularBeers();
-        await getAllCategories();
-        const breweries = await fetchAllBreweries();
-        if (breweries && breweries.length === 0) {
-          return;
-        }
-        setBreweries(breweries!);
-        const mostPopularBreweries = await fetchMostPopularBreweries();
-        if (mostPopularBreweries && mostPopularBreweries.length === 0) {
-          return;
-        }
-        setMostPopularBreweries(mostPopularBreweries!);
-      };
-      fetchData();
-    }, []),
-  );
 
   return (
-    <View style={styles.container}>
-      {/* Search Bar */}
-      <TouchableWithoutFeedback onPress={dismissKeyboard}>
-        <TextInput
-          style={styles.input}
-          value={searchInput}
-          onChangeText={(text) => setSearchInput(text)}
-          placeholder="Search for a beer, brewery, or category"
-          placeholderTextColor="gray"
-          maxFontSizeMultiplier={1.2}
-        />
-      </TouchableWithoutFeedback>
-      <View style={styles.filterButtons}>
-        <TouchableOpacity
-          style={{
-            ...styles.filterButton,
-            ...(filterButtonClicked === 0 ? styles.clickedFilterButton : {}),
-          }}
-          onPress={() => setFilterButtonClicked(0)}
-        >
-          <Text
-            style={{
-              ...styles.buttonText,
-              ...(filterButtonClicked === 0 ? styles.clickedButtonText : {}),
-            }}
+    <SafeAreaView
+      style={[styles.safeArea, { backgroundColor: theme.colors.background }]}
+      edges={["top"]}
+    >
+      <ScrollView
+        keyboardShouldPersistTaps="handled"
+        contentContainerStyle={[
+          styles.content,
+          {
+            paddingHorizontal: theme.spacing.xl,
+            paddingTop: theme.spacing.lg,
+            paddingBottom: theme.spacing.xxxxl,
+          },
+        ]}
+        showsVerticalScrollIndicator={false}
+      >
+        <View style={styles.headingBlock}>
+          <AppText variant="bodySmall" color="textSecondary" weight="semibold">
+            THE BEER PASSPORT
+          </AppText>
+          <AppText
+            variant="display"
+            color="title"
+            accessibilityRole="header"
+            style={styles.title}
           >
-            Beers
-          </Text>
-        </TouchableOpacity>
-        <TouchableOpacity
-          style={{
-            ...styles.filterButton,
-            ...(filterButtonClicked === 1 ? styles.clickedFilterButton : {}),
-          }}
-          onPress={() => setFilterButtonClicked(1)}
+            Discover
+          </AppText>
+          <AppText variant="body" color="textSecondary" style={styles.subtitle}>
+            Find a new favorite by beer, brewery, or style.
+          </AppText>
+        </View>
+
+        <View
+          style={[
+            styles.searchBox,
+            {
+              backgroundColor: theme.colors.surface,
+              borderColor: theme.colors.borderMuted,
+            },
+          ]}
         >
-          <Text
-            style={{
-              ...styles.buttonText,
-              ...(filterButtonClicked === 1 ? styles.clickedButtonText : {}),
-            }}
-          >
-            Breweries
-          </Text>
-        </TouchableOpacity>
-        <TouchableOpacity
-          style={{
-            ...styles.filterButton,
-            ...(filterButtonClicked === 2 ? styles.clickedFilterButton : {}),
-          }}
-          onPress={() => setFilterButtonClicked(2)}
-        >
-          <Text
-            style={{
-              ...styles.buttonText,
-              ...(filterButtonClicked === 2 ? styles.clickedButtonText : {}),
-            }}
-          >
-            Categories
-          </Text>
-        </TouchableOpacity>
-      </View>
-      {filterButtonClicked === 0 && searchInput.length > 0 && (
-        <ScrollView>
-          {filteredBeerList?.map((beer) => {
-            return (
-              <SimpleCard
-                key={beer.id}
-                item={beer}
-                handleCardPress={handleBeerPress}
+          <Ionicons
+            name="search"
+            size={20}
+            color={theme.colors.textSecondary}
+          />
+          <TextInput
+            accessibilityLabel="Search beers, breweries, and styles"
+            autoCapitalize="none"
+            autoCorrect={false}
+            onChangeText={setSearchInput}
+            onSubmitEditing={() => Keyboard.dismiss()}
+            placeholder="Try a name, brewery, or style"
+            placeholderTextColor={theme.colors.inputPlaceholder}
+            returnKeyType="search"
+            style={[styles.searchInput, { color: theme.colors.textPrimary }]}
+            value={searchInput}
+            maxFontSizeMultiplier={1.3}
+          />
+          {searchInput.length > 0 && (
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Clear search"
+              hitSlop={10}
+              onPress={() => {
+                setSearchInput("");
+                Keyboard.dismiss();
+              }}
+            >
+              <Ionicons
+                name="close-circle"
+                size={20}
+                color={theme.colors.textSecondary}
               />
-            );
-          })}
+            </Pressable>
+          )}
+        </View>
+
+        <View style={styles.filterHeading}>
+          <AppText variant="bodySmall" color="textSecondary" weight="semibold">
+            BROWSE BY CATEGORY
+          </AppText>
+          {(categoryId !== undefined || styleId !== undefined) && (
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Clear category and style filter"
+              onPress={() => {
+                selectCategory(undefined);
+                setSearchInput("");
+              }}
+            >
+              <AppText variant="bodySmall" color="title" weight="semibold">
+                Clear
+              </AppText>
+            </Pressable>
+          )}
+        </View>
+        <ScrollView
+          horizontal
+          showsHorizontalScrollIndicator={false}
+          contentContainerStyle={styles.chipRow}
+        >
+          <FilterChip
+            label="All"
+            selected={isBrowsing}
+            onPress={() => {
+              selectCategory(undefined);
+              setSearchInput("");
+            }}
+          />
+          {categories.map((item) =>
+            item.id === null ? null : (
+              <FilterChip
+                key={"category-" + item.id}
+                label={item.name}
+                selected={categoryId === item.id}
+                onPress={() =>
+                  selectCategory(
+                    categoryId === item.id ? undefined : (item.id ?? undefined),
+                  )
+                }
+              />
+            ),
+          )}
         </ScrollView>
-      )}
-      {filterButtonClicked === 0 &&
-        searchInput.length === 0 &&
-        mostPopularBeers.length > 0 && (
-          <ScrollView>
-            {mostPopularBeers?.map((beer) => {
-              return (
-                <SimpleCard
-                  key={beer.id}
-                  item={beer}
-                  handleCardPress={handleBeerPress}
+
+        {isBrowsing ? (
+          <BrowseContent
+            browsePending={browse.isPending}
+            browseError={browse.isError}
+            onRetry={() => void browse.refetch()}
+            styles={styles}
+            theme={theme}
+            breweries={breweries}
+            styleItems={exploreStyles}
+            newest={newest}
+            onBreweryPress={openBrewery}
+            onBeerPress={openBeer}
+            onStylePress={selectStyle}
+            selectedStyleId={styleId}
+          />
+        ) : (
+          <View style={styles.resultsBlock}>
+            {search.isPending ? (
+              <View style={styles.status}>
+                <ActivityIndicator
+                  color={theme.colors.highlight}
+                  size="large"
                 />
-              );
-            })}
-          </ScrollView>
-        )}
-      {filterButtonClicked === 1 && searchInput.length > 0 && (
-        <ScrollView>
-          {filteredBreweryList?.map((brewery) => {
-            return (
-              <SimpleCard
-                key={brewery.id}
-                item={brewery}
-                handleCardPress={handleBreweryPress}
-              />
-            );
-          })}
-        </ScrollView>
-      )}
-      {filterButtonClicked === 1 &&
-        searchInput.length === 0 &&
-        mostPopularBreweries.length > 0 && (
-          <ScrollView>
-            {mostPopularBreweries?.map((brewery) => {
-              return (
-                <SimpleCard
-                  key={brewery.id}
-                  item={brewery}
-                  handleCardPress={handleBreweryPress}
+                <AppText
+                  variant="bodySmall"
+                  color="textSecondary"
+                  style={styles.statusText}
+                >
+                  Finding your match…
+                </AppText>
+              </View>
+            ) : search.isError ? (
+              <Card
+                color="surfaceMuted"
+                elevation="none"
+                radius="lg"
+                padding="xxl"
+                style={styles.messageCard}
+              >
+                <AppText
+                  variant="title"
+                  color="title"
+                  accessibilityRole="header"
+                >
+                  Search is taking a break
+                </AppText>
+                <AppText
+                  variant="body"
+                  color="textSecondary"
+                  style={styles.messageCopy}
+                >
+                  Check your connection and try again.
+                </AppText>
+                <Button
+                  label="Try again"
+                  accessibilityLabel="Retry beer search"
+                  variant="highlight"
+                  onPress={() => void search.refetch()}
+                  style={styles.retryButton}
                 />
-              );
-            })}
-          </ScrollView>
+              </Card>
+            ) : results.length === 0 ? (
+              <Card
+                color="surfaceMuted"
+                elevation="none"
+                radius="lg"
+                padding="xxl"
+                style={styles.messageCard}
+              >
+                <Ionicons
+                  name="search-outline"
+                  size={28}
+                  color={theme.colors.highlight}
+                />
+                <AppText
+                  variant="title"
+                  color="title"
+                  accessibilityRole="header"
+                  style={styles.messageTitle}
+                >
+                  No matches yet
+                </AppText>
+                <AppText
+                  variant="body"
+                  color="textSecondary"
+                  style={styles.messageCopy}
+                >
+                  Try a shorter name or explore a different category.
+                </AppText>
+              </Card>
+            ) : (
+              <>
+                <View style={styles.resultHeading}>
+                  <AppText
+                    variant="title"
+                    color="title"
+                    accessibilityRole="header"
+                  >
+                    {categoryId !== undefined
+                      ? "In this category"
+                      : styleId !== undefined
+                        ? "In this style"
+                        : "Search results"}
+                  </AppText>
+                  <AppText variant="bodySmall" color="textSecondary">
+                    {search.data?.pages[0]?.pagination.total_results ??
+                      results.length}{" "}
+                    beers
+                  </AppText>
+                </View>
+                {results.map((beer) => (
+                  <BeerResultCard
+                    key={beer.id}
+                    beer={beer}
+                    onPress={() => openBeer(beer.id)}
+                  />
+                ))}
+                {search.hasNextPage && (
+                  <Button
+                    label={search.isFetchingNextPage ? "Loading…" : "Show more"}
+                    accessibilityLabel="Load more beer search results"
+                    variant="ghost"
+                    loading={search.isFetchingNextPage}
+                    onPress={() => void search.fetchNextPage()}
+                    style={styles.loadMore}
+                  />
+                )}
+              </>
+            )}
+          </View>
         )}
-      {filterButtonClicked === 2 && (
-        <ScrollView>
-          {filteredCategoryList?.map((category) => {
-            return (
-              <SimpleCard
-                key={category.id}
-                item={{
-                  id: category.id,
-                  name: category.cat_name,
-                }}
-                handleCardPress={handleCategoryPress}
-              />
-            );
-          })}
-        </ScrollView>
-      )}
-    </View>
+      </ScrollView>
+    </SafeAreaView>
   );
 };
+
+function BrowseContent({
+  browsePending,
+  browseError,
+  onRetry,
+  styles: screenStyles,
+  theme,
+  breweries,
+  styleItems,
+  newest,
+  onBreweryPress,
+  onBeerPress,
+  onStylePress,
+  selectedStyleId,
+}: {
+  browsePending: boolean;
+  browseError: boolean;
+  onRetry: () => void;
+  styles: typeof styles;
+  theme: ReturnType<typeof useTheme>;
+  breweries: Extract<
+    DiscoveryBrowse["shelves"][number],
+    { id: "popular_breweries" }
+  >["items"];
+  styleItems: Extract<
+    DiscoveryBrowse["shelves"][number],
+    { id: "styles_to_explore" }
+  >["items"];
+  newest: BeverageSummary[];
+  onBreweryPress: (id: number) => void;
+  onBeerPress: (id: number) => void;
+  onStylePress: (id?: number) => void;
+  selectedStyleId?: number;
+}) {
+  if (browsePending) {
+    return (
+      <View style={screenStyles.status}>
+        <ActivityIndicator color={theme.colors.highlight} size="large" />
+      </View>
+    );
+  }
+  if (browseError) {
+    return (
+      <Card
+        color="surfaceMuted"
+        elevation="none"
+        radius="lg"
+        padding="xxl"
+        style={screenStyles.messageCard}
+      >
+        <AppText variant="body" color="textSecondary">
+          We could not load the catalog.
+        </AppText>
+        <Button
+          label="Try again"
+          accessibilityLabel="Retry loading the catalog"
+          variant="highlight"
+          onPress={onRetry}
+          style={screenStyles.retryButton}
+        />
+      </Card>
+    );
+  }
+  return (
+    <View>
+      {styleItems.length > 0 && (
+        <View style={screenStyles.browseSection}>
+          <AppText variant="title" color="title" accessibilityRole="header">
+            Styles to explore
+          </AppText>
+          <ScrollView
+            horizontal
+            showsHorizontalScrollIndicator={false}
+            contentContainerStyle={screenStyles.shelfRow}
+          >
+            {styleItems.map((item) =>
+              item.id === null ? null : (
+                <FilterChip
+                  key={"style-" + item.id}
+                  label={item.name}
+                  selected={selectedStyleId === item.id}
+                  onPress={() =>
+                    onStylePress(
+                      selectedStyleId === item.id
+                        ? undefined
+                        : (item.id ?? undefined),
+                    )
+                  }
+                />
+              ),
+            )}
+          </ScrollView>
+        </View>
+      )}
+      {breweries.length > 0 && (
+        <View style={screenStyles.browseSection}>
+          <AppText variant="title" color="title" accessibilityRole="header">
+            Popular breweries
+          </AppText>
+          <ScrollView
+            horizontal
+            showsHorizontalScrollIndicator={false}
+            contentContainerStyle={screenStyles.shelfRow}
+          >
+            {breweries.map((item) => {
+              if (item.id === null) return null;
+              const breweryId = item.id;
+              return (
+                <Pressable
+                  key={"brewery-" + breweryId}
+                  accessibilityRole="button"
+                  accessibilityLabel={"Browse " + item.name}
+                  onPress={() => onBreweryPress(breweryId)}
+                >
+                  <Card
+                    color="surfaceMuted"
+                    elevation="none"
+                    radius="lg"
+                    padding="lg"
+                    style={screenStyles.breweryCard}
+                  >
+                    <Ionicons
+                      name="business-outline"
+                      size={20}
+                      color={theme.colors.highlight}
+                    />
+                    <AppText
+                      variant="bodySmall"
+                      color="title"
+                      weight="semibold"
+                      style={screenStyles.breweryName}
+                    >
+                      {item.name}
+                    </AppText>
+                    <AppText variant="bodySmall" color="textSecondary">
+                      {item.beer_count} beers
+                    </AppText>
+                  </Card>
+                </Pressable>
+              );
+            })}
+          </ScrollView>
+        </View>
+      )}
+      {newest.length > 0 && (
+        <View style={screenStyles.browseSection}>
+          <AppText variant="title" color="title" accessibilityRole="header">
+            Fresh in the catalog
+          </AppText>
+          {newest.map((beer) => (
+            <BeerResultCard
+              key={beer.id}
+              beer={beer}
+              onPress={() => onBeerPress(beer.id)}
+            />
+          ))}
+        </View>
+      )}
+      {styleItems.length === 0 &&
+        breweries.length === 0 &&
+        newest.length === 0 && (
+          <Card
+            color="surfaceMuted"
+            elevation="none"
+            radius="lg"
+            padding="xxl"
+            style={screenStyles.messageCard}
+          >
+            <AppText variant="body" color="textSecondary">
+              Start with a search to find your next favorite.
+            </AppText>
+          </Card>
+        )}
+    </View>
+  );
+}
+
+function FilterChip({
+  label,
+  selected,
+  onPress,
+}: {
+  label: string;
+  selected: boolean;
+  onPress: () => void;
+}) {
+  const theme = useTheme();
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityState={{ selected }}
+      onPress={onPress}
+      style={({ pressed }) => [
+        styles.chip,
+        {
+          backgroundColor: selected
+            ? theme.colors.highlight
+            : theme.colors.surface,
+          borderColor: selected
+            ? theme.colors.highlight
+            : theme.colors.borderMuted,
+          opacity: pressed ? 0.78 : 1,
+        },
+      ]}
+    >
+      <AppText
+        variant="bodySmall"
+        color={selected ? "highlightText" : "textPrimary"}
+        weight="semibold"
+      >
+        {label}
+      </AppText>
+    </Pressable>
+  );
+}
+
+function BeerResultCard({
+  beer,
+  onPress,
+}: {
+  beer: BeverageSummary;
+  onPress: () => void;
+}) {
+  const theme = useTheme();
+  const [imageFailed, setImageFailed] = useState(false);
+  const imageUri =
+    beer.image_url?.startsWith("https://") ||
+    beer.image_url?.startsWith("http://")
+      ? beer.image_url
+      : null;
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={"View " + beer.name}
+      onPress={onPress}
+      style={({ pressed }) => [
+        styles.resultPressable,
+        { opacity: pressed ? 0.78 : 1 },
+      ]}
+    >
+      <Card
+        color="surface"
+        elevation="none"
+        radius="lg"
+        padding="md"
+        style={[styles.resultCard, { borderColor: theme.colors.borderMuted }]}
+      >
+        <View
+          style={[
+            styles.beerArt,
+            { backgroundColor: theme.colors.surfaceMuted },
+          ]}
+        >
+          {imageUri && !imageFailed ? (
+            <Image
+              source={{ uri: imageUri }}
+              onError={() => setImageFailed(true)}
+              resizeMode="cover"
+              style={styles.beerImage}
+            />
+          ) : (
+            <>
+              <AppText variant="title" color="highlight" weight="bold">
+                {beer.name.slice(0, 1).toUpperCase()}
+              </AppText>
+              <Ionicons
+                name="beer-outline"
+                size={15}
+                color={theme.colors.accentEarned}
+              />
+            </>
+          )}
+        </View>
+        <View style={styles.beerCopy}>
+          <AppText
+            variant="body"
+            color="title"
+            weight="semibold"
+            numberOfLines={2}
+          >
+            {beer.name}
+          </AppText>
+          <AppText variant="bodySmall" color="textSecondary" numberOfLines={1}>
+            {beer.brewery?.name ??
+              beer.style?.name ??
+              beer.category?.name ??
+              "Independent"}
+          </AppText>
+          {beer.style?.name && (
+            <AppText
+              variant="bodySmall"
+              color="textSecondary"
+              numberOfLines={1}
+            >
+              {beer.style.name}
+            </AppText>
+          )}
+        </View>
+        {beer.abv !== null && (
+          <View
+            style={[
+              styles.abvPill,
+              { backgroundColor: theme.colors.surfaceMuted },
+            ]}
+          >
+            <AppText variant="bodySmall" color="textPrimary" weight="semibold">
+              {beer.abv}%
+            </AppText>
+          </View>
+        )}
+        <Ionicons
+          name="chevron-forward"
+          size={19}
+          color={theme.colors.textSecondary}
+        />
+      </Card>
+    </Pressable>
+  );
+}
 
 export default SearchScreen;
 
 const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    backgroundColor: BackgroundColor,
-  },
-  input: {
-    height: Dimensions.get("window").height / 20,
-    fontSize: Dimensions.get("window").width / 25,
-    margin: 12,
+  safeArea: { flex: 1 },
+  content: { flexGrow: 1 },
+  headingBlock: { marginBottom: 18 },
+  title: { marginTop: 4 },
+  subtitle: { marginTop: 4 },
+  searchBox: {
+    alignItems: "center",
+    borderRadius: 14,
     borderWidth: 1,
-    borderStyle: "solid",
-    borderColor: "black",
-    padding: 10,
-    borderRadius: 5,
-  },
-  filterButtons: {
     flexDirection: "row",
-    justifyContent: "space-around",
-    borderRadius: 5,
-    borderBottomWidth: 1,
-    borderBottomColor: "black",
-    paddingBottom: 5,
+    minHeight: 54,
+    paddingHorizontal: 16,
   },
-  filterButton: {
-    padding: 10,
+  searchInput: {
+    flex: 1,
+    fontSize: 16,
+    marginLeft: 10,
+    minHeight: 52,
+    paddingVertical: 10,
+  },
+  filterHeading: {
+    alignItems: "center",
+    flexDirection: "row",
+    justifyContent: "space-between",
+    marginTop: 24,
     marginBottom: 10,
-    marginTop: 5,
-    borderRadius: 5,
+  },
+  chipRow: { gap: 8, paddingBottom: 4 },
+  chip: {
+    alignItems: "center",
+    borderRadius: 22,
     borderWidth: 1,
-    shadowColor: "black",
-    shadowOpacity: 0.5,
-    shadowRadius: 5,
-    shadowOffset: {
-      width: 1,
-      height: 1,
-    },
     justifyContent: "center",
+    minHeight: 40,
+    paddingHorizontal: 15,
   },
-  buttonText: {
-    fontSize: Dimensions.get("window").width * 0.04,
-    color: "black",
+  resultsBlock: { marginTop: 23 },
+  resultHeading: {
+    alignItems: "baseline",
+    flexDirection: "row",
+    justifyContent: "space-between",
+    marginBottom: 12,
   },
-  clickedButtonText: {
-    color: "white",
-    fontWeight: "bold",
+  resultPressable: { marginBottom: 10 },
+  resultCard: {
+    alignItems: "center",
+    borderWidth: 1,
+    flexDirection: "row",
+    gap: 12,
   },
-  clickedFilterButton: {
-    backgroundColor: MainHighlightColor,
+  beerArt: {
+    alignItems: "center",
+    borderRadius: 10,
+    height: 68,
+    justifyContent: "center",
+    overflow: "hidden",
+    width: 58,
   },
+  beerImage: { height: "100%", width: "100%" },
+  beerCopy: { flex: 1, gap: 3 },
+  abvPill: { borderRadius: 12, paddingHorizontal: 8, paddingVertical: 4 },
+  status: { alignItems: "center", justifyContent: "center", minHeight: 120 },
+  statusText: { marginTop: 12 },
+  messageCard: { alignItems: "flex-start", marginTop: 12 },
+  messageTitle: { marginTop: 10 },
+  messageCopy: { marginTop: 6 },
+  retryButton: { alignSelf: "flex-start", marginTop: 14 },
+  loadMore: { marginTop: 8 },
+  browseSection: { marginTop: 26 },
+  shelfRow: { gap: 10, paddingTop: 12, paddingBottom: 4 },
+  breweryCard: { minHeight: 108, width: 160 },
+  breweryName: { marginTop: 8, marginBottom: 2 },
 });

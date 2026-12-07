@@ -1,373 +1,582 @@
-import React, { useEffect, useState } from "react";
+import React, { useCallback, useEffect, useState } from "react";
 import {
-  StyleSheet,
-  Text,
-  View,
-  TouchableOpacity,
-  SafeAreaView,
-  Dimensions,
+  ActivityIndicator,
   Modal,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  View,
 } from "react-native";
-import { auth } from "../../auth/firebase";
-import { useNavigation, useFocusEffect } from "@react-navigation/native";
-import { HomeProps } from "../../app/navigationTypes";
-import { User } from "../../types/models";
-import { config } from "../../Constants/env";
-import {
-  BackgroundColor,
-  MainButtonColor,
-  MainHighlightColor,
-  TitleColor,
-} from "../../theme/colors";
+import { SafeAreaView } from "react-native-safe-area-context";
+import { useFocusEffect, useNavigation } from "@react-navigation/native";
+import { useQueryClient } from "@tanstack/react-query";
 import { Ionicons } from "@expo/vector-icons";
-import * as Device from "expo-device";
-import { isUser } from "../../shared/utils";
 import { sendEmailVerification } from "firebase/auth";
-
-export const getUser = async (): Promise<User | undefined> => {
-  try {
-    const url = `${config.apiUrl}/api/userbyuid`;
-    const token = await auth.currentUser?.getIdToken();
-    const response = await fetch(url, {
-      headers: {
-        Authorization: "Bearer " + token,
-      },
-    });
-    const cur_user = await response.json();
-    if (!isUser(cur_user)) {
-      return undefined;
-    }
-    return cur_user;
-  } catch (error) {
-    console.log("GetUserError", error);
-  }
-};
+import * as Device from "expo-device";
+import type { HomeProps } from "../../app/navigationTypes";
+import { useAuthContext } from "../../auth/AuthContext";
+import { config } from "../../Constants/env";
+import { AppText } from "../../components/AppText";
+import { Button } from "../../components/Button";
+import { Card } from "../../components/Card";
+import { useAuthUid } from "../../api/auth";
+import { useTheme } from "../../theme/ThemeProvider";
+import { homeKeys } from "./keys";
+import { homeApi, useHomeSummary } from "./hooks";
 
 async function registerForPushNotificationsAsync() {
-  if (!Device.isDevice) {
-    return;
-  }
-
+  if (!Device.isDevice) return;
   const Notifications = await import("expo-notifications");
   const { status } = await Notifications.getPermissionsAsync();
   if (status !== "granted") {
-    const { status } = await Notifications.requestPermissionsAsync();
-    if (status !== "granted") {
-      return;
-    }
+    const permission = await Notifications.requestPermissionsAsync();
+    if (permission.status !== "granted") return;
   }
-  const token = (
+  return (
     await Notifications.getExpoPushTokenAsync({
       projectId: config.expoProjectId,
     })
   ).data;
-  return token;
 }
 
-const sendPushTokenToServer = async (notificationToken: string) => {
-  try {
-    const url = `${config.apiUrl}/api/notification-token`;
-    const token = await auth.currentUser?.getIdToken();
-    const response = await fetch(url, {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        Authorization: "Bearer " + token,
-      },
-      body: JSON.stringify({ pushToken: notificationToken }),
-    });
-    await response.json();
-  } catch (error) {
-    console.log("SendPushTokenToServerError", error);
-  }
-};
-
 const HomeScreen = (props: HomeProps) => {
-  const [user, setUser] = useState({} as User | undefined);
   const navigation = useNavigation<(typeof props)["navigation"]>();
-  const [badgeCount, setBadgeCount] = useState(0);
-  const [likedCount, setLikedCount] = useState(0);
-  const [triedCount, setTriedCount] = useState(0);
-  // Initialized from the current Firebase user: a user whose email is
-  // already verified never sees the verification modal. (Previously
-  // an effect set this synchronously on mount, which the
-  // react-hooks/set-state-in-effect rule flags; the lazy initializer
-  // reads the same value at the same moment, so behavior is
-  // unchanged — and the modal no longer renders for one frame first.)
-  const [emailVerified, setEmailVerified] = useState(
-    () => auth.currentUser?.emailVerified ?? false,
-  );
-  const [emailSent, setEmailSent] = useState(false);
+  const { user, profile } = useAuthContext();
+  const uid = useAuthUid();
+  const queryClient = useQueryClient();
+  const summary = useHomeSummary();
+  const theme = useTheme();
+  const [verificationDismissed, setVerificationDismissed] = useState(false);
+  const [verificationSent, setVerificationSent] = useState(false);
+  const [verificationError, setVerificationError] = useState(false);
 
-  const handleCollectionsScreen = () => {
-    navigation.navigate("AllCollections");
-  };
+  const profileData = profile.status === "loaded" ? profile.profile : undefined;
+  const firstName = profileData?.user_name?.split(/[\s_]/)[0] || "friend";
+  const triedCount = summary.data?.triedCount ?? 0;
+  const likedCount = summary.data?.likedCount ?? 0;
+  const badgeCount = summary.data?.badgeCount ?? 0;
+  const needsEmailVerification =
+    Boolean(user && !user.emailVerified) && !verificationDismissed;
+  const userId = user?.uid;
+
+  useFocusEffect(
+    useCallback(() => {
+      if (uid)
+        void queryClient.invalidateQueries({ queryKey: homeKeys.summary(uid) });
+    }, [queryClient, uid]),
+  );
 
   useEffect(() => {
-    const getUserData = async () => {
-      const cur_user = await getUser();
-      setUser(cur_user);
-    };
-    getUserData();
+    if (!userId || !Device.isDevice) return;
     registerForPushNotificationsAsync()
-      .then((token) => {
-        if (token) sendPushTokenToServer(token);
-      })
-      .catch((error) => console.error("Error obtaining push token:", error));
-  }, []);
+      .then((token) => (token ? homeApi.registerPushToken(token) : undefined))
+      .catch(() => {
+        // Push setup is optional; the signed-in experience remains usable.
+      });
+  }, [userId]);
 
-  useFocusEffect(() => {
-    const getBadgeCount = async () => {
-      try {
-        const url = `${config.apiUrl}/api/userbadges/completedcount`;
-        const token = await auth.currentUser?.getIdToken();
-        const response = await fetch(url, {
-          headers: {
-            Authorization: "Bearer " + token,
-          },
-        });
-        const { badgeCount } = await response.json();
-        setBadgeCount(badgeCount);
-      } catch (error) {
-        console.log("GetBadgeCountError", error);
-      }
-    };
-    getBadgeCount();
-    const getLikedAndTriedBeersCount = async () => {
-      try {
-        const url = `${config.apiUrl}/api/userbeers/count`;
-        const token = await auth.currentUser?.getIdToken();
-        const response = await fetch(url, {
-          headers: {
-            Authorization: "Bearer " + token,
-          },
-        });
-        const { likedBeersCount, triedBeersCount } = await response.json();
-        setLikedCount(likedBeersCount);
-        setTriedCount(triedBeersCount);
-      } catch (error) {
-        console.log("GetLikedAndTriedBeersCountError", error);
-      }
-    };
-    getLikedAndTriedBeersCount();
-  });
+  const navigateTo = (
+    screen:
+      | "SearchBeers"
+      | "AllCollections"
+      | "YourBeers"
+      | "YourBadges"
+      | "Friends"
+      | "Notifications"
+      | "Profile",
+  ) => {
+    navigation.navigate(screen);
+  };
 
   const handleVerifyEmail = async () => {
-    if (auth.currentUser) {
-      sendEmailVerification(auth.currentUser);
-      setEmailSent(true);
+    if (!user) return;
+    setVerificationError(false);
+    try {
+      await sendEmailVerification(user);
+      setVerificationSent(true);
+    } catch {
+      setVerificationError(true);
     }
   };
 
-  const closeModal = () => {
-    setEmailVerified(true);
-  };
-
   return (
-    <>
-      <SafeAreaView style={styles.root}>
-        <View style={styles.titleContainer}>
-          <Text style={styles.welcome} maxFontSizeMultiplier={1.1}>
-            Welcome {user?.user_name}
-          </Text>
+    <SafeAreaView
+      style={[styles.safeArea, { backgroundColor: theme.colors.background }]}
+      edges={["top"]}
+    >
+      <ScrollView
+        contentContainerStyle={[
+          styles.content,
+          {
+            paddingHorizontal: theme.spacing.xl,
+            paddingTop: theme.spacing.lg,
+            paddingBottom: theme.spacing.xxxxl,
+          },
+        ]}
+        showsVerticalScrollIndicator={false}
+      >
+        <View style={styles.topBar}>
+          <View>
+            <AppText
+              variant="bodySmall"
+              color="textSecondary"
+              weight="semibold"
+            >
+              YOUR BEER PASSPORT
+            </AppText>
+            <AppText
+              variant="display"
+              color="title"
+              accessibilityRole="header"
+              style={styles.greeting}
+            >
+              Hello, {firstName}
+            </AppText>
+          </View>
+          <View style={styles.headerActions}>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Open notifications"
+              onPress={() => navigateTo("Notifications")}
+              style={({ pressed }) => [
+                styles.iconButton,
+                {
+                  backgroundColor: theme.colors.surface,
+                  borderColor: theme.colors.borderMuted,
+                  opacity: pressed ? 0.75 : 1,
+                },
+              ]}
+            >
+              <Ionicons
+                name="notifications-outline"
+                size={21}
+                color={theme.colors.title}
+              />
+            </Pressable>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Open your profile"
+              onPress={() => navigateTo("Profile")}
+              style={({ pressed }) => [
+                styles.avatarButton,
+                {
+                  backgroundColor: theme.colors.highlight,
+                  opacity: pressed ? 0.75 : 1,
+                },
+              ]}
+            >
+              <AppText variant="bodySmall" color="highlightText" weight="bold">
+                {firstName.slice(0, 1).toUpperCase()}
+              </AppText>
+            </Pressable>
+          </View>
         </View>
-        <View style={styles.iconContainer}>
-          <Ionicons name="beer-outline" size={80} color="gold" />
-        </View>
-        <View style={styles.userDetailsContainer}>
-          <Text style={styles.userDetails} maxFontSizeMultiplier={1.2}>
-            You have completed {badgeCount}{" "}
-            {badgeCount === 1 ? "badge" : "badges"}!
-          </Text>
-          <Text style={styles.userDetails} maxFontSizeMultiplier={1.2}>
-            You have tried {triedCount} {triedCount === 1 ? "beer" : "beers"}!
-          </Text>
-          <Text style={styles.userDetails} maxFontSizeMultiplier={1.2}>
-            You have liked {likedCount} {likedCount === 1 ? "beer" : "beers"}!
-          </Text>
-        </View>
-        <View style={styles.buttonContainer}>
-          <TouchableOpacity
-            onPress={handleCollectionsScreen}
-            style={styles.button}
-          >
-            <Text style={styles.buttonText} maxFontSizeMultiplier={1.2}>
-              Collections
-            </Text>
-          </TouchableOpacity>
-          <TouchableOpacity
-            onPress={() => {
-              navigation.navigate("YourBadges");
-            }}
-            style={styles.button}
-          >
-            <Text style={styles.buttonText} maxFontSizeMultiplier={1.2}>
-              My Badges
-            </Text>
-          </TouchableOpacity>
-        </View>
-      </SafeAreaView>
-      {!emailVerified && (
-        <Modal
-          animationType="none"
-          transparent
-          visible={!emailVerified}
-          onRequestClose={closeModal}
+
+        <Card
+          color="surfaceInverse"
+          elevation="raised"
+          radius="xxl"
+          padding="xxxl"
+          style={styles.heroCard}
         >
-          {!emailSent ? (
-            <View style={styles.centeredView}>
-              <View style={styles.modalView}>
-                <TouchableOpacity
-                  style={styles.closeButton}
-                  onPress={closeModal}
-                >
-                  <Text style={styles.closeButtonText}>x</Text>
-                </TouchableOpacity>
-                <Text style={styles.modalMessage}>
-                  Please verify your email to help with account recovery.
-                </Text>
-                <TouchableOpacity
-                  style={styles.modalButton}
-                  onPress={handleVerifyEmail}
-                >
-                  <Text style={styles.modalButtonText}>Verify Email</Text>
-                </TouchableOpacity>
-              </View>
-            </View>
-          ) : (
-            <View style={styles.centeredView}>
-              <View style={styles.modalView}>
-                <TouchableOpacity
-                  style={styles.closeButton}
-                  onPress={closeModal}
-                >
-                  <Text style={styles.closeButtonText}>x</Text>
-                </TouchableOpacity>
-                <Text style={styles.confirmationMessage}>Email Sent!</Text>
-              </View>
-            </View>
+          <View style={styles.heroEyebrow}>
+            <Ionicons
+              name="sparkles-outline"
+              size={16}
+              color={theme.colors.accentEarned}
+            />
+            <AppText variant="bodySmall" color="textInverse" weight="semibold">
+              MADE FOR YOUR NEXT FAVORITE
+            </AppText>
+          </View>
+          <AppText
+            variant="title"
+            color="textInverse"
+            accessibilityRole="header"
+            style={styles.heroTitle}
+          >
+            A good find is worth remembering.
+          </AppText>
+          <AppText variant="body" color="textInverse" style={styles.heroBody}>
+            Explore something new, then keep it in your passport.
+          </AppText>
+          <Button
+            label="Discover a beer"
+            accessibilityLabel="Discover a beer"
+            variant="primary"
+            onPress={() => navigateTo("SearchBeers")}
+            style={styles.heroButton}
+          />
+        </Card>
+
+        <View style={styles.sectionHeading}>
+          <View>
+            <AppText variant="title" color="title" accessibilityRole="header">
+              Your journey
+            </AppText>
+            <AppText variant="bodySmall" color="textSecondary">
+              Every great passport starts somewhere.
+            </AppText>
+          </View>
+          {summary.isPending && (
+            <ActivityIndicator
+              accessibilityLabel="Loading your passport totals"
+              color={theme.colors.highlight}
+              size="small"
+            />
           )}
-        </Modal>
-      )}
-    </>
+        </View>
+
+        <Card
+          color="surfaceMuted"
+          elevation="none"
+          radius="xl"
+          padding="lg"
+          style={styles.statsCard}
+        >
+          <Stat
+            value={summary.isError ? "—" : String(triedCount)}
+            label="tried"
+          />
+          <View
+            style={[
+              styles.statDivider,
+              { backgroundColor: theme.colors.borderMuted },
+            ]}
+          />
+          <Stat
+            value={summary.isError ? "—" : String(likedCount)}
+            label="favorites"
+          />
+          <View
+            style={[
+              styles.statDivider,
+              { backgroundColor: theme.colors.borderMuted },
+            ]}
+          />
+          <Stat
+            value={summary.isError ? "—" : String(badgeCount)}
+            label="badges"
+          />
+        </Card>
+
+        {summary.isError && (
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Retry loading passport totals"
+            onPress={() => void summary.refetch()}
+            style={styles.retryRow}
+          >
+            <AppText variant="bodySmall" color="danger">
+              Your totals could not load. Tap to try again.
+            </AppText>
+          </Pressable>
+        )}
+
+        <View style={styles.sectionHeading}>
+          <AppText variant="title" color="title" accessibilityRole="header">
+            Pick up where you left off
+          </AppText>
+        </View>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="Explore collections"
+          onPress={() => navigateTo("AllCollections")}
+          style={({ pressed }) => ({ opacity: pressed ? 0.78 : 1 })}
+        >
+          <Card
+            color="surface"
+            elevation="card"
+            radius="xl"
+            padding="xxl"
+            style={[
+              styles.collectionCard,
+              { borderColor: theme.colors.borderMuted },
+            ]}
+          >
+            <View
+              style={[
+                styles.collectionIcon,
+                { backgroundColor: theme.colors.surfaceMuted },
+              ]}
+            >
+              <Ionicons
+                name="map-outline"
+                size={24}
+                color={theme.colors.highlight}
+              />
+            </View>
+            <View style={styles.collectionCopy}>
+              <AppText
+                variant="bodySmall"
+                color="textSecondary"
+                weight="semibold"
+              >
+                COLLECTIONS
+              </AppText>
+              <AppText variant="title" color="title" style={styles.cardTitle}>
+                Follow a trail
+              </AppText>
+              <AppText variant="bodySmall" color="textSecondary">
+                Find a new style, build your passport, and earn a badge.
+              </AppText>
+            </View>
+            <Ionicons
+              name="chevron-forward"
+              size={21}
+              color={theme.colors.textSecondary}
+            />
+          </Card>
+        </Pressable>
+
+        <View style={styles.linkGrid}>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="View tried beers"
+            onPress={() => navigateTo("YourBeers")}
+            style={({ pressed }) => [
+              styles.linkPressable,
+              { opacity: pressed ? 0.75 : 1 },
+            ]}
+          >
+            <Card
+              color="surfaceMuted"
+              elevation="none"
+              radius="lg"
+              padding="xl"
+              style={styles.linkCard}
+            >
+              <Ionicons
+                name="book-outline"
+                size={21}
+                color={theme.colors.highlight}
+              />
+              <AppText
+                variant="body"
+                color="title"
+                weight="semibold"
+                style={styles.linkTitle}
+              >
+                My passport
+              </AppText>
+              <AppText variant="bodySmall" color="textSecondary">
+                {triedCount} {triedCount === 1 ? "beer" : "beers"} collected
+              </AppText>
+            </Card>
+          </Pressable>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Find friends"
+            onPress={() => navigateTo("Friends")}
+            style={({ pressed }) => [
+              styles.linkPressable,
+              { opacity: pressed ? 0.75 : 1 },
+            ]}
+          >
+            <Card
+              color="surfaceMuted"
+              elevation="none"
+              radius="lg"
+              padding="xl"
+              style={styles.linkCard}
+            >
+              <Ionicons
+                name="people-outline"
+                size={21}
+                color={theme.colors.highlight}
+              />
+              <AppText
+                variant="body"
+                color="title"
+                weight="semibold"
+                style={styles.linkTitle}
+              >
+                Find your people
+              </AppText>
+              <AppText variant="bodySmall" color="textSecondary">
+                Share good discoveries
+              </AppText>
+            </Card>
+          </Pressable>
+        </View>
+
+        <Button
+          label="See your badges"
+          accessibilityLabel="See your earned badges"
+          variant="ghost"
+          onPress={() => navigateTo("YourBadges")}
+          style={styles.badgesButton}
+        />
+      </ScrollView>
+
+      <Modal
+        animationType="fade"
+        transparent
+        visible={needsEmailVerification}
+        onRequestClose={() => setVerificationDismissed(true)}
+      >
+        <View
+          style={[styles.modalScrim, { backgroundColor: theme.colors.overlay }]}
+        >
+          <Card
+            color="surface"
+            elevation="raised"
+            radius="xl"
+            padding="xxxl"
+            style={styles.modalCard}
+          >
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Dismiss email verification"
+              onPress={() => setVerificationDismissed(true)}
+              style={styles.modalClose}
+            >
+              <Ionicons
+                name="close"
+                size={22}
+                color={theme.colors.textSecondary}
+              />
+            </Pressable>
+            <Ionicons
+              name="mail-open-outline"
+              size={34}
+              color={theme.colors.highlight}
+            />
+            <AppText
+              variant="title"
+              color="title"
+              accessibilityRole="header"
+              style={styles.modalTitle}
+            >
+              Keep your account safe
+            </AppText>
+            <AppText variant="body" color="textSecondary" align="center">
+              Verify your email so you can recover your passport if you change
+              devices.
+            </AppText>
+            {verificationSent ? (
+              <AppText
+                variant="body"
+                color="highlight"
+                weight="semibold"
+                style={styles.modalMessage}
+              >
+                Check your inbox for the verification link.
+              </AppText>
+            ) : (
+              <Button
+                label={
+                  verificationError ? "Try again" : "Send verification email"
+                }
+                accessibilityLabel="Send an account verification email"
+                variant="highlight"
+                onPress={() => void handleVerifyEmail()}
+                style={styles.modalAction}
+              />
+            )}
+          </Card>
+        </View>
+      </Modal>
+    </SafeAreaView>
   );
 };
+
+function Stat({ value, label }: { value: string; label: string }) {
+  return (
+    <View style={styles.statItem}>
+      <AppText variant="display" color="title" weight="bold">
+        {value}
+      </AppText>
+      <AppText variant="bodySmall" color="textSecondary" align="center">
+        {label}
+      </AppText>
+    </View>
+  );
+}
 
 export default HomeScreen;
 
 const styles = StyleSheet.create({
-  root: {
+  safeArea: { flex: 1 },
+  content: { flexGrow: 1 },
+  topBar: {
+    alignItems: "center",
+    flexDirection: "row",
+    justifyContent: "space-between",
+    marginBottom: 22,
+  },
+  greeting: { marginTop: 4 },
+  headerActions: { alignItems: "center", flexDirection: "row", gap: 10 },
+  iconButton: {
+    alignItems: "center",
+    borderRadius: 24,
+    borderWidth: 1,
+    height: 46,
+    justifyContent: "center",
+    width: 46,
+  },
+  avatarButton: {
+    alignItems: "center",
+    borderRadius: 24,
+    height: 46,
+    justifyContent: "center",
+    width: 46,
+  },
+  heroCard: { marginBottom: 30 },
+  heroEyebrow: { alignItems: "center", flexDirection: "row", gap: 8 },
+  heroTitle: { marginTop: 18, maxWidth: 300 },
+  heroBody: { marginTop: 8, opacity: 0.86 },
+  heroButton: { alignSelf: "flex-start", marginTop: 22 },
+  sectionHeading: {
+    alignItems: "center",
+    flexDirection: "row",
+    justifyContent: "space-between",
+    marginBottom: 14,
+    marginTop: 8,
+  },
+  statsCard: {
+    alignItems: "center",
+    flexDirection: "row",
+    justifyContent: "space-around",
+    marginBottom: 28,
+  },
+  statItem: { alignItems: "center", flex: 1, paddingVertical: 8 },
+  statDivider: { height: 42, width: 1 },
+  retryRow: { marginTop: -17, marginBottom: 18 },
+  collectionCard: {
+    alignItems: "center",
+    borderWidth: 1,
+    flexDirection: "row",
+    gap: 14,
+  },
+  collectionIcon: {
+    alignItems: "center",
+    borderRadius: 24,
+    height: 48,
+    justifyContent: "center",
+    width: 48,
+  },
+  collectionCopy: { flex: 1 },
+  cardTitle: { marginVertical: 3 },
+  linkGrid: { flexDirection: "row", gap: 12, marginTop: 14 },
+  linkPressable: { flex: 1 },
+  linkCard: { minHeight: 126 },
+  linkTitle: { marginTop: 12, marginBottom: 3 },
+  badgesButton: { alignSelf: "flex-start", marginTop: 6 },
+  modalScrim: {
+    alignItems: "center",
     flex: 1,
-    backgroundColor: BackgroundColor,
-    alignItems: "center",
-  },
-  titleContainer: {
-    width: Dimensions.get("window").width,
-    alignItems: "center",
-    marginTop: 15,
-    padding: 15,
-  },
-  welcome: {
-    fontSize: Dimensions.get("window").width / 10,
-    fontWeight: "bold",
-    textAlign: "center",
-    color: TitleColor,
-    paddingTop: 10,
-  },
-  userDetailsContainer: {
-    alignItems: "center",
-    padding: 15,
-  },
-  userDetails: {
-    fontSize: Dimensions.get("window").width / 20,
-    fontWeight: "bold",
-    textAlign: "center",
-    color: "black",
-    paddingTop: 10,
-  },
-  iconContainer: {
-    alignItems: "center",
     justifyContent: "center",
-    padding: 10,
+    padding: 24,
   },
-  buttonContainer: {
-    flex: 1,
-    alignItems: "center",
-    marginBottom: 20,
+  modalCard: { alignItems: "center", maxWidth: 420, width: "100%" },
+  modalClose: {
+    alignSelf: "flex-end",
+    marginTop: -12,
+    marginRight: -12,
+    padding: 4,
   },
-  button: {
-    backgroundColor: MainButtonColor,
-    color: "white",
-    height: Dimensions.get("window").height / 12,
-    padding: 10,
-    margin: 10,
-    width: Dimensions.get("window").width - 80,
-    borderRadius: 5,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  buttonText: {
-    color: "black",
-    fontSize: Dimensions.get("window").width / 18,
-    fontWeight: "bold",
-  },
-  centeredView: {
-    flex: 1,
-    justifyContent: "center",
-    alignItems: "center",
-    backgroundColor: "rgba(0,0,0,0.5)",
-  },
-  modalView: {
-    margin: 20,
-    backgroundColor: "white",
-    borderRadius: 15,
-    padding: 30,
-    alignItems: "center",
-    shadowColor: "#000",
-    shadowOffset: {
-      width: 0,
-      height: 2,
-    },
-    shadowOpacity: 0.25,
-    shadowRadius: 4,
-    elevation: 5,
-  },
-  closeButton: {
-    position: "absolute",
-    top: Dimensions.get("window").height / 100,
-    right: Dimensions.get("window").width / 50,
-    width: Dimensions.get("window").width / 12,
-    height: Dimensions.get("window").width / 12,
-    borderRadius: 20,
-    backgroundColor: "gray",
-    justifyContent: "center",
-    alignItems: "center",
-    zIndex: 1,
-  },
-  closeButtonText: {
-    fontSize: Dimensions.get("window").width / 25,
-    color: "white",
-  },
-  modalButton: {
-    backgroundColor: MainHighlightColor,
-    color: "white",
-    padding: 10,
-    margin: 10,
-    borderRadius: 5,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  modalButtonText: {
-    fontSize: Dimensions.get("window").width / 22,
-    color: "white",
-    fontWeight: "bold",
-  },
-  confirmationMessage: {
-    fontSize: Dimensions.get("window").width / 18,
-    padding: 15,
-  },
-  modalMessage: {
-    fontSize: Dimensions.get("window").width / 20,
-    padding: 15,
-  },
+  modalTitle: { marginTop: 12, marginBottom: 8, textAlign: "center" },
+  modalMessage: { marginTop: 16, textAlign: "center" },
+  modalAction: { alignSelf: "stretch", marginTop: 18 },
 });

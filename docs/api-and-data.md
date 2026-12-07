@@ -181,7 +181,7 @@ managed here. (Full auth remediation is P0.4.)
   buttons disabled while a mutation is in flight so a double tap
   cannot double-submit. No query or mutation error is swallowed.
 
-## Endpoint inventory (audited in P0.3)
+## Endpoint inventory (audited in P0.3; updated for the redesign slice)
 
 Every call the app makes today. All endpoints require a Firebase Bearer
 token except the root connectivity check and `/userexists/`. "Legacy"
@@ -210,12 +210,14 @@ means the call still goes through `api/legacyRequests.ts` or an inline
 | GET `/api/categories/:id`                                | CategoryScreen                                             | Category                                           | Legacy                                  |
 | GET `/api/categories/:id/beers`                          | CategoryScreen                                             | Beer[]                                             | Legacy                                  |
 | GET `/api/userbeers/:id`                                 | (list variant; see discrepancies)                          | UserBeer[]                                         | Legacy                                  |
-| GET `/api/userbeers/count`                               | HomeScreen                                                 | `{ likedBeersCount, triedBeersCount }`             | Legacy                                  |
+| GET `/api/userbeers/count`                               | HomeScreen                                                 | `{ likedBeersCount, triedBeersCount }`             | **Client**                              |
 | GET `/api/triedbeers/:userId`                            | YourBeersController                                        | Tried beer rows                                    | Legacy                                  |
 | GET `/api/likedbeers/:userId`                            | YourBeersController                                        | Liked beer rows                                    | Legacy                                  |
 | GET `/api/userbadges/:userId`, GET `/api/userbadges/`    | YourBadgesController                                       | Badge rows                                         | Legacy                                  |
-| GET `/api/userbadges/completedcount`                     | HomeScreen                                                 | `{ badgeCount }`                                   | Legacy                                  |
-| GET `/api/toplikedbeers`                                 | SearchScreen                                               | Beer[]                                             | Legacy                                  |
+| GET `/api/userbadges/completedcount`                     | HomeScreen                                                 | `{ badgeCount }`                                   | **Client**                              |
+| POST `/api/notification-token` `{pushToken}`             | HomeScreen                                                 | `{ message }`                                      | **Client**                              |
+| GET `/api/v1/discovery/search?q=&page=&page_size=`       | SearchScreen                                               | Ranked results + pagination                        | **Client**                              |
+| GET `/api/v1/discovery/browse`                           | SearchScreen                                               | Named browse shelves                               | **Client**                              |
 | GET `/api/users`                                         | Requests.fetchAllUsers                                     | User[]                                             | Legacy                                  |
 | GET `/api/users/:id`                                     | Requests.fetchUserById                                     | User                                               | Legacy                                  |
 | GET `/api/userbyname/:userName`                          | Requests.fetchUserByUserName                               | User                                               | Legacy                                  |
@@ -321,19 +323,44 @@ Everything marked "Legacy" in the inventory still runs on
 `api/legacyRequests.ts` or inline `fetch`. Suggested order (each is a small
 follow-up PR on this layer, not a rewrite):
 
-1. HomeScreen reads (`/api/userbyuid`, counts, badge count) — they feed
-   the signed-in experience. (The AuthContext profile load already
-   reads `/api/userbyuid` through the client since P0.4; the screen's
-   own reads are still legacy.)
-2. YourBeers / YourBadges controllers (tried/liked lists, badges) —
+1. YourBeers / YourBadges controllers (tried/liked lists, badges) —
    natural Query consumers, invalidated by the tried mutation already.
-3. Search and catalog lists (beers/basic, categories, breweries,
-   toplikedbeers) — mostly staleTime-friendly catalog queries.
+2. HomeScreen profile is on the AuthContext typed profile loader.
+   Counts and push-token registration now use the typed home API; push
+   token permission/registration lifecycle remains a follow-up.
+3. Legacy catalog lists used outside Discover (beers/basic, categories,
+   breweries, toplikedbeers) — mostly staleTime-friendly queries.
 4. Collections screens (collection detail + beers).
-5. Notifications (list, unviewed, view) and the push-token post.
+5. Notifications (list, unviewed, view).
 6. Friends and user search (must handle D6's 202 state).
 7. Account creation, email update, and `/userexists/` — still legacy.
    Account deletion moved to the client with P0.4 (see D9).
+
+## V2 discovery search and browse
+
+The app's Discover screen uses the server-side V2 catalog endpoints
+already present on the mobile integration line:
+
+- `GET /api/v1/discovery/search?q=&page=1&page_size=20` accepts optional
+  `category_id`, `style_id`, and `brewery_id` filters. Search matches
+  beer, brewery, and style names; the server ranks results and returns
+  stable page metadata (`results`, `pagination.page`,
+  `page_size`, `total_results`, `total_pages`).
+- `GET /api/v1/discovery/browse` returns named shelves for popular
+  breweries, styles to explore, categories, and newest additions.
+
+Both are authenticated and live in `features/search/discoveryApi.ts`,
+with runtime response schemas in `api/schemas/discovery.ts` and
+cancellable TanStack Query hooks in `features/search/discoveryHooks.ts`.
+The search query is debounced and paginated; the client no longer downloads
+the full beer and brewery catalogs to perform Discover matching locally.
+Search analytics records only that search began; it never sends query text.
+
+Catalog image URLs may be null or a storage key while image hosting is
+being reconciled. The UI displays remote imagery only when the value is an
+HTTP(S) URL and otherwise uses the initials treatment. The backend only
+selects catalog images marked approved; original category illustrations
+remain a separate design task.
 
 ## Tests
 
