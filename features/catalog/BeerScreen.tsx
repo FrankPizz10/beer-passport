@@ -31,9 +31,14 @@ import {
 import { Entypo, Ionicons } from "@expo/vector-icons";
 import MaterialIcons from "@expo/vector-icons/MaterialIcons";
 import { analytics } from "../../analytics";
+import { AppText } from "../../components/AppText";
+import { Button } from "../../components/Button";
+import { Card } from "../../components/Card";
+import { useTheme } from "../../theme/ThemeProvider";
 
 const BeerScreen = (props: BeerProps) => {
   const beerId = props.route.params.beer_id;
+  const theme = useTheme();
   // P0.3: beer data and the user's tried/liked state come from the typed
   // API client via TanStack Query domain hooks (features/beers/hooks.ts).
   // tried/liked are derived from the cached server row; the mutations
@@ -60,6 +65,9 @@ const BeerScreen = (props: BeerProps) => {
     undefined,
   );
   const [collectionNames, setCollectionNames] = useState([] as string[]);
+  const [confirmedTriedBeerId, setConfirmedTriedBeerId] = useState<
+    number | null
+  >(null);
   const tried = !!userBeer;
   const liked = !!userBeer?.liked;
 
@@ -90,7 +98,10 @@ const BeerScreen = (props: BeerProps) => {
   // handlers no-op, so a double tap cannot double-submit.
   const handleTriedPress = () => {
     if (mutationPending) return;
-    setUserBeer.mutate({ beerId, liked: false, collectionId });
+    setUserBeer.mutate(
+      { beerId, liked: false, collectionId },
+      { onSuccess: () => setConfirmedTriedBeerId(beerId) },
+    );
   };
 
   const handleLikedPress = () => {
@@ -105,6 +116,7 @@ const BeerScreen = (props: BeerProps) => {
 
   const handleUnTriedPress = () => {
     if (mutationPending) return;
+    setConfirmedTriedBeerId(null);
     removeUserBeer.mutate(beerId);
   };
 
@@ -264,6 +276,44 @@ const BeerScreen = (props: BeerProps) => {
               </Text>
             </View>
           )}
+          {confirmedTriedBeerId === beerId && tried && (
+            <View accessibilityRole="alert">
+              <Card
+                color="surfaceMuted"
+                elevation="none"
+                radius="xl"
+                padding="xl"
+                style={styles.savedConfirmation}
+              >
+                <View style={styles.savedHeading}>
+                  <Ionicons
+                    name="checkmark-circle"
+                    size={24}
+                    color={theme.colors.accentEarned}
+                  />
+                  <AppText variant="title" color="title">
+                    Saved to your Passport
+                  </AppText>
+                </View>
+                <AppText variant="body" color="textSecondary">
+                  {beer.name} is now in Tried.
+                </AppText>
+                <Button
+                  label="View Passport"
+                  accessibilityLabel="View your Passport"
+                  variant="highlight"
+                  onPress={() => props.navigation.navigate("YourBeers")}
+                  style={styles.passportButton}
+                />
+                <Button
+                  label="Continue discovering"
+                  accessibilityLabel="Continue discovering beers"
+                  variant="ghost"
+                  onPress={() => props.navigation.goBack()}
+                />
+              </Card>
+            </View>
+          )}
           {beer.style && (
             <View style={styles.styleContainer}>
               <Text style={styles.style} maxFontSizeMultiplier={1.2}>
@@ -385,6 +435,9 @@ const styles = StyleSheet.create({
     justifyContent: "center",
     marginBottom: 20,
   },
+  savedConfirmation: { marginHorizontal: 18, marginBottom: 20, gap: 12 },
+  savedHeading: { alignItems: "center", flexDirection: "row", gap: 10 },
+  passportButton: { marginTop: 4 },
   buttonContainer: {
     flexDirection: "row",
     justifyContent: "space-around",
