@@ -48,6 +48,8 @@ jest.mock("../../Constants/env", () => ({
   config: { apiUrl: "https://api.test", expoProjectId: "test-project" },
 }));
 
+jest.mock("expo-device", () => ({ isDevice: false }));
+
 jest.mock("expo-notifications", () => ({
   getPermissionsAsync: () => Promise.resolve({ status: "granted" }),
   requestPermissionsAsync: () => Promise.resolve({ status: "granted" }),

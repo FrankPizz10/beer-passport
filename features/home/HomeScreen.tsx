@@ -20,7 +20,7 @@ import {
   TitleColor,
 } from "../../theme/colors";
 import { Ionicons } from "@expo/vector-icons";
-import * as Notifications from "expo-notifications";
+import * as Device from "expo-device";
 import { isUser } from "../../shared/utils";
 import { sendEmailVerification } from "firebase/auth";
 
@@ -44,6 +44,11 @@ export const getUser = async (): Promise<User | undefined> => {
 };
 
 async function registerForPushNotificationsAsync() {
+  if (!Device.isDevice) {
+    return;
+  }
+
+  const Notifications = await import("expo-notifications");
   const { status } = await Notifications.getPermissionsAsync();
   if (status !== "granted") {
     const { status } = await Notifications.requestPermissionsAsync();

@@ -138,7 +138,9 @@ npm run ios:simulator
 
 The simulator script uses an ad hoc local signature, so it does not require an
 iOS development certificate. Set `IOS_SIMULATOR_NAME` to target a different
-installed simulator. CocoaPods must be installed for the first native prebuild.
+installed simulator. Push notification registration is skipped on simulators;
+it runs on physical devices. CocoaPods must be installed for the first native
+prebuild.
 
 The ignored local `.env` should use `EXPO_PUBLIC_APP_ENV=development`,
 `EXPO_PUBLIC_API_URL=http://127.0.0.1:3000`, and

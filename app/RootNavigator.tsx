@@ -15,7 +15,7 @@
 import React from "react";
 import { useNavigation } from "@react-navigation/native";
 import { createNativeStackNavigator } from "@react-navigation/native-stack";
-import * as Notifications from "expo-notifications";
+import * as Device from "expo-device";
 import { AntDesign } from "@expo/vector-icons";
 import {
   Text,
@@ -23,6 +23,7 @@ import {
   SafeAreaView,
   TouchableOpacity,
   Dimensions,
+  Platform,
 } from "react-native";
 import { MainHighlightColor } from "../theme/colors";
 import type { RootStackParamList } from "./navigationTypes";
@@ -43,15 +44,19 @@ import ProfileScreen from "../features/account/ProfileScreen";
 import AccountScreen from "../features/account/AccountScreen";
 import BreweryScreen from "../features/catalog/BreweryScreen";
 
-Notifications.setNotificationHandler({
-  handleNotification: async () => ({
-    // SDK 58: shouldShowAlert was replaced by shouldShowBanner/shouldShowList.
-    shouldShowBanner: true,
-    shouldShowList: true,
-    shouldPlaySound: true,
-    shouldSetBadge: true,
-  }),
-});
+if (Device.isDevice && Platform.OS !== "web") {
+  void import("expo-notifications").then((Notifications) => {
+    Notifications.setNotificationHandler({
+      handleNotification: async () => ({
+        // SDK 58: shouldShowAlert was replaced by shouldShowBanner/shouldShowList.
+        shouldShowBanner: true,
+        shouldShowList: true,
+        shouldPlaySound: true,
+        shouldSetBadge: true,
+      }),
+    });
+  });
+}
 
 const CustomHeader = () => {
   const screenHeight = Dimensions.get("window").height;
