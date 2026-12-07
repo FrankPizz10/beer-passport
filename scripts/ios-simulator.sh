@@ -6,6 +6,50 @@ if [[ "$(uname -s)" != "Darwin" ]]; then
   exit 1
 fi
 
+# Homebrew installs CocoaPods here on Apple Silicon. Keep the caller's PATH
+# entries after it so the selected Node/npm versions remain in use.
+if [[ -d /opt/homebrew/bin ]]; then
+  PATH="/opt/homebrew/bin:$PATH"
+  export PATH
+fi
+
+NODE_MAJOR="$(node -p 'process.versions.node.split(".")[0]')"
+if [[ "$NODE_MAJOR" != "24" ]]; then
+  echo "BeerPassport requires Node 24. Run 'nvm use' and retry." >&2
+  exit 1
+fi
+
+if [[ ! -f .env ]]; then
+  echo "Missing .env. Create it from .env.example and add your local Firebase/API configuration." >&2
+  exit 1
+fi
+
+API_URL=""
+AUTH_EMULATOR_URL=""
+while IFS='=' read -r key value; do
+  value="${value%$'\r'}"
+  case "$key" in
+    EXPO_PUBLIC_API_URL) API_URL="$value" ;;
+    EXPO_PUBLIC_FIREBASE_EMULATOR) AUTH_EMULATOR_URL="$value" ;;
+  esac
+done < .env
+API_URL="${API_URL#\"}"; API_URL="${API_URL%\"}"
+AUTH_EMULATOR_URL="${AUTH_EMULATOR_URL#\"}"; AUTH_EMULATOR_URL="${AUTH_EMULATOR_URL%\"}"
+
+if [[ "$API_URL" =~ ^http://(localhost|127\.0\.0\.1)(:[0-9]+)?(/.*)?$ ]]; then
+  if ! curl --fail --silent --show-error --max-time 4 --output /dev/null "${API_URL%/}/"; then
+    echo "Local BeerPassport API is not responding at $API_URL. Start the backend with its local Docker Compose instructions, then retry." >&2
+    exit 1
+  fi
+fi
+
+if [[ "$AUTH_EMULATOR_URL" =~ ^http://(localhost|127\.0\.0\.1)(:[0-9]+)?(/.*)?$ ]]; then
+  if ! curl --fail --silent --show-error --max-time 4 --output /dev/null "${AUTH_EMULATOR_URL%/}/"; then
+    echo "Firebase Auth Emulator is not responding at $AUTH_EMULATOR_URL. Start it with 'firebase emulators:start --only auth --project beerpassport-b31d8', then retry." >&2
+    exit 1
+  fi
+fi
+
 SIMULATOR_NAME="${IOS_SIMULATOR_NAME:-iPhone 18 Pro Max}"
 DERIVED_DATA_PATH="${BEERPASSPORT_DERIVED_DATA:-${TMPDIR:-/tmp}/beerpassport-ios-simulator}"
 
@@ -62,6 +106,7 @@ if [[ ! -d "$APP_PATH" ]]; then
   exit 1
 fi
 
-BUNDLE_ID="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$APP_PATH/Info.plist")"
 xcrun simctl install "$SIMULATOR_ID" "$APP_PATH"
-xcrun simctl launch "$SIMULATOR_ID" "$BUNDLE_ID"
+
+echo "Starting Metro and opening BeerPassport on $SIMULATOR_NAME..."
+npx expo start --ios --dev-client --localhost
