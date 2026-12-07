@@ -1,58 +1,78 @@
-import { useCallback, useState } from "react";
-import { Beer, UserBeer } from "../../types/models";
-import { config } from "../../Constants/env";
-import { auth } from "../../auth/firebase";
+import { useCallback, useEffect, useRef } from "react";
 import { useFocusEffect } from "@react-navigation/native";
+import { useQuery } from "@tanstack/react-query";
+import { api } from "../../api";
+import { useAuthUid } from "../../api/auth";
+import type { BeerResponse } from "../../api/schemas/beer";
+import { userKeys } from "../beers/keys";
+import { createLibraryApi } from "./api";
 
-type BeerResult = { userId: number | undefined; beers: Beer[] };
+const libraryApi = createLibraryApi(api);
 
-export const useYourBeers = (userId: number | undefined) => {
-  const [tried, setTried] = useState<BeerResult>();
-  const [liked, setLiked] = useState<BeerResult>();
+function beersFromRows(
+  rows: Awaited<ReturnType<typeof libraryApi.getUserBeers>>,
+): BeerResponse[] {
+  return rows.flatMap(({ beers }) =>
+    beers === null || beers === undefined
+      ? []
+      : Array.isArray(beers)
+        ? beers
+        : [beers],
+  );
+}
+
+/** Server-backed activity for a profile. Results are scoped to both the
+ * signed-in Firebase identity and the viewed profile, and disabled until
+ * both are known. */
+export function useYourBeers(userId: number | undefined) {
+  const uid = useAuthUid();
+  const enabled = uid !== null && userId !== undefined;
+  const triedQuery = useQuery({
+    queryKey: userKeys.triedBeers(uid ?? "signed-out", userId),
+    queryFn: async ({ signal }) =>
+      beersFromRows(
+        await libraryApi.getUserBeers(userId!, "tried", { signal }),
+      ),
+    enabled,
+    refetchOnMount: false,
+  });
+  const likedQuery = useQuery({
+    queryKey: userKeys.likedBeers(uid ?? "signed-out", userId),
+    queryFn: async ({ signal }) =>
+      beersFromRows(
+        await libraryApi.getUserBeers(userId!, "liked", { signal }),
+      ),
+    enabled,
+    refetchOnMount: false,
+  });
+  const refetchTried = triedQuery.refetch;
+  const refetchLiked = likedQuery.refetch;
+  const triedQueryRef = useRef(triedQuery);
+  const likedQueryRef = useRef(likedQuery);
+  const refetchTriedRef = useRef(refetchTried);
+  const refetchLikedRef = useRef(refetchLiked);
+  useEffect(() => {
+    triedQueryRef.current = triedQuery;
+    likedQueryRef.current = likedQuery;
+    refetchTriedRef.current = refetchTried;
+    refetchLikedRef.current = refetchLiked;
+  });
 
   useFocusEffect(
     useCallback(() => {
-      let active = true;
-      if (userId === undefined) {
-        return () => {
-          active = false;
-        };
-      }
-      const fetchBeers = async (kind: "tried" | "liked") => {
-        try {
-          const token = await auth.currentUser?.getIdToken();
-          const response = await fetch(
-            `${config.apiUrl}/api/${kind}beers/${userId}`,
-            {
-              headers: {
-                Accept: "application/json",
-                "Content-Type": "application/json",
-                Authorization: "Bearer " + token,
-              },
-            },
-          );
-          const rows: UserBeer[] = await response.json();
-          if (!active) return;
-          const result = {
-            userId,
-            beers: rows.flatMap(({ beers }) => beers ?? []),
-          };
-          if (kind === "tried") setTried(result);
-          else setLiked(result);
-        } catch (error) {
-          if (active) console.log(error);
-        }
-      };
-      void fetchBeers("tried");
-      void fetchBeers("liked");
-      return () => {
-        active = false;
-      };
-    }, [userId]),
+      if (!enabled) return;
+      // The first enabled render already starts the query. Refetch only
+      // after a result or error has been observed, avoiding cancellation
+      // of that initial request while still refreshing on later focus.
+      if (triedQueryRef.current.isFetched) void refetchTriedRef.current();
+      if (likedQueryRef.current.isFetched) void refetchLikedRef.current();
+    }, [enabled]),
   );
 
   return {
-    triedBeers: tried?.userId === userId ? tried?.beers : undefined,
-    likedBeers: liked?.userId === userId ? liked?.beers : undefined,
+    triedQuery,
+    likedQuery,
+    triedBeers: triedQuery.data,
+    likedBeers: likedQuery.data,
   };
-};
+}

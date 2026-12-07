@@ -16,19 +16,21 @@ import { Button } from "../../components/Button";
 import { Card } from "../../components/Card";
 import { useTheme } from "../../theme/ThemeProvider";
 import { useYourBeers } from "./useYourBeers";
-import type { Beer } from "../../types/models";
+import type { BeerResponse } from "../../api/schemas/beer";
 
 const YourBeersScreen = (props: YourBeersProps) => {
   const navigation = useNavigation<(typeof props)["navigation"]>();
   const theme = useTheme();
-  const { profile } = useAuthContext();
+  const { profile, retryProfile } = useAuthContext();
   const [selection, setSelection] = useState<"tried" | "liked">("tried");
   const userId = profile.status === "loaded" ? profile.profile.id : undefined;
-  const { triedBeers, likedBeers } = useYourBeers(userId);
+  const { triedQuery, likedQuery, triedBeers, likedBeers } =
+    useYourBeers(userId);
   const beers = selection === "tried" ? triedBeers : likedBeers;
+  const selectedQuery = selection === "tried" ? triedQuery : likedQuery;
   const isLoading =
     profile.status === "loading" ||
-    (profile.status === "loaded" && beers === undefined);
+    (profile.status === "loaded" && selectedQuery.isPending);
 
   const openBeer = (beerId: number) =>
     navigation.navigate("Beer", { beer_id: beerId });
@@ -136,9 +138,43 @@ const YourBeersScreen = (props: YourBeersProps) => {
           </View>
         ) : profile.status === "error" ? (
           <Card color="surfaceMuted" elevation="none" radius="lg" padding="xxl">
-            <AppText variant="body" color="textSecondary">
+            <AppText
+              variant="body"
+              color="textSecondary"
+              style={styles.errorCopy}
+            >
               {profile.message}
             </AppText>
+            <Button
+              label="Retry"
+              accessibilityLabel="Retry loading your profile"
+              variant="highlight"
+              onPress={retryProfile}
+              style={styles.retryButton}
+            />
+          </Card>
+        ) : selectedQuery.isError ? (
+          <Card color="surfaceMuted" elevation="none" radius="lg" padding="xxl">
+            <AppText
+              variant="body"
+              color="textSecondary"
+              style={styles.errorCopy}
+            >
+              {selection === "tried"
+                ? "Your tried beers could not be loaded. Check your connection and try again."
+                : "Your favorites could not be loaded. Check your connection and try again."}
+            </AppText>
+            <Button
+              label="Retry"
+              accessibilityLabel={
+                selection === "tried"
+                  ? "Retry loading tried beers"
+                  : "Retry loading favorites"
+              }
+              variant="highlight"
+              onPress={() => selectedQuery.refetch()}
+              style={styles.retryButton}
+            />
           </Card>
         ) : beers && beers.length > 0 ? (
           <View style={styles.list}>
@@ -239,7 +275,7 @@ function PassportBeerRow({
   beer,
   onPress,
 }: {
-  beer: Beer;
+  beer: BeerResponse;
   onPress: () => void;
 }) {
   const theme = useTheme();
@@ -331,6 +367,8 @@ const styles = StyleSheet.create({
   beerCopy: { flex: 1, gap: 3 },
   status: { alignItems: "center", justifyContent: "center", minHeight: 160 },
   statusCopy: { marginTop: 12 },
+  errorCopy: { marginBottom: 16 },
+  retryButton: { alignSelf: "flex-start" },
   emptyCard: { alignItems: "center" },
   emptyIcon: {
     alignItems: "center",

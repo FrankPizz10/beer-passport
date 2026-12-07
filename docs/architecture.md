@@ -440,11 +440,10 @@ Adding, say, a "breweries near me" screen:
   the typed profile query (`features/beers/` pattern), not moving
   the helper sideways. Tracked as migration work in
   `docs/api-and-data.md`.
-- **Legacy fetch hooks** (`features/library/useYourBeers.ts`,
-  `useYourBadges.ts`, parts of `features/catalog/BeerScreen.tsx`,
-  and `api/legacyRequests.ts` callers) still call `fetch` directly
-  against the same endpoints. This is the documented legacy layer,
-  not a pattern for new code; it shrinks endpoint by endpoint.
+- **Legacy fetch paths** in parts of `features/catalog/BeerScreen.tsx`
+  and remaining `api/legacyRequests.ts` callers still call `fetch`
+  directly. Library reads now use the typed client and query hooks in
+  `features/library/`; new code continues to follow the typed path.
 - **`auth/AuthContext.tsx` `checkUserExists`** still posts to
   `/userexists/` with a raw `fetch` (the endpoint predates the typed
   client's contract; see the discrepancy list in
