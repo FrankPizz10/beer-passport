@@ -81,11 +81,12 @@ environment guards).
 
 To use the local Firebase Auth emulator, set
 `EXPO_PUBLIC_APP_ENV=development` and
-`EXPO_PUBLIC_FIREBASE_EMULATOR=http://localhost:9099` in `.env`, then:
+`EXPO_PUBLIC_FIREBASE_EMULATOR=http://localhost:9099` in `.env`. The
+simulator runner starts it automatically; you do not need a separate
+emulator terminal.
 
-```bash
-firebase emulators:start   # Auth emulator on port 9099 (see firebase.json)
-```
+The Auth Emulator listens on port `9099`. Its local Emulator UI is available
+at <http://127.0.0.1:4000> while it is running.
 
 ## Running the app
 
@@ -118,9 +119,25 @@ docker compose -f docker-compose.local.yml up --build -d
 ```
 
 `npm run ios:simulator` starts Firebase Auth Emulator if it is not already
-running, then builds and launches the native development client on the iPhone
-18 Pro Max simulator. If the script starts the emulator, it stops it when you
-press Ctrl+C; an emulator that was already running is left alone.
+running and keeps the Emulator UI available at <http://127.0.0.1:4000>. It
+seeds the local Auth Emulator with four synthetic accounts and creates their
+matching local API profiles. When this script starts the emulator, it imports
+and saves account data in the ignored `.firebase/auth-emulator-data/`
+directory, then stops the emulator and saves data when you press Ctrl+C. An
+emulator that was already running is left alone.
+
+Use any of these seeded accounts to sign in:
+
+| Email                     | Password                |
+| ------------------------- | ----------------------- |
+| `alex@beerpassport.test`  | `LocalBeerPassport123!` |
+| `jamie@beerpassport.test` | `LocalBeerPassport123!` |
+| `casey@beerpassport.test` | `LocalBeerPassport123!` |
+| `riley@beerpassport.test` | `LocalBeerPassport123!` |
+
+These credentials work only with the local Auth Emulator. If an old emulator
+process is already running without the UI, stop it with Ctrl+C and rerun
+`npm run ios:simulator`.
 
 Run the app with:
 

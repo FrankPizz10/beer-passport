@@ -49,6 +49,7 @@ GoogleService-Info.plist
 .vscode/
 
 # Firebase emulator logs
+.firebase/
 firepit-log.txt
 ui-debug.log
 firebase-debug.log
