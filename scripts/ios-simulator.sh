@@ -49,6 +49,8 @@ fi
 AUTH_EMULATOR_PID=""
 AUTH_EMULATOR_CONFIG=""
 AUTH_EMULATOR_CONFIG_DIR=""
+AUTH_EMULATOR_UI_URL=""
+AUTH_EMULATOR_DATA="$PWD/.firebase/auth-emulator-data"
 cleanup() {
   if [[ -n "$AUTH_EMULATOR_PID" ]] && kill -0 "$AUTH_EMULATOR_PID" 2>/dev/null; then
     echo "Stopping the Firebase Auth Emulator started by this command..."
@@ -75,15 +77,20 @@ if [[ "$AUTH_EMULATOR_URL" =~ ^http://(localhost|127\.0\.0\.1)(:[0-9]+)?(/.*)?$ 
       FIREBASE_PROJECT_ID="$(node -p 'require("./.firebaserc").projects.default')"
     fi
     AUTH_EMULATOR_PORT="$(node -e 'process.stdout.write(new URL(process.argv[1]).port || "9099")' "$AUTH_EMULATOR_URL")"
+    AUTH_EMULATOR_UI_PORT="$(node -e 'process.stdout.write(String(require("./firebase.json").emulators.ui?.port || 4000))')"
+    AUTH_EMULATOR_UI_URL="http://127.0.0.1:$AUTH_EMULATOR_UI_PORT"
     AUTH_EMULATOR_CONFIG_DIR="$(mktemp -d "${TMPDIR:-/tmp}/beer-passport-auth.XXXXXX")"
     AUTH_EMULATOR_CONFIG="$AUTH_EMULATOR_CONFIG_DIR/firebase.json"
-    node -e 'const { auth, singleProjectMode } = require("./firebase.json").emulators; auth.port = Number(process.argv[1]); process.stdout.write(JSON.stringify({ emulators: { auth, singleProjectMode, ui: { enabled: false } } }))' "$AUTH_EMULATOR_PORT" > "$AUTH_EMULATOR_CONFIG"
+    node -e 'const { auth, singleProjectMode, ui } = require("./firebase.json").emulators; auth.port = Number(process.argv[1]); ui.enabled = true; ui.host = "127.0.0.1"; process.stdout.write(JSON.stringify({ emulators: { auth, singleProjectMode, ui } }))' "$AUTH_EMULATOR_PORT" > "$AUTH_EMULATOR_CONFIG"
+    mkdir -p "$AUTH_EMULATOR_DATA"
 
     echo "Firebase Auth Emulator is not running. Starting it for project $FIREBASE_PROJECT_ID..."
     firebase emulators:start \
       --only auth \
       --project "$FIREBASE_PROJECT_ID" \
-      --config "$AUTH_EMULATOR_CONFIG" &
+      --config "$AUTH_EMULATOR_CONFIG" \
+      --import "$AUTH_EMULATOR_DATA" \
+      --export-on-exit "$AUTH_EMULATOR_DATA" &
     AUTH_EMULATOR_PID=$!
 
     AUTH_EMULATOR_READY=false
@@ -103,9 +110,65 @@ if [[ "$AUTH_EMULATOR_URL" =~ ^http://(localhost|127\.0\.0\.1)(:[0-9]+)?(/.*)?$ 
       exit 1
     fi
     echo "Firebase Auth Emulator is ready."
+    AUTH_EMULATOR_UI_READY=false
+    for _ in {1..30}; do
+      if curl --fail --silent --max-time 1 --output /dev/null "$AUTH_EMULATOR_UI_URL"; then
+        AUTH_EMULATOR_UI_READY=true
+        break
+      fi
+      if ! kill -0 "$AUTH_EMULATOR_PID" 2>/dev/null; then
+        wait "$AUTH_EMULATOR_PID" || true
+        break
+      fi
+      sleep 1
+    done
+    if [[ "$AUTH_EMULATOR_UI_READY" != true ]]; then
+      echo "Firebase Emulator UI did not become ready at $AUTH_EMULATOR_UI_URL." >&2
+      exit 1
+    fi
+    echo "Firebase Emulator UI is available at $AUTH_EMULATOR_UI_URL."
   else
     echo "Firebase Auth Emulator is already running at $AUTH_EMULATOR_URL."
+    AUTH_EMULATOR_UI_PORT="$(node -e 'process.stdout.write(String(require("./firebase.json").emulators.ui?.port || 4000))')"
+    AUTH_EMULATOR_UI_URL="http://127.0.0.1:$AUTH_EMULATOR_UI_PORT"
+    if ! curl --fail --silent --max-time 2 --output /dev/null "$AUTH_EMULATOR_UI_URL"; then
+      echo "The running Auth Emulator has no UI at $AUTH_EMULATOR_UI_URL. Stop that emulator and rerun this command to start it with the UI enabled." >&2
+      exit 1
+    fi
+    echo "Firebase Emulator UI is available at $AUTH_EMULATOR_UI_URL."
   fi
+fi
+
+# Keep local Auth Emulator accounts paired with the synthetic Postgres
+# profiles used by the local Docker API. This seeder has explicit guards
+# for the local project/database and is idempotent, so it is safe on each
+# simulator start. Never seed when pointing at a non-loopback API.
+if [[ "$API_URL" =~ ^http://(localhost|127\.0\.0\.1)(:[0-9]+)?(/.*)?$ ]]; then
+  if [[ ! "$AUTH_EMULATOR_URL" =~ ^http://(localhost|127\.0\.0\.1):9099(/.*)?$ ]]; then
+    echo "The local API requires the local Firebase Auth Emulator at port 9099. Set EXPO_PUBLIC_FIREBASE_EMULATOR=http://127.0.0.1:9099 in .env and retry." >&2
+    exit 1
+  fi
+  if [[ -z "$FIREBASE_PROJECT_ID" ]]; then
+    FIREBASE_PROJECT_ID="$(node -p 'require("./.firebaserc").projects.default')"
+  fi
+  if [[ "$FIREBASE_PROJECT_ID" != "beerpassport-b31d8" ]]; then
+    echo "Local test users are configured for Firebase project beerpassport-b31d8, not $FIREBASE_PROJECT_ID." >&2
+    exit 1
+  fi
+  if ! command -v docker >/dev/null 2>&1; then
+    echo "Docker is required to seed local Firebase Auth Emulator users and profiles." >&2
+    exit 1
+  fi
+  API_CONTAINER="$(docker ps \
+    --filter label=com.docker.compose.project=beerpassport-local \
+    --filter label=com.docker.compose.service=api \
+    --format '{{.ID}}' | head -n 1)"
+  if [[ -z "$API_CONTAINER" ]]; then
+    echo "The local BeerPassport API container was not found; start docker-compose.local.yml and retry." >&2
+    exit 1
+  fi
+  echo "Seeding local Auth Emulator users and matching API profiles..."
+  docker exec "$API_CONTAINER" node scripts/seed-local-users.js
 fi
 
 SIMULATOR_NAME="${IOS_SIMULATOR_NAME:-iPhone 18 Pro Max}"
