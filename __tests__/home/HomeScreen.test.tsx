@@ -33,6 +33,46 @@ afterEach(cleanup);
 
 const mockAuthState: { emailVerified: boolean } = { emailVerified: true };
 
+const mockQueryClient = {
+  invalidateQueries: jest.fn(),
+};
+
+const mockSummary = {
+  data: { triedCount: 3, likedCount: 1, badgeCount: 0 },
+  isPending: false,
+  isError: false,
+  refetch: jest.fn(),
+};
+
+// Home now consumes the app auth context, identity-scoped query hooks,
+// and a React Query client. Keep this behavior test focused on the
+// verification modal and avoid importing native provider persistence.
+jest.mock("../../auth/AuthContext", () => ({
+  useAuthContext: () => ({
+    user: {
+      uid: "test-user",
+      emailVerified: mockAuthState.emailVerified,
+    },
+    profile: {
+      status: "loaded",
+      profile: { user_name: "frank" },
+    },
+  }),
+}));
+
+jest.mock("../../api/auth", () => ({
+  useAuthUid: () => "test-user",
+}));
+
+jest.mock("@tanstack/react-query", () => ({
+  useQueryClient: () => mockQueryClient,
+}));
+
+jest.mock("../../features/home/hooks", () => ({
+  homeApi: { registerPushToken: jest.fn() },
+  useHomeSummary: () => mockSummary,
+}));
+
 jest.mock("../../auth/firebase", () => ({
   auth: {
     get currentUser() {
@@ -78,27 +118,23 @@ const props = {
 } as unknown as HomeProps;
 
 beforeEach(() => {
-  globalThis.fetch = jest.fn(() =>
-    Promise.resolve({
-      json: () => Promise.resolve({ id: 1, user_name: "frank", last_mod: 1 }),
-    } as Response),
-  ) as typeof fetch;
+  mockAuthState.emailVerified = true;
 });
 
 describe("HomeScreen email verification modal", () => {
   it("never shows the modal to a user whose email is verified", async () => {
     mockAuthState.emailVerified = true;
     const screen = await render(<HomeScreen {...props} />);
-    expect(await screen.findByText(/Welcome/)).toBeTruthy();
-    expect(screen.queryByText(/Please verify your email/)).toBeNull();
+    expect(await screen.findByText(/Hello, frank/)).toBeTruthy();
+    expect(screen.queryByText("Keep your account safe")).toBeNull();
   });
 
   it("shows the modal to an unverified user and dismisses on close", async () => {
     mockAuthState.emailVerified = false;
     const screen = await render(<HomeScreen {...props} />);
-    expect(await screen.findByText(/Please verify your email/)).toBeTruthy();
+    expect(await screen.findByText("Keep your account safe")).toBeTruthy();
     const user = userEvent.setup();
-    await user.press(screen.getByText("x"));
-    expect(screen.queryByText(/Please verify your email/)).toBeNull();
+    await user.press(screen.getByLabelText("Dismiss email verification"));
+    expect(screen.queryByText("Keep your account safe")).toBeNull();
   });
 });
