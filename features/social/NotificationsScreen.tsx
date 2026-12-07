@@ -1,38 +1,49 @@
 import React, { useState, useCallback } from "react";
-import {
-  View,
-  Text,
-  ScrollView,
-  TouchableOpacity,
-  StyleSheet,
-  Dimensions,
-} from "react-native";
+import { ActivityIndicator, Pressable, ScrollView, View } from "react-native";
+import { useFocusEffect, useNavigation } from "@react-navigation/native";
+import { SafeAreaView } from "react-native-safe-area-context";
 import {
   fetchNotifications,
   fetchUserByUserName,
 } from "../../api/legacyRequests";
-import { Notification, NotificationType } from "../../types/models";
-import { NotificationsProps } from "../../app/navigationTypes";
-import { useNavigation, useFocusEffect } from "@react-navigation/native";
-import { BackgroundColor } from "../../theme/colors";
+import { AppText } from "../../components/AppText";
+import { Button } from "../../components/Button";
+import { Card } from "../../components/Card";
+import { NotificationType, type Notification } from "../../types/models";
+import type { NotificationsProps } from "../../app/navigationTypes";
+import { useTheme } from "../../theme/ThemeProvider";
+
+type NotificationState =
+  | { status: "loading" }
+  | { status: "error" }
+  | { status: "loaded"; notifications: Notification[] };
 
 const NotificationsScreen = (props: NotificationsProps) => {
   const navigation = useNavigation<(typeof props)["navigation"]>();
-  const [notifications, setNotifications] = useState([] as Notification[]);
+  const theme = useTheme();
+  const [notificationState, setNotificationState] =
+    useState<NotificationState>({ status: "loading" });
+
+  const loadNotifications = useCallback(async () => {
+    setNotificationState({ status: "loading" });
+    try {
+      const data = await fetchNotifications();
+      setNotificationState({ status: "loaded", notifications: data });
+    } catch (error) {
+      console.log(error);
+      setNotificationState({ status: "error" });
+    }
+  }, []);
 
   useFocusEffect(
     useCallback(() => {
-      const getNotificationData = async () => {
-        await fetchNotifications()
-          .then((data) => setNotifications(data))
-          .catch((error) => console.log(error));
-      };
-      getNotificationData();
-    }, []),
+      void loadNotifications();
+    }, [loadNotifications]),
   );
 
   const handleNotificationPress = async (notificationId: number) => {
-    const notification = notifications.find(
+    if (notificationState.status !== "loaded") return;
+    const notification = notificationState.notifications.find(
       (notification) => notification.id === notificationId,
     );
     if (notification?.type === NotificationType.NEW_FRIEND) {
@@ -48,60 +59,136 @@ const NotificationsScreen = (props: NotificationsProps) => {
   };
 
   return (
-    <>
-      <View style={styles.container}>
-        <Text style={styles.ScreenTitle} maxFontSizeMultiplier={1.2}>
-          Notifications
-        </Text>
-      </View>
-      <ScrollView style={styles.notificationContainer}>
-        {notifications?.map((notification) => {
-          return (
-            <TouchableOpacity
-              key={notification.id}
-              onPress={() => handleNotificationPress(notification.id)}
-              style={styles.notification}
+    <SafeAreaView style={{ flex: 1, backgroundColor: theme.colors.background }}>
+      <ScrollView
+        contentContainerStyle={{
+          paddingHorizontal: theme.spacing.xxxl,
+          paddingTop: theme.spacing.xl,
+          paddingBottom: theme.spacing.xxxl,
+        }}
+        showsVerticalScrollIndicator={false}
+      >
+        <AppText
+          variant="display"
+          color="title"
+          accessibilityRole="header"
+          style={{ marginBottom: theme.spacing.xl }}
+        >
+          Updates
+        </AppText>
+        <AppText
+          variant="body"
+          color="textPrimary"
+          style={{ marginBottom: theme.spacing.xl }}
+        >
+          Your notifications
+        </AppText>
+
+        {notificationState.status === "loading" ? (
+          <Card
+            color="surface"
+            elevation="none"
+            radius="lg"
+            padding="xl"
+            style={{ alignItems: "center", gap: theme.spacing.md }}
+          >
+            <ActivityIndicator color={theme.colors.highlight} />
+            <AppText variant="body" color="textSecondary">
+              Loading your notifications…
+            </AppText>
+          </Card>
+        ) : notificationState.status === "error" ? (
+          <Card
+            color="surface"
+            elevation="none"
+            radius="lg"
+            padding="xl"
+            style={{ gap: theme.spacing.md }}
+          >
+            <AppText variant="title" color="title">
+              Updates aren’t available right now.
+            </AppText>
+            <AppText variant="body" color="textPrimary">
+              Check your connection and try again.
+            </AppText>
+            <Button
+              variant="highlight"
+              label="Try again"
+              accessibilityLabel="Retry loading your notifications"
+              onPress={() => void loadNotifications()}
+            />
+          </Card>
+        ) : notificationState.notifications.length === 0 ? (
+          <>
+            <Card
+              color="surface"
+              elevation="none"
+              radius="lg"
+              padding="xl"
+              accessibilityLabel="You’re all caught up"
+              style={{
+                borderColor: theme.colors.borderMuted,
+                borderWidth: theme.borderWidths.thin,
+              }}
             >
-              <Text style={styles.message} maxFontSizeMultiplier={1.2}>
-                {notification.message}
-              </Text>
-            </TouchableOpacity>
-          );
-        })}
+              <AppText
+                variant="title"
+                color="title"
+                style={{ marginBottom: theme.spacing.lg }}
+              >
+                You’re all caught up.
+              </AppText>
+              <AppText variant="body" color="textPrimary">
+                Existing notifications will appear here when you have them.
+              </AppText>
+            </Card>
+
+            <Button
+              variant="ghost"
+              label="Find a beer"
+              accessibilityLabel="Find a beer in Discover"
+              onPress={() => navigation.navigate("SearchBeers")}
+              style={{
+                borderColor: theme.colors.borderMuted,
+                borderRadius: theme.radii.md,
+                borderWidth: theme.borderWidths.thin,
+                minHeight: theme.sizing.minTouchTarget,
+                alignSelf: "stretch",
+                marginTop: theme.spacing.xl,
+                marginBottom: theme.spacing.xxxl,
+              }}
+            />
+          </>
+        ) : (
+          <View style={{ gap: theme.spacing.lg }}>
+            {notificationState.notifications.map((notification) => (
+              <Pressable
+                key={notification.id}
+                accessibilityRole="button"
+                accessibilityLabel={notification.message}
+                onPress={() => handleNotificationPress(notification.id)}
+              >
+                <Card
+                  color="surface"
+                  elevation="none"
+                  radius="lg"
+                  padding="xl"
+                  style={{
+                    borderColor: theme.colors.borderMuted,
+                    borderWidth: theme.borderWidths.thin,
+                  }}
+                >
+                  <AppText variant="body" color="textPrimary">
+                    {notification.message}
+                  </AppText>
+                </Card>
+              </Pressable>
+            ))}
+          </View>
+        )}
       </ScrollView>
-    </>
+    </SafeAreaView>
   );
 };
-
-const styles = StyleSheet.create({
-  notificationContainer: {
-    flexGrow: 1,
-    backgroundColor: BackgroundColor,
-  },
-  notification: {
-    backgroundColor: BackgroundColor,
-    padding: 10,
-    margin: 10,
-    borderWidth: 1,
-    borderColor: "black",
-    minHeight: Dimensions.get("window").height / 15,
-    justifyContent: "center",
-    borderRadius: 5,
-  },
-  container: {
-    backgroundColor: BackgroundColor,
-    justifyContent: "center",
-  },
-  message: {
-    fontSize: Dimensions.get("window").width / 22,
-    textAlign: "center",
-  },
-  ScreenTitle: {
-    fontSize: Dimensions.get("window").width * 0.1,
-    fontWeight: "bold",
-    textAlign: "center",
-    margin: 20,
-  },
-});
 
 export default NotificationsScreen;
