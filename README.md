@@ -117,14 +117,12 @@ the backend repository, start the API and database:
 docker compose -f docker-compose.local.yml up --build -d
 ```
 
-In this repository, start Firebase Auth Emulator in one terminal:
+`npm run ios:simulator` starts Firebase Auth Emulator if it is not already
+running, then builds and launches the native development client on the iPhone
+18 Pro Max simulator. If the script starts the emulator, it stops it when you
+press Ctrl+C; an emulator that was already running is left alone.
 
-```bash
-firebase emulators:start --only auth --project beerpassport-b31d8
-```
-
-Build and launch the native development client on the iPhone 18 Pro Max
-simulator:
+Run the app with:
 
 ```bash
 nvm use
