@@ -103,11 +103,14 @@ npx expo run:android    # local Android build
 eas build --profile development
 ```
 
-Then start Metro and connect the installed dev client:
+Then start Metro in another terminal:
 
 ```bash
-npx expo start
+npx expo start --dev-client --localhost --port 8082
 ```
+
+The simulator development client may need a one-time manual connection: choose
+**Enter URL manually** and use `http://localhost:8082`.
 
 ### Local API + iPhone Simulator
 
@@ -132,6 +135,10 @@ iPhone 18 Pro Max simulator:
 nvm use
 npm run ios:simulator
 ```
+
+The simulator script uses an ad hoc local signature, so it does not require an
+iOS development certificate. Set `IOS_SIMULATOR_NAME` to target a different
+installed simulator. CocoaPods must be installed for the first native prebuild.
 
 The ignored local `.env` should use `EXPO_PUBLIC_APP_ENV=development`,
 `EXPO_PUBLIC_API_URL=http://127.0.0.1:3000`, and
