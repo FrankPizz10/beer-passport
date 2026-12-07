@@ -306,10 +306,10 @@ const BeerScreen = (props: BeerProps) => {
                   style={styles.passportButton}
                 />
                 <Button
-                  label="Keep discovering"
-                  accessibilityLabel="Keep discovering beers"
+                  label="Continue discovering"
+                  accessibilityLabel="Continue discovering beers"
                   variant="ghost"
-                  onPress={() => setConfirmedTriedBeerId(null)}
+                  onPress={() => props.navigation.goBack()}
                 />
               </Card>
             </View>

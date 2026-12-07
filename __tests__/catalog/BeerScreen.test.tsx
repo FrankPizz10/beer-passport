@@ -73,8 +73,9 @@ jest.mock("@expo/vector-icons/MaterialIcons", () => ({
 afterEach(cleanup);
 
 const mockNavigate = jest.fn();
+const mockGoBack = jest.fn();
 const props = {
-  navigation: { navigate: mockNavigate },
+  navigation: { navigate: mockNavigate, goBack: mockGoBack },
   route: { key: "Beer-17", name: "Beer", params: { beer_id: 17 } },
 } as unknown as BeerProps;
 
@@ -110,6 +111,10 @@ describe("BeerScreen tried-save confirmation", () => {
 
     expect(await screen.findByText("Saved to your Passport")).toBeTruthy();
     expect(screen.getByText("Harbor Ale is now in Tried.")).toBeTruthy();
+    await userEvent
+      .setup()
+      .press(screen.getByLabelText("Continue discovering beers"));
+    expect(mockGoBack).toHaveBeenCalledTimes(1);
   });
 
   it("does not show Passport confirmation when the save has no success response", async () => {
