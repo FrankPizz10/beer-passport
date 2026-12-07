@@ -18,11 +18,8 @@
  *      (null/undefined).
  *
  * The app entry (app/AppProviders.tsx) passes nothing, so the app
- * follows the device appearance. Today's appearance is nevertheless
- * preserved exactly: the dark theme's values are the light values
- * copied role-for-role as structural placeholders (see
- * theme/theme.ts), so both modes render identical colors until a
- * real dark palette is designed and approved.
+ * follows the device appearance and selects the approved Heritage
+ * Day or Heritage Night palette.
  */
 import React, {
   createContext,
@@ -47,9 +44,7 @@ interface ThemeProviderProps {
   /**
    * Explicit appearance override. When omitted, the provider
    * resolves the device appearance (useColorScheme), falling back
-   * to "light" when the system reports none. "dark" resolves the
-   * structural dark theme (placeholder values, NOT an approved
-   * palette; see theme/theme.ts).
+   * to "light" when the system reports none.
    */
   appearance?: AppearanceMode;
   children: ReactNode;
