@@ -21,8 +21,9 @@ type NotificationState =
 const NotificationsScreen = (props: NotificationsProps) => {
   const navigation = useNavigation<(typeof props)["navigation"]>();
   const theme = useTheme();
-  const [notificationState, setNotificationState] =
-    useState<NotificationState>({ status: "loading" });
+  const [notificationState, setNotificationState] = useState<NotificationState>(
+    { status: "loading" },
+  );
 
   const loadNotifications = useCallback(async () => {
     setNotificationState({ status: "loading" });
