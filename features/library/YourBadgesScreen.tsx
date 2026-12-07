@@ -1,6 +1,7 @@
 import React from "react";
 import {
   Dimensions,
+  ActivityIndicator,
   SafeAreaView,
   ScrollView,
   StyleSheet,
@@ -15,7 +16,8 @@ import Badge from "../../components/Badge";
 
 const YourBadgesScreen = (props: YourBadgesProps) => {
   const navigation = useNavigation<(typeof props)["navigation"]>();
-  const userBadges = useYourBadges();
+  const badgesQuery = useYourBadges();
+  const userBadges = badgesQuery.data;
 
   const handleBadgePress = (collectionId: number) => {
     navigation.navigate("Collection", {
@@ -32,6 +34,24 @@ const YourBadgesScreen = (props: YourBadgesProps) => {
         </Text>
       </View>
       <ScrollView style={styles.badgeContainer}>
+        {badgesQuery.isPending && (
+          <ActivityIndicator size="large" accessibilityLabel="Loading badges" />
+        )}
+        {badgesQuery.isError && (
+          <View style={styles.badge}>
+            <Text style={styles.noBadgeTitle} maxFontSizeMultiplier={1.2}>
+              Your badges could not be loaded. Check your connection and retry.
+            </Text>
+            <Text
+              accessibilityRole="button"
+              onPress={() => badgesQuery.refetch()}
+              style={styles.retry}
+              maxFontSizeMultiplier={1.2}
+            >
+              Retry
+            </Text>
+          </View>
+        )}
         {userBadges?.map((badge) => {
           return (
             <Badge
@@ -41,7 +61,7 @@ const YourBadgesScreen = (props: YourBadgesProps) => {
             />
           );
         })}
-        {userBadges?.length === 0 && (
+        {badgesQuery.isSuccess && userBadges?.length === 0 && (
           <View style={styles.badge}>
             <Text style={styles.noBadgeTitle} maxFontSizeMultiplier={1.2}>
               You have no badges yet!
@@ -81,6 +101,7 @@ const styles = StyleSheet.create({
     justifyContent: "center",
     marginBottom: 10,
   },
+  retry: { color: MainButtonColor, fontSize: 16, fontWeight: "600" },
   badge: {
     alignItems: "center",
     justifyContent: "center",

@@ -102,7 +102,8 @@ const FriendProfile = (props: FriendProfileProps) => {
 
   const { triedBeers, likedBeers } = useYourBeers(props.route.params.friend_id);
 
-  const badges = useYourBadges(props.route.params.friend_id);
+  const badgesQuery = useYourBadges(props.route.params.friend_id);
+  const badges = badgesQuery.data;
 
   const handleAddFriend = async () => {
     await addFriend(props.route.params.friend_id);

@@ -1,45 +1,38 @@
-import { useCallback, useState } from "react";
-import { UserBadge } from "../../types/models";
-import { config } from "../../Constants/env";
-import { auth } from "../../auth/firebase";
+import { useCallback, useEffect, useRef } from "react";
 import { useFocusEffect } from "@react-navigation/native";
+import { useQuery } from "@tanstack/react-query";
+import { api } from "../../api";
+import { useAuthUid } from "../../api/auth";
+import { userKeys } from "../beers/keys";
+import { createLibraryApi } from "./api";
 
-const EMPTY_BADGES: UserBadge[] = [];
+const libraryApi = createLibraryApi(api);
 
-export const useYourBadges = (userId?: number) => {
-  const [result, setResult] = useState<{
-    userId?: number;
-    badges: UserBadge[];
-  }>();
-
+/** Server-computed badges for the signed-in user or an authorized profile. */
+export function useYourBadges(userId?: number) {
+  const uid = useAuthUid();
+  const query = useQuery({
+    queryKey: userKeys.badges(uid ?? "signed-out", userId),
+    queryFn: ({ signal }) => libraryApi.getUserBadges(userId, { signal }),
+    enabled: uid !== null,
+    refetchOnMount: false,
+  });
+  const refetch = query.refetch;
+  const queryRef = useRef(query);
+  const refetchRef = useRef(refetch);
+  useEffect(() => {
+    queryRef.current = query;
+    refetchRef.current = refetch;
+  });
   useFocusEffect(
     useCallback(() => {
-      let active = true;
-      const fetchBadges = async () => {
-        try {
-          const url = `${config.apiUrl}/api/userbadges/${userId || ""}`;
-          const token = await auth.currentUser?.getIdToken();
-          const response = await fetch(url, {
-            headers: {
-              Accept: "application/json",
-              "Content-Type": "application/json",
-              Authorization: "Bearer " + token,
-            },
-          });
-          const badges: UserBadge[] = await response.json();
-          if (active) setResult({ userId, badges });
-        } catch (error) {
-          if (active) console.log(error);
-        }
-      };
-      void fetchBadges();
-      return () => {
-        active = false;
-      };
-    }, [userId]),
+      // A newly enabled query already performs its first request. Avoid
+      // racing that request with a focus refetch; subsequent focuses
+      // still refresh data after either success or failure.
+      if (uid !== null && queryRef.current.isFetched) {
+        void refetchRef.current();
+      }
+    }, [uid]),
   );
-
-  return result?.userId === userId
-    ? (result?.badges ?? EMPTY_BADGES)
-    : EMPTY_BADGES;
-};
+  return query;
+}
