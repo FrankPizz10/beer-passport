@@ -1,116 +1,191 @@
-import React, { useState, useEffect } from "react";
-import {
-  View,
-  Text,
-  StyleSheet,
-  ScrollView,
-  TouchableOpacity,
-  SafeAreaView,
-  Dimensions,
-} from "react-native";
-import { Beer, Collection, CollectionBeer } from "../../types/models";
-import {
-  fetchBeer,
-  fetchCollection,
-  fetchCollectionBeersByCollectionId,
-} from "../../api/legacyRequests";
-import { CollectionProps } from "../../app/navigationTypes";
+import React from "react";
+import { ActivityIndicator, Pressable, ScrollView, View } from "react-native";
+import { SafeAreaView } from "react-native-safe-area-context";
 import { useNavigation } from "@react-navigation/native";
-import { BackgroundColor } from "../../theme/colors";
-import { standardStyles } from "../../theme/styles";
+import type { CollectionProps } from "../../app/navigationTypes";
+import { AppText } from "../../components/AppText";
+import { Button } from "../../components/Button";
+import { Card } from "../../components/Card";
+import { useTheme } from "../../theme/ThemeProvider";
+import { useCollection, useCollectionBeers } from "./hooks";
 
 const CollectionScreen = (props: CollectionProps) => {
   const navigation = useNavigation<(typeof props)["navigation"]>();
-  const [collection, setCollection] = useState({} as Collection | undefined);
-  const [beers, setBeers] = useState([] as Beer[]);
-
-  useEffect(() => {
-    const getCollectionData = async () => {
-      await Promise.all([
-        fetchCollectionBeersByCollectionId(props.route.params.collection_id),
-        fetchCollection(props.route.params.collection_id),
-      ]).then((results) => {
-        setCollection(results[1]);
-        results[0].forEach((collectionBeer: CollectionBeer) => {
-          fetchBeer(collectionBeer.beer_id).then((beer) => {
-            if (!beer) return;
-            // Dedupe inside the updater so the check reads the
-            // latest list, not the render-scope snapshot the effect
-            // closed over; the visible result is unchanged.
-            setBeers((prevBeers) =>
-              prevBeers.find((b) => b.id === beer.id)
-                ? prevBeers
-                : [...prevBeers, beer],
-            );
-          });
-        });
-      });
-    };
-    getCollectionData();
-  }, [props.route.params.collection_id]);
-
-  const handleBeerPress = (beerId: number) => {
-    navigation.navigate("Beer", {
-      beer_id: beerId,
-    });
-  };
+  const theme = useTheme();
+  const collectionId = props.route.params.collection_id;
+  const collection = useCollection(collectionId);
+  const beers = useCollectionBeers(collectionId);
 
   return (
-    <SafeAreaView style={styles.container}>
-      <View style={styles.titleContainer}>
-        <Text style={styles.CollectionTitle} maxFontSizeMultiplier={1.1}>
-          {collection?.name}
-        </Text>
-        <Text style={styles.CollectionDetails} maxFontSizeMultiplier={1.2}>
-          {collection?.description}
-        </Text>
-        <Text style={styles.CollectionDetails} maxFontSizeMultiplier={1.2}>
-          Difficulty: {collection?.difficulty}
-        </Text>
-      </View>
-      <ScrollView>
-        {beers?.map((beer) => {
-          return (
-            <TouchableOpacity
-              key={beer.id}
-              style={standardStyles.basicCard}
-              onPress={() => handleBeerPress(beer.id)}
-            >
-              <Text
-                style={standardStyles.basicCardText}
-                maxFontSizeMultiplier={1.2}
+    <SafeAreaView style={{ flex: 1, backgroundColor: theme.colors.background }}>
+      <ScrollView
+        contentContainerStyle={{
+          paddingHorizontal: theme.spacing.xl,
+          paddingTop: theme.spacing.xl,
+          paddingBottom: theme.spacing.xxxxl,
+          gap: theme.spacing.lg,
+        }}
+        showsVerticalScrollIndicator={false}
+      >
+        {collection.isPending ? (
+          <Card
+            color="surface"
+            elevation="none"
+            radius="lg"
+            padding="xxl"
+            style={{ alignItems: "center", gap: theme.spacing.md }}
+          >
+            <ActivityIndicator
+              accessibilityLabel="Loading collection"
+              color={theme.colors.highlight}
+            />
+            <AppText variant="body" color="textSecondary">
+              Loading collection…
+            </AppText>
+          </Card>
+        ) : collection.isError ? (
+          <Card
+            color="surface"
+            elevation="none"
+            radius="lg"
+            padding="xxl"
+            style={{ gap: theme.spacing.md }}
+          >
+            <AppText variant="title" color="title">
+              This collection couldn’t be loaded.
+            </AppText>
+            <AppText variant="body" color="textSecondary">
+              Check your connection and try again.
+            </AppText>
+            <Button
+              label="Try again"
+              accessibilityLabel="Retry loading this collection"
+              variant="highlight"
+              onPress={() => void collection.refetch()}
+            />
+          </Card>
+        ) : collection.data ? (
+          <>
+            <View style={{ gap: theme.spacing.sm }}>
+              <AppText
+                variant="bodySmall"
+                color="textSecondary"
+                weight="semibold"
               >
-                {beer.name}
-              </Text>
-            </TouchableOpacity>
-          );
-        })}
+                COLLECTION
+              </AppText>
+              <AppText
+                variant="display"
+                color="title"
+                accessibilityRole="header"
+              >
+                {collection.data.name}
+              </AppText>
+              <AppText variant="body" color="textSecondary">
+                {collection.data.description}
+              </AppText>
+              <AppText variant="bodySmall" color="textSecondary">
+                Difficulty {collection.data.difficulty}
+              </AppText>
+            </View>
+
+            {beers.isPending ? (
+              <Card
+                color="surface"
+                elevation="none"
+                radius="lg"
+                padding="xxl"
+                style={{ alignItems: "center", gap: theme.spacing.md }}
+              >
+                <ActivityIndicator
+                  accessibilityLabel="Loading collection beers"
+                  color={theme.colors.highlight}
+                />
+                <AppText variant="body" color="textSecondary">
+                  Loading beers…
+                </AppText>
+              </Card>
+            ) : beers.isError ? (
+              <Card
+                color="surface"
+                elevation="none"
+                radius="lg"
+                padding="xxl"
+                style={{ gap: theme.spacing.md }}
+              >
+                <AppText variant="title" color="title">
+                  The beers in this collection couldn’t be loaded.
+                </AppText>
+                <AppText variant="body" color="textSecondary">
+                  The collection details are still available. Try loading its
+                  beers again.
+                </AppText>
+                <Button
+                  label="Try again"
+                  accessibilityLabel="Retry loading beers in this collection"
+                  variant="highlight"
+                  onPress={() => void beers.refetch()}
+                />
+              </Card>
+            ) : beers.data.length === 0 ? (
+              <Card
+                color="surface"
+                elevation="none"
+                radius="lg"
+                padding="xxl"
+                style={{ gap: theme.spacing.md }}
+              >
+                <AppText variant="title" color="title">
+                  No beers are listed here yet.
+                </AppText>
+                <AppText variant="body" color="textSecondary">
+                  Browse the catalog while this collection is empty.
+                </AppText>
+                <Button
+                  label="Discover beers"
+                  accessibilityLabel="Discover beers"
+                  variant="highlight"
+                  onPress={() => navigation.navigate("SearchBeers")}
+                />
+              </Card>
+            ) : (
+              <View style={{ gap: theme.spacing.md }}>
+                {beers.data.map((beer) => (
+                  <Pressable
+                    key={beer.id}
+                    accessibilityRole="button"
+                    accessibilityLabel={"View " + beer.name}
+                    onPress={() =>
+                      navigation.navigate("Beer", { beer_id: beer.id })
+                    }
+                  >
+                    <Card
+                      color="surface"
+                      elevation="none"
+                      radius="lg"
+                      padding="xl"
+                      style={{
+                        borderColor: theme.colors.borderMuted,
+                        borderWidth: theme.borderWidths.thin,
+                        gap: theme.spacing.xs,
+                      }}
+                    >
+                      <AppText variant="body" color="title" weight="semibold">
+                        {beer.name}
+                      </AppText>
+                      <AppText variant="bodySmall" color="textSecondary">
+                        {beer.brewery?.name ?? beer.style?.style_name ?? "Beer"}
+                      </AppText>
+                    </Card>
+                  </Pressable>
+                ))}
+              </View>
+            )}
+          </>
+        ) : null}
       </ScrollView>
     </SafeAreaView>
   );
 };
 
 export default CollectionScreen;
-
-const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    backgroundColor: BackgroundColor,
-  },
-  titleContainer: {
-    alignItems: "center",
-    justifyContent: "center",
-    margin: 10,
-  },
-  CollectionTitle: {
-    fontSize: Dimensions.get("window").width * 0.1,
-    fontWeight: "bold",
-    textAlign: "center",
-    margin: 10,
-  },
-  CollectionDetails: {
-    fontSize: Dimensions.get("window").width * 0.06,
-    textAlign: "center",
-    margin: 10,
-  },
-});

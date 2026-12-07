@@ -188,6 +188,12 @@ token except the root connectivity check and `/userexists/`. "Legacy"
 means the call still goes through `api/legacyRequests.ts` or an inline
 `fetch` in a screen or feature hook; "Client" means it runs on the new layer.
 
+Collection reads validate the fields used by the screens with loose Zod
+schemas. The collection beers endpoint returns membership rows containing
+`beer_id`; the app resolves those IDs through the typed beer detail endpoint.
+Collection screens show server data and request states only. They do not
+infer collection completion or progress.
+
 | Method & path                                            | Used by                                                    | Returns                                            | Layer                                   |
 | -------------------------------------------------------- | ---------------------------------------------------------- | -------------------------------------------------- | --------------------------------------- |
 | GET `/api/beers/:id?includeBrewery&includeStyle`         | BeerScreen                                                 | Beer row + brewery/style                           | **Client**                              |
@@ -198,9 +204,9 @@ means the call still goes through `api/legacyRequests.ts` or an inline
 | GET `/api/beers/newest`                                  | Requests.fetchNewestBeer                                   | `{ lastMod }`                                      | Legacy                                  |
 | POST `/api/beers/cat` `{cat}`                            | CategoryController                                         | Beer[]                                             | Legacy                                  |
 | GET `/api/beers/:id/collections/`                        | Requests.fetchCollectionBeersByBeerId                      | CollectionBeer[]                                   | Legacy                                  |
-| GET `/api/collections`                                   | Requests.fetchAllCollections                               | Collection[]                                       | Legacy                                  |
-| GET `/api/collections/:id`                               | Requests.fetchCollection                                   | Collection                                         | Legacy                                  |
-| GET `/api/collections/:id/beers/`                        | Requests.fetchCollectionBeersByCollectionId                | CollectionBeer[]                                   | Legacy                                  |
+| GET `/api/collections`                                   | AllCollectionsScreen                                       | Collection[]                                       | **Client**                              |
+| GET `/api/collections/:id`                               | CollectionScreen                                           | Collection                                         | **Client**                              |
+| GET `/api/collections/:id/beers`                         | CollectionScreen                                           | CollectionBeer[] membership rows                   | **Client**                              |
 | GET `/api/collectionbeer/:collection_id/:beer_id`        | Requests.fetchCollectionBeer                               | CollectionBeer                                     | Legacy                                  |
 | GET `/api/breweries/basic`                               | Requests.fetchAllBreweries                                 | BasicBrewery[]                                     | Legacy                                  |
 | GET `/api/breweries/popular`                             | Requests.fetchMostPopularBreweries                         | BasicBrewery[]                                     | Legacy                                  |

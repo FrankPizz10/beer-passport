@@ -93,7 +93,7 @@ Rules that keep the graph acyclic and reviewable:
 | `features/account/`     | `ProfileScreen`, `AccountScreen`, `DeleteAccountButton`                                          |
 | `features/catalog/`     | `CategoryScreen`, `BeerScreen`, `BreweryScreen`                                                  |
 | `features/search/`      | `SearchScreen`, `SearchUsersScreen`, `SearchUsersButton`, `useSearchFilter`                      |
-| `features/collections/` | `AllCollectionsScreen`, `CollectionScreen`                                                       |
+| `features/collections/` | `AllCollectionsScreen`, `CollectionScreen`, typed collection API and query hooks                 |
 | `features/social/`      | `FriendScreen`, `OtherUserScreen`, `NotificationsScreen`                                         |
 | `features/library/`     | `YourBeersScreen`, `YourBadgesScreen`, `useYourBeers`, `useYourBadges`                           |
 | `features/beers/`       | The P0.3 data-layer reference: endpoint factories, query keys, hooks, mutations (no screens yet) |
