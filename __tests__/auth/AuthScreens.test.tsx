@@ -193,6 +193,9 @@ describe("LoginScreen", () => {
     mockProviderState.googleConfigured = false;
     const screen = await renderLogin();
     const button = screen.getByText("Continue with Google");
+    expect(screen.getByTestId("google-signin-config-hint")).toHaveTextContent(
+      /EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID in the local \.env/,
+    );
     await userEvent.setup().press(button);
     expect(mockProviderState.signInWithGoogle).not.toHaveBeenCalled();
   });
