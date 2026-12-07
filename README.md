@@ -97,6 +97,7 @@ client once:
 
 ```bash
 npx expo run:ios        # local iOS build (macOS + Xcode)
+npm run ios:simulator  # build/install on the iPhone 18 Pro Max simulator
 npx expo run:android    # local Android build
 # or, via EAS (not currently restored):
 eas build --profile development
@@ -107,6 +108,37 @@ Then start Metro and connect the installed dev client:
 ```bash
 npx expo start
 ```
+
+### Local API + iPhone Simulator
+
+The local backend uses Docker Compose with PostgreSQL and synthetic catalog
+fixtures; it does not read production secrets or production catalog data. In
+the backend repository, start the API and database:
+
+```bash
+docker compose -f docker-compose.local.yml up --build -d
+```
+
+In this repository, start Firebase Auth Emulator in one terminal:
+
+```bash
+firebase emulators:start --only auth --project beerpassport-b31d8
+```
+
+In another terminal, build and launch the native development client on the
+iPhone 18 Pro Max simulator:
+
+```bash
+nvm use
+npm run ios:simulator
+```
+
+The ignored local `.env` should use `EXPO_PUBLIC_APP_ENV=development`,
+`EXPO_PUBLIC_API_URL=http://127.0.0.1:3000`, and
+`EXPO_PUBLIC_FIREBASE_EMULATOR=http://127.0.0.1:9099`. The iOS native build
+also needs the existing project's `GoogleService-Info.plist` at the repo
+root; it is ignored by Git and must not be committed. The named simulator
+requires a matching iOS runtime installed in Xcode.
 
 ### Build profiles (EAS)
 

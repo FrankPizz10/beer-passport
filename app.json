@@ -75,6 +75,14 @@
     "plugins": [
       "@sentry/react-native",
       "@react-native-firebase/app",
+      [
+        "expo-build-properties",
+        {
+          "ios": {
+            "useFrameworks": "dynamic"
+          }
+        }
+      ],
       "@react-native-google-signin/google-signin",
       "expo-apple-authentication",
       [
