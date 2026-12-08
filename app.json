@@ -90,7 +90,7 @@
         {
           "image": "./assets/CampfireSplash.png",
           "resizeMode": "contain",
-          "backgroundColor": "#ffffff"
+          "backgroundColor": "#081723"
         }
       ],
       "expo-font",
