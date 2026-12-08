@@ -17,6 +17,7 @@ import { Card } from "../../components/Card";
 import { useTheme } from "../../theme/ThemeProvider";
 import { useYourBeers } from "./useYourBeers";
 import type { BeerResponse } from "../../api/schemas/beer";
+import { PassportCollectionsSections } from "./PassportCollectionsSections";
 
 const YourBeersScreen = (props: YourBeersProps) => {
   const navigation = useNavigation<(typeof props)["navigation"]>();
@@ -230,6 +231,12 @@ const YourBeersScreen = (props: YourBeersProps) => {
             />
           </Card>
         )}
+
+        <PassportCollectionsSections
+          onCollectionPress={(collectionId) =>
+            navigation.navigate("Collection", { collection_id: collectionId })
+          }
+        />
       </ScrollView>
     </SafeAreaView>
   );

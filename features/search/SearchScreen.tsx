@@ -119,6 +119,50 @@ const SearchScreen = (props: SearchBeersProps) => {
           </AppText>
         </View>
 
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="Browse all available collections"
+          onPress={() => navigation.navigate("AllCollections")}
+          style={({ pressed }) => ({ opacity: pressed ? 0.8 : 1 })}
+        >
+          <Card
+            color="surfaceMuted"
+            elevation="none"
+            radius="lg"
+            padding="lg"
+            style={[
+              styles.collectionsEntry,
+              { borderColor: theme.colors.borderMuted },
+            ]}
+          >
+            <View
+              style={[
+                styles.collectionsEntryIcon,
+                { backgroundColor: theme.colors.surface },
+              ]}
+            >
+              <Ionicons
+                name="map-outline"
+                size={21}
+                color={theme.colors.highlight}
+              />
+            </View>
+            <View style={styles.collectionsEntryCopy}>
+              <AppText variant="body" color="title" weight="semibold">
+                Explore collections
+              </AppText>
+              <AppText variant="bodySmall" color="textSecondary">
+                Browse every available collection
+              </AppText>
+            </View>
+            <Ionicons
+              name="chevron-forward"
+              size={19}
+              color={theme.colors.textSecondary}
+            />
+          </Card>
+        </Pressable>
+
         <View
           style={[
             styles.searchBox,
@@ -676,6 +720,21 @@ const styles = StyleSheet.create({
   headingBlock: { marginBottom: 18 },
   title: { marginTop: 4 },
   subtitle: { marginTop: 4 },
+  collectionsEntry: {
+    alignItems: "center",
+    borderWidth: 1,
+    flexDirection: "row",
+    gap: 12,
+    marginBottom: 20,
+  },
+  collectionsEntryIcon: {
+    alignItems: "center",
+    borderRadius: 12,
+    height: 42,
+    justifyContent: "center",
+    width: 42,
+  },
+  collectionsEntryCopy: { flex: 1, gap: 2 },
   searchBox: {
     alignItems: "center",
     borderRadius: 14,

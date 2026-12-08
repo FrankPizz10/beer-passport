@@ -8,6 +8,7 @@ import { Button } from "../../components/Button";
 import { Card } from "../../components/Card";
 import { useTheme } from "../../theme/ThemeProvider";
 import { useCollection, useCollectionBeers } from "./hooks";
+import { useYourBadges } from "../library/useYourBadges";
 
 const CollectionScreen = (props: CollectionProps) => {
   const navigation = useNavigation<(typeof props)["navigation"]>();
@@ -15,6 +16,13 @@ const CollectionScreen = (props: CollectionProps) => {
   const collectionId = props.route.params.collection_id;
   const collection = useCollection(collectionId);
   const beers = useCollectionBeers(collectionId);
+  const badges = useYourBadges();
+  const collectionProgress = badges.data?.find(
+    (badge) => badge.collection.id === collectionId,
+  );
+  const progressPercent = collectionProgress
+    ? Math.round(Math.min(1, Math.max(0, collectionProgress.progress)) * 100)
+    : 0;
 
   return (
     <SafeAreaView style={{ flex: 1, backgroundColor: theme.colors.background }}>
@@ -88,6 +96,110 @@ const CollectionScreen = (props: CollectionProps) => {
                 Difficulty {collection.data.difficulty}
               </AppText>
             </View>
+
+            {badges.isPending ? (
+              <Card
+                color="surfaceMuted"
+                elevation="none"
+                radius="lg"
+                padding="lg"
+                style={{
+                  alignItems: "center",
+                  flexDirection: "row",
+                  gap: theme.spacing.md,
+                }}
+              >
+                <ActivityIndicator color={theme.colors.highlight} />
+                <AppText variant="bodySmall" color="textSecondary">
+                  Loading your collection progress…
+                </AppText>
+              </Card>
+            ) : badges.isError ? (
+              <Card
+                color="surfaceMuted"
+                elevation="none"
+                radius="lg"
+                padding="lg"
+                style={{ gap: theme.spacing.md }}
+              >
+                <AppText variant="body" color="textSecondary">
+                  Your progress and badge status couldn’t be loaded. The beer
+                  list is still available.
+                </AppText>
+                <Button
+                  label="Retry"
+                  accessibilityLabel="Retry loading collection progress"
+                  variant="highlight"
+                  onPress={() => void badges.refetch()}
+                />
+              </Card>
+            ) : (
+              <Card
+                color={
+                  collectionProgress?.earned ? "surfaceInverse" : "surfaceMuted"
+                }
+                elevation="none"
+                radius="lg"
+                padding="lg"
+                style={{ gap: theme.spacing.sm }}
+              >
+                <AppText
+                  variant="bodySmall"
+                  color={
+                    collectionProgress?.earned ? "textInverse" : "textSecondary"
+                  }
+                  weight="semibold"
+                >
+                  YOUR PROGRESS
+                </AppText>
+                <AppText
+                  variant="title"
+                  color={collectionProgress?.earned ? "textInverse" : "title"}
+                >
+                  {collectionProgress?.earned
+                    ? "Collection complete"
+                    : collectionProgress
+                      ? "In progress"
+                      : "Not started"}
+                </AppText>
+                <AppText
+                  variant="bodySmall"
+                  color={
+                    collectionProgress?.earned ? "textInverse" : "textSecondary"
+                  }
+                >
+                  {progressPercent}% complete
+                </AppText>
+                <View
+                  accessibilityLabel={
+                    "Collection progress " + progressPercent + "%"
+                  }
+                  style={{
+                    backgroundColor: collectionProgress?.earned
+                      ? theme.colors.textInverse
+                      : theme.colors.borderMuted,
+                    borderRadius: 5,
+                    height: 8,
+                    overflow: "hidden",
+                  }}
+                >
+                  <View
+                    style={{
+                      backgroundColor: collectionProgress?.earned
+                        ? theme.colors.accentEarned
+                        : theme.colors.highlight,
+                      height: "100%",
+                      width: progressPercent + "%",
+                    }}
+                  />
+                </View>
+                {collectionProgress?.earned && (
+                  <AppText variant="body" color="textInverse" weight="semibold">
+                    ✓ Badge earned
+                  </AppText>
+                )}
+              </Card>
+            )}
 
             {beers.isPending ? (
               <Card
