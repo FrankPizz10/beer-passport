@@ -14,13 +14,23 @@ if [[ -d /opt/homebrew/bin ]]; then
 fi
 
 NODE_MAJOR="$(node -p 'process.versions.node.split(".")[0]')"
-if [[ "$NODE_MAJOR" != "24" ]]; then
-  echo "BeerPassport requires Node 24. Run 'nvm use' and retry." >&2
+NODE_MINOR="$(node -p 'process.versions.node.split(".")[1]')"
+if [[ "$NODE_MAJOR" != "24" || "$NODE_MINOR" -lt 3 ]]; then
+  echo "BeerPassport requires Node 24.3 or newer within Node 24. Run 'nvm use' and retry." >&2
   exit 1
 fi
 
 if [[ ! -f .env ]]; then
   echo "Missing .env. Create it from .env.example and add your local Firebase/API configuration." >&2
+  exit 1
+fi
+
+# Use the versions installed from the committed lockfile. Falling back to
+# globally installed CLIs can make simulator startup depend on machine state.
+FIREBASE_CLI="$PWD/node_modules/.bin/firebase"
+EXPO_CLI="$PWD/node_modules/.bin/expo"
+if [[ ! -x "$FIREBASE_CLI" || ! -x "$EXPO_CLI" ]]; then
+  echo "Project dependencies are missing. Run 'npm ci' with the pinned Node/npm versions, then retry." >&2
   exit 1
 fi
 
@@ -38,6 +48,9 @@ done < .env
 API_URL="${API_URL#\"}"; API_URL="${API_URL%\"}"
 AUTH_EMULATOR_URL="${AUTH_EMULATOR_URL#\"}"; AUTH_EMULATOR_URL="${AUTH_EMULATOR_URL%\"}"
 FIREBASE_PROJECT_ID="${FIREBASE_PROJECT_ID#\"}"; FIREBASE_PROJECT_ID="${FIREBASE_PROJECT_ID%\"}"
+if [[ -z "$FIREBASE_PROJECT_ID" ]]; then
+  FIREBASE_PROJECT_ID="$(node -p 'require("./.firebaserc").projects.default')"
+fi
 
 if [[ "$API_URL" =~ ^http://(localhost|127\.0\.0\.1)(:[0-9]+)?(/.*)?$ ]]; then
   if ! curl --fail --silent --show-error --max-time 4 --output /dev/null "${API_URL%/}/"; then
@@ -51,6 +64,7 @@ AUTH_EMULATOR_CONFIG=""
 AUTH_EMULATOR_CONFIG_DIR=""
 AUTH_EMULATOR_UI_URL=""
 AUTH_EMULATOR_DATA="$PWD/.firebase/auth-emulator-data"
+AUTH_EMULATOR_UI_PORT_FILE="$PWD/.firebase/auth-emulator-ui-port"
 cleanup() {
   if [[ -n "$AUTH_EMULATOR_PID" ]] && kill -0 "$AUTH_EMULATOR_PID" 2>/dev/null; then
     echo "Stopping the Firebase Auth Emulator started by this command..."
@@ -67,25 +81,35 @@ cleanup() {
 trap cleanup EXIT
 
 if [[ "$AUTH_EMULATOR_URL" =~ ^http://(localhost|127\.0\.0\.1)(:[0-9]+)?(/.*)?$ ]]; then
-  if ! curl --fail --silent --max-time 2 --output /dev/null "${AUTH_EMULATOR_URL%/}/"; then
-    if ! command -v firebase >/dev/null 2>&1; then
-      echo "Firebase Auth Emulator is not responding at $AUTH_EMULATOR_URL, and the Firebase CLI is not installed. Install firebase-tools, then retry." >&2
-      exit 1
-    fi
-
-    if [[ -z "$FIREBASE_PROJECT_ID" ]]; then
-      FIREBASE_PROJECT_ID="$(node -p 'require("./.firebaserc").projects.default')"
-    fi
+  AUTH_EMULATOR_CONFIG_URL="${AUTH_EMULATOR_URL%/}/emulator/v1/projects/$FIREBASE_PROJECT_ID/config"
+  if ! curl --fail --silent --max-time 2 --output /dev/null "$AUTH_EMULATOR_CONFIG_URL"; then
     AUTH_EMULATOR_PORT="$(node -e 'process.stdout.write(new URL(process.argv[1]).port || "9099")' "$AUTH_EMULATOR_URL")"
-    AUTH_EMULATOR_UI_PORT="$(node -e 'process.stdout.write(String(require("./firebase.json").emulators.ui?.port || 4000))')"
+    AUTH_EMULATOR_UI_DEFAULT_PORT="$(node -e 'process.stdout.write(String(require("./firebase.json").emulators.ui?.port || 4000))')"
+    AUTH_EMULATOR_UI_PORT="$(node -e '
+      const net = require("node:net");
+      const start = Number(process.argv[1]);
+      const end = Number(process.argv[2]);
+      const tryPort = (port) => {
+        if (port > end) {
+          console.error(`No available Firebase Emulator UI port between ${start} and ${end}.`);
+          process.exit(1);
+        }
+        const server = net.createServer();
+        server.once("error", () => tryPort(port + 1));
+        server.listen(port, "127.0.0.1", () => server.close(() => process.stdout.write(String(port))));
+      };
+      tryPort(start);
+    ' "$AUTH_EMULATOR_UI_DEFAULT_PORT" 4100)"
     AUTH_EMULATOR_UI_URL="http://127.0.0.1:$AUTH_EMULATOR_UI_PORT"
     AUTH_EMULATOR_CONFIG_DIR="$(mktemp -d "${TMPDIR:-/tmp}/beer-passport-auth.XXXXXX")"
     AUTH_EMULATOR_CONFIG="$AUTH_EMULATOR_CONFIG_DIR/firebase.json"
-    node -e 'const { auth, singleProjectMode, ui } = require("./firebase.json").emulators; auth.port = Number(process.argv[1]); ui.enabled = true; ui.host = "127.0.0.1"; process.stdout.write(JSON.stringify({ emulators: { auth, singleProjectMode, ui } }))' "$AUTH_EMULATOR_PORT" > "$AUTH_EMULATOR_CONFIG"
+    node -e 'const { auth, singleProjectMode, ui } = require("./firebase.json").emulators; auth.port = Number(process.argv[1]); ui.enabled = true; ui.host = "127.0.0.1"; ui.port = Number(process.argv[2]); process.stdout.write(JSON.stringify({ emulators: { auth, singleProjectMode, ui } }))' "$AUTH_EMULATOR_PORT" "$AUTH_EMULATOR_UI_PORT" > "$AUTH_EMULATOR_CONFIG"
     mkdir -p "$AUTH_EMULATOR_DATA"
+    printf '%s\n' "$AUTH_EMULATOR_UI_PORT" > "$AUTH_EMULATOR_UI_PORT_FILE"
 
     echo "Firebase Auth Emulator is not running. Starting it for project $FIREBASE_PROJECT_ID..."
-    firebase emulators:start \
+    echo "Firebase Emulator UI will use port $AUTH_EMULATOR_UI_PORT."
+    "$FIREBASE_CLI" emulators:start \
       --only auth \
       --project "$FIREBASE_PROJECT_ID" \
       --config "$AUTH_EMULATOR_CONFIG" \
@@ -95,7 +119,7 @@ if [[ "$AUTH_EMULATOR_URL" =~ ^http://(localhost|127\.0\.0\.1)(:[0-9]+)?(/.*)?$ 
 
     AUTH_EMULATOR_READY=false
     for _ in {1..30}; do
-      if curl --fail --silent --max-time 1 --output /dev/null "${AUTH_EMULATOR_URL%/}/"; then
+      if curl --fail --silent --max-time 1 --output /dev/null "$AUTH_EMULATOR_CONFIG_URL"; then
         AUTH_EMULATOR_READY=true
         break
       fi
@@ -112,7 +136,8 @@ if [[ "$AUTH_EMULATOR_URL" =~ ^http://(localhost|127\.0\.0\.1)(:[0-9]+)?(/.*)?$ 
     echo "Firebase Auth Emulator is ready."
     AUTH_EMULATOR_UI_READY=false
     for _ in {1..30}; do
-      if curl --fail --silent --max-time 1 --output /dev/null "$AUTH_EMULATOR_UI_URL"; then
+      AUTH_EMULATOR_UI_CONFIG="$(curl --fail --silent --max-time 1 "$AUTH_EMULATOR_UI_URL/api/config" 2>/dev/null || true)"
+      if [[ -n "$AUTH_EMULATOR_UI_CONFIG" ]] && printf '%s' "$AUTH_EMULATOR_UI_CONFIG" | node -e 'let data=""; process.stdin.on("data", chunk => data += chunk); process.stdin.on("end", () => process.exit(JSON.parse(data).projectId === process.argv[1] ? 0 : 1))' "$FIREBASE_PROJECT_ID"; then
         AUTH_EMULATOR_UI_READY=true
         break
       fi
@@ -128,13 +153,30 @@ if [[ "$AUTH_EMULATOR_URL" =~ ^http://(localhost|127\.0\.0\.1)(:[0-9]+)?(/.*)?$ 
     fi
     echo "Firebase Emulator UI is available at $AUTH_EMULATOR_UI_URL."
   else
-    echo "Firebase Auth Emulator is already running at $AUTH_EMULATOR_URL."
-    AUTH_EMULATOR_UI_PORT="$(node -e 'process.stdout.write(String(require("./firebase.json").emulators.ui?.port || 4000))')"
-    AUTH_EMULATOR_UI_URL="http://127.0.0.1:$AUTH_EMULATOR_UI_PORT"
-    if ! curl --fail --silent --max-time 2 --output /dev/null "$AUTH_EMULATOR_UI_URL"; then
-      echo "The running Auth Emulator has no UI at $AUTH_EMULATOR_UI_URL. Stop that emulator and rerun this command to start it with the UI enabled." >&2
+    AUTH_EMULATOR_UI_DEFAULT_PORT="$(node -e 'process.stdout.write(String(require("./firebase.json").emulators.ui?.port || 4000))')"
+    AUTH_EMULATOR_UI_SAVED_PORT=""
+    if [[ -f "$AUTH_EMULATOR_UI_PORT_FILE" ]]; then
+      AUTH_EMULATOR_UI_SAVED_PORT="$(<"$AUTH_EMULATOR_UI_PORT_FILE")"
+    fi
+    AUTH_EMULATOR_UI_PORT=""
+    for candidate_port in "$AUTH_EMULATOR_UI_DEFAULT_PORT" "$AUTH_EMULATOR_UI_SAVED_PORT" {4000..4100}; do
+      if [[ ! "$candidate_port" =~ ^[0-9]+$ ]]; then
+        continue
+      fi
+      candidate_url="http://127.0.0.1:$candidate_port/api/config"
+      candidate_config="$(curl --fail --silent --max-time 0.25 "$candidate_url" 2>/dev/null || true)"
+      if [[ -n "$candidate_config" ]] && printf '%s' "$candidate_config" | node -e 'let data=""; process.stdin.on("data", chunk => data += chunk); process.stdin.on("end", () => process.exit(JSON.parse(data).projectId === process.argv[1] ? 0 : 1))' "$FIREBASE_PROJECT_ID"; then
+        AUTH_EMULATOR_UI_PORT="$candidate_port"
+        break
+      fi
+    done
+    if [[ -z "$AUTH_EMULATOR_UI_PORT" ]]; then
+      echo "Firebase Auth Emulator is running at $AUTH_EMULATOR_URL, but its Emulator UI was not found on ports 4000-4100." >&2
+      echo "Stop that emulator and rerun this command so Auth and the UI start together." >&2
       exit 1
     fi
+    AUTH_EMULATOR_UI_URL="http://127.0.0.1:$AUTH_EMULATOR_UI_PORT"
+    echo "Firebase Auth Emulator is already running at $AUTH_EMULATOR_URL for project $FIREBASE_PROJECT_ID."
     echo "Firebase Emulator UI is available at $AUTH_EMULATOR_UI_URL."
   fi
 fi
@@ -175,7 +217,7 @@ SIMULATOR_NAME="${IOS_SIMULATOR_NAME:-iPhone 18 Pro Max}"
 DERIVED_DATA_PATH="${BEERPASSPORT_DERIVED_DATA:-${TMPDIR:-/tmp}/beerpassport-ios-simulator}"
 
 if ! compgen -G 'ios/*.xcworkspace' >/dev/null; then
-  npx expo prebuild --platform ios
+  "$EXPO_CLI" prebuild --platform ios
 fi
 
 WORKSPACE="$(find ios -maxdepth 1 -type d -name '*.xcworkspace' -print -quit)"
@@ -230,4 +272,4 @@ fi
 xcrun simctl install "$SIMULATOR_ID" "$APP_PATH"
 
 echo "Starting Metro and opening BeerPassport on $SIMULATOR_NAME..."
-npx expo start --ios --dev-client --localhost
+"$EXPO_CLI" start --ios --dev-client --localhost

@@ -85,8 +85,9 @@ To use the local Firebase Auth emulator, set
 simulator runner starts it automatically; you do not need a separate
 emulator terminal.
 
-The Auth Emulator listens on port `9099`. Its local Emulator UI is available
-at <http://127.0.0.1:4000> while it is running.
+The Auth Emulator listens on port `9099`. Its local Emulator UI uses port
+`4000` when available; if that port is taken, the simulator runner selects an
+available port through `4100` and prints the URL.
 
 ## Running the app
 
@@ -119,12 +120,14 @@ docker compose -f docker-compose.local.yml up --build -d
 ```
 
 `npm run ios:simulator` starts Firebase Auth Emulator if it is not already
-running and keeps the Emulator UI available at <http://127.0.0.1:4000>. It
-seeds the local Auth Emulator with four synthetic accounts and creates their
-matching local API profiles. When this script starts the emulator, it imports
-and saves account data in the ignored `.firebase/auth-emulator-data/`
+running and seeds it with four synthetic accounts, creating their matching
+local API profiles. The Firebase Emulator UI runs alongside it. The script
+uses port 4000 when available and selects the next free port through 4100 when
+another process already owns it. When this script starts the emulator, it
+imports and saves account data in the ignored `.firebase/auth-emulator-data/`
 directory, then stops the emulator and saves data when you press Ctrl+C. An
-emulator that was already running is left alone.
+Auth Emulator that was already running is left alone; the script locates its
+UI by checking the UI config endpoint for the expected Firebase project.
 
 Use any of these seeded accounts to sign in:
 
@@ -135,9 +138,7 @@ Use any of these seeded accounts to sign in:
 | `casey@beerpassport.test` | `LocalBeerPassport123!` |
 | `riley@beerpassport.test` | `LocalBeerPassport123!` |
 
-These credentials work only with the local Auth Emulator. If an old emulator
-process is already running without the UI, stop it with Ctrl+C and rerun
-`npm run ios:simulator`.
+These credentials work only with the local Auth Emulator.
 
 Run the app with:
 
