@@ -17,6 +17,7 @@ import { palette } from "./palette";
 import {
   borderWidths,
   elevation,
+  fontFamilies,
   fontSizes,
   fontWeights,
   lineHeights,
@@ -87,6 +88,12 @@ export interface ThemeColors {
   accentTryLike: string;
   /** Earned/achievement accent (gold). */
   accentEarned: string;
+  /** Engraved gold linework paired with earned decoration. */
+  accentEarnedLine: string;
+  /** Deep banner surface (Home hero, splash-adjacent headers). */
+  banner: string;
+  /** Text/icons on `banner`. */
+  bannerText: string;
   /** Ink paired with earned gold decoration. */
   accentEarnedText: string;
   /** Success emphasis for confirmed positive outcomes. */
@@ -123,6 +130,9 @@ const lightColors: ThemeColors = {
   accentTryLike: palette.heritageDayHeader,
   accentEarned: palette.heritageDayEarned,
   accentEarnedText: palette.heritageDayInk,
+  accentEarnedLine: palette.heritageDayGoldLine,
+  banner: palette.heritageDayBanner,
+  bannerText: palette.heritageDayBannerText,
   success: palette.heritageDaySuccess,
   successText: palette.heritageDayCanvas,
   shadow: palette.heritageDayInk,
@@ -154,6 +164,9 @@ const darkColors: ThemeColors = {
   accentTryLike: palette.heritageNightHeader,
   accentEarned: palette.heritageNightEarned,
   accentEarnedText: palette.heritageNightInk,
+  accentEarnedLine: palette.heritageNightGoldLine,
+  banner: palette.heritageNightBanner,
+  bannerText: palette.heritageNightBannerText,
   success: palette.heritageNightSuccess,
   successText: palette.heritageNightCanvas,
   shadow: palette.heritageNightInk,
@@ -163,6 +176,7 @@ export interface Theme {
   /** The appearance this theme object describes. */
   mode: AppearanceMode;
   colors: ThemeColors;
+  fontFamilies: typeof fontFamilies;
   fontSizes: typeof fontSizes;
   fontWeights: typeof fontWeights;
   lineHeights: typeof lineHeights;
@@ -176,6 +190,7 @@ export interface Theme {
 
 /** Non-color scales are appearance-independent and shared by both themes. */
 const scales = {
+  fontFamilies,
   fontSizes,
   fontWeights,
   lineHeights,

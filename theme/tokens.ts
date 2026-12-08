@@ -31,6 +31,20 @@ export const fontSizes = {
 } as const;
 export type FontSizeKey = keyof typeof fontSizes;
 
+/**
+ * Font families (Heritage type style; see docs/heritage-theme.md).
+ * `display` is the Heritage serif used for the wordmark, screen
+ * titles, and beer and collection names. It names Fraunces, which
+ * ships as a loaded font in a follow-up change (expo-font); until
+ * then, components that consume this token must tolerate the
+ * platform serif fallback. Body text sets no family: the platform
+ * default sans (SF on iOS, Roboto on Android) is the body face.
+ */
+export const fontFamilies = {
+  display: "Fraunces",
+} as const;
+export type FontFamilyKey = keyof typeof fontFamilies;
+
 /** Font weights the app uses: default text, gate secondary actions, emphasis. */
 export const fontWeights = {
   regular: "400",

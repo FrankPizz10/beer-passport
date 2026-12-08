@@ -5,19 +5,35 @@ The approved Heritage palette is implemented as semantic values in
 following the device through `ThemeProvider`; an explicit `appearance` prop
 remains available for tests and future overrides.
 
+## Palette
+
+These values are the canonical Heritage palette, synced in the Dec 2026
+design session to the Heritage artwork itself: the Primary Flow Concept and
+the Design Assets library (icons, stamps, scenes, and splash screens) are the
+visual source of truth, and this sheet is their code counterpart. When art
+and code disagree, the art wins and this sheet and `theme/palette.ts` are
+updated to match.
+
 | Semantic value                 | Heritage Day | Heritage Night |
 | ------------------------------ | ------------ | -------------- |
-| Canvas                         | `#F7F1E5`    | `#101820`      |
-| Surface                        | `#FFFCF5`    | `#19252F`      |
-| Header and primary action      | `#102B45`    | `#567086`      |
-| Header text                    | `#F7F1E5`    | `#F5F1E8`      |
-| Brand ink / earned-stamp label | `#102B45`    | `#102B45`      |
-| Primary text                   | `#1C2732`    | `#F5F1E8`      |
+| Canvas                         | `#FAF7F1`    | `#081723`      |
+| Surface                        | `#FFFCF5`    | `#142F44`      |
+| Header and primary action      | `#142F44`    | `#142F44`      |
+| Header text                    | `#FAF7F1`    | `#FAF7F1`      |
+| Banner (hero)                  | `#081723`    | `#142F44`      |
+| Banner text                    | `#FAF7F1`    | `#FAF7F1`      |
+| Brand ink / earned-stamp label | `#142F44`    | `#142F44`      |
+| Primary text                   | `#1C2732`    | `#FAF7F1`      |
 | Supporting text                | `#586572`    | `#C0C7C8`      |
-| Earned decoration              | `#D7B56D`    | `#E0BD72`      |
+| Earned decoration              | `#D5B06B`    | `#EECC70`      |
+| Gold linework                  | `#9E6E18`    | `#D5B06B`      |
 | Error                          | `#A6313B`    | `#FF9C9C`      |
 | Success                        | `#28634C`    | `#82C6A2`      |
 | Communicative boundary         | `#93846C`    | `#65717A`      |
+
+Beer pour amber `#F1A104` exists in the palette as a shared decorative
+value for glass and pour illustration accents. It is never text, never a
+state, and never a surface.
 
 Gold is reserved for earned decoration and uses the brand ink for its label.
 Use explicit text and shape for earned, not-yet, and locked states; color alone
@@ -25,6 +41,53 @@ does not communicate a stamp state. The existing role `surfaceMuted` resolves
 to the approved surface because the token sheet does not define a separate
 muted fill. Border roles use the approved boundary color. No extra palette
 values are introduced for those aliases.
+
+### Contrast (WCAG ratios, computed from the values above)
+
+| Pair                                  | Ratio | Use                           |
+| ------------------------------------- | ----- | ----------------------------- |
+| Day primary text on Day canvas        | 14.17 | Body text                     |
+| Day supporting text on Day canvas     | 5.58  | Captions and metadata (13px+) |
+| Day ink on Day canvas                 | 12.92 | Titles                        |
+| Banner text on Day banner             | 16.97 | Hero banner text              |
+| Day ink on Day earned gold            | 6.75  | Earned stamp labels           |
+| Day error on Day surface              | 6.56  | Error text                    |
+| Day success on Day surface            | 6.88  | Success text                  |
+| Night primary text on Night canvas    | 16.97 | Body text                     |
+| Night primary text on Night surface   | 12.92 | Card text                     |
+| Night supporting text on Night canvas | 10.58 | Captions and metadata         |
+| Night ink on Night earned gold        | 8.89  | Earned stamp labels           |
+| Night error on Night canvas           | 9.06  | Error text                    |
+| Night success on Night canvas         | 9.12  | Success text                  |
+| Day gold linework on Day canvas       | 4.18  | Decorative linework only      |
+
+Gold linework in Day sits below the text threshold by design: it is the
+engraved line color of the artwork, for borders, rules, and illustration at
+display scale, never for words.
+
+## Typography
+
+The Heritage type style has two voices:
+
+- **Display serif: Fraunces.** Used for the wordmark, screen titles, and
+  beer, brewery, and collection names: the moments that should feel like
+  the printed passport book. Weights: SemiBold for titles, Bold for the
+  wordmark and hero moments. Never for body copy, stats, or controls.
+- **Body: platform sans.** SF on iOS, Roboto on Android, set by not naming
+  a family. All body text, labels, captions, and controls. Counts and
+  stats use tabular figures so numbers do not jitter as they change.
+
+Sizes and weights come from the existing scales in `theme/tokens.ts`
+(`fontSizes`, `fontWeights`, `lineHeights`). The display family is named
+by the `fontFamilies.display` token in the same file. Secondary text keeps
+a 13px floor; below that the supporting-text contrast margin gets thin.
+
+Font loading status: `expo-font` is installed and registered as a plugin,
+but the Fraunces files are not bundled yet. Bundling them (the
+`@expo-google-fonts/fraunces` package or self-hosted files, plus the
+`expo-font` plugin configuration) is a follow-up change that needs a dev
+client build to verify, so this palette pass defines the token and the
+rules without pretending the font has shipped.
 
 ## Scope of this PR
 
