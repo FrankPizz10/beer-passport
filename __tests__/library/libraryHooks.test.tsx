@@ -1,22 +1,5 @@
-/**
- * Library hook tests (P0.8 regression coverage).
- *
- * useYourBeers / useYourBadges (features/library/) fetch on focus for
- * a given user id. The P0.8 lint fixes gave their focus callbacks the
- * `userId` dependency they were missing: these tests pin the
- * behavior that follows — when the user id changes (e.g. navigating
- * from your own library to a friend's), the hooks fetch the NEW
- * user's data instead of keeping the previous user's.
- *
- * The navigation focus effect is emulated at the module boundary:
- * the focus callback runs whenever its identity changes, which is
- * exactly what React Navigation does when a useCallback dependency
- * changes under useFocusEffect.
- */
-// Mock-prefixed and imported first: the @react-navigation/native
-// jest.mock factory below references it, and factories run while the
-// module graph is still initializing.
 import * as mockReact from "react";
+import type { ReactNode } from "react";
 import {
   afterEach,
   beforeEach,
@@ -25,6 +8,7 @@ import {
   it,
   jest,
 } from "@jest/globals";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import {
   act,
   cleanup,
@@ -34,17 +18,33 @@ import {
 import { useYourBeers } from "../../features/library/useYourBeers";
 import { useYourBadges } from "../../features/library/useYourBadges";
 
-afterEach(cleanup);
+const queryClient = new QueryClient({
+  defaultOptions: { queries: { retry: false, gcTime: Infinity } },
+});
+
+afterEach(() => {
+  cleanup();
+  queryClient.clear();
+});
 
 jest.mock("../../Constants/env", () => ({
   config: { apiUrl: "https://api.test" },
 }));
 
-jest.mock("../../auth/firebase", () => ({
-  auth: {
-    currentUser: { getIdToken: () => Promise.resolve("test-token") },
-  },
-}));
+jest.mock("../../auth/firebase", () => {
+  const user = {
+    uid: "firebase-user",
+    getIdToken: () => Promise.resolve("test-token"),
+  };
+  return {
+    auth: { currentUser: user },
+    getAuthInstance: () => ({ currentUser: user }),
+    onFirebaseAuthStateChanged: (callback: (value: typeof user) => void) => {
+      callback(user);
+      return () => undefined;
+    },
+  };
+});
 
 jest.mock("@react-navigation/native", () => ({
   useFocusEffect: (callback: () => void | (() => void)) => {
@@ -55,7 +55,47 @@ jest.mock("@react-navigation/native", () => ({
 const fetchedUrls: string[] = [];
 
 function beerRow(id: number, name: string) {
-  return { beers: [{ id, name, last_mod: 1 }] };
+  return {
+    id: id + 100,
+    user_id: 5,
+    beer_id: id,
+    liked: true,
+    beers: {
+      id,
+      name,
+      brewery_id: null,
+      cat_id: null,
+      style_id: null,
+      abv: null,
+      descript: null,
+    },
+  };
+}
+
+function response(body: unknown): Response {
+  return {
+    ok: true,
+    status: 200,
+    headers: { get: () => null },
+    text: () => Promise.resolve(JSON.stringify(body)),
+  } as unknown as Response;
+}
+
+function badge(id: string) {
+  return {
+    id,
+    user_id: 5,
+    earned: false,
+    progress: 0.5,
+    updated_at: "2026-12-07T00:00:00.000Z",
+    collection: { id: 3, name: "Ale", difficulty: 1, description: "Ales" },
+  };
+}
+
+function wrapper({ children }: { children: ReactNode }) {
+  return (
+    <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>
+  );
 }
 
 beforeEach(() => {
@@ -65,24 +105,19 @@ beforeEach(() => {
     fetchedUrls.push(url);
     let body: unknown = [];
     if (url.includes("/api/userbadges/")) {
-      body = [{ id: 7, user_id: 0, collection_id: 3, progress: 0.5 }];
+      body = [badge("badge-7")];
     } else if (url.includes("/api/triedbeers/")) {
       body = [beerRow(11, "Tried Ale")];
     } else if (url.includes("/api/likedbeers/")) {
       body = [beerRow(22, "Liked Lager")];
     }
-    return Promise.resolve({
-      json: () => Promise.resolve(body),
-    } as Response);
+    return Promise.resolve(response(body));
   }) as typeof fetch;
 });
 
 describe("useYourBeers", () => {
-  it("fetches tried and liked beers for the user on focus", async () => {
-    const { result } = await renderHook(
-      (p: { userId: number }) => useYourBeers(p.userId),
-      { initialProps: { userId: 5 } },
-    );
+  it("loads tried and liked beers through the authenticated API client", async () => {
+    const { result } = await renderHook(() => useYourBeers(5), { wrapper });
     await waitFor(() => {
       expect(result.current.triedBeers?.map((b) => b.name)).toEqual([
         "Tried Ale",
@@ -95,80 +130,70 @@ describe("useYourBeers", () => {
     expect(fetchedUrls).toContain("https://api.test/api/likedbeers/5");
   });
 
-  it("refetches when the user id changes", async () => {
-    const { rerender } = await renderHook(
-      (p: { userId: number }) => useYourBeers(p.userId),
-      { initialProps: { userId: 5 } },
+  it("refetches into an isolated cache entry when the profile changes", async () => {
+    const { result, rerender } = await renderHook(
+      ({ userId }: { userId: number }) => useYourBeers(userId),
+      { initialProps: { userId: 5 }, wrapper },
     );
-    await waitFor(() => {
-      expect(fetchedUrls).toContain("https://api.test/api/triedbeers/5");
-    });
+    await waitFor(() => expect(result.current.triedBeers).toHaveLength(1));
     await rerender({ userId: 9 });
     await waitFor(() => {
       expect(fetchedUrls).toContain("https://api.test/api/triedbeers/9");
+      expect(fetchedUrls).toContain("https://api.test/api/likedbeers/9");
     });
-    expect(fetchedUrls).toContain("https://api.test/api/likedbeers/9");
   });
 });
 
 describe("useYourBadges", () => {
-  it("fetches badges for the user on focus", async () => {
-    const { result } = await renderHook(
-      (p: { userId: number }) => useYourBadges(p.userId),
-      { initialProps: { userId: 5 } },
-    );
-    await waitFor(() => {
-      expect(result.current).toHaveLength(1);
-    });
+  it("loads badges for the requested profile through the API client", async () => {
+    const { result } = await renderHook(() => useYourBadges(5), { wrapper });
+    await waitFor(() => expect(result.current.data).toHaveLength(1));
     expect(fetchedUrls).toContain("https://api.test/api/userbadges/5");
-  });
-
-  it("refetches when the user id changes", async () => {
-    const { rerender } = await renderHook(
-      (p: { userId: number }) => useYourBadges(p.userId),
-      { initialProps: { userId: 5 } },
-    );
-    await waitFor(() => {
-      expect(fetchedUrls).toContain("https://api.test/api/userbadges/5");
-    });
-    await rerender({ userId: 9 });
-    await waitFor(() => {
-      expect(fetchedUrls).toContain("https://api.test/api/userbadges/9");
-    });
   });
 });
 
-it("ignores late beer and badge responses from the previous profile", async () => {
+it("does not let late activity responses replace the newly viewed profile", async () => {
   const previous: (() => void)[] = [];
   globalThis.fetch = jest.fn((input: RequestInfo | URL) => {
     const url = String(input);
-    const bodyFor = (id: number) =>
-      url.includes("userbadges") ? [{ id }] : [beerRow(id, "Ale")];
-    const response = (id: number) =>
-      ({ json: async () => bodyFor(id) }) as Response;
-    if (url.endsWith("/5")) {
+    const match = url.match(/\/(5|9)$/);
+    const userId = Number(match?.[1]);
+    const payload = url.includes("userbadges")
+      ? [badge(String(userId))]
+      : [beerRow(userId, `Beer ${userId}`)];
+    if (userId === 5) {
       return new Promise<Response>((resolve) => {
-        previous.push(() => resolve(response(5)));
+        previous.push(() => resolve(response(payload)));
       });
     }
-    return Promise.resolve(response(9));
-  });
+    return Promise.resolve(response(payload));
+  }) as typeof fetch;
 
   const { result, rerender } = await renderHook(
     ({ userId }: { userId: number }) => ({
       ...useYourBeers(userId),
       badges: useYourBadges(userId),
     }),
-    { initialProps: { userId: 5 } },
+    { initialProps: { userId: 5 }, wrapper },
   );
   await waitFor(() => expect(previous).toHaveLength(3));
   await rerender({ userId: 9 });
-  const expectCurrentProfile = () => {
+  await waitFor(() => {
     expect(result.current.triedBeers?.[0]?.id).toBe(9);
     expect(result.current.likedBeers?.[0]?.id).toBe(9);
-    expect(result.current.badges[0]?.id).toBe(9);
-  };
-  await waitFor(expectCurrentProfile);
+    expect(result.current.badges.data?.[0]?.id).toBe("9");
+  });
   await act(async () => previous.forEach((finish) => finish()));
-  expectCurrentProfile();
+  expect(result.current.triedBeers?.[0]?.id).toBe(9);
+  expect(result.current.likedBeers?.[0]?.id).toBe(9);
+  expect(result.current.badges.data?.[0]?.id).toBe("9");
+});
+
+it("surfaces a failed list request as a query error instead of an empty list", async () => {
+  globalThis.fetch = jest.fn(() =>
+    Promise.resolve(response({ Error: "offline" })),
+  ) as typeof fetch;
+  const { result } = await renderHook(() => useYourBeers(5), { wrapper });
+  await waitFor(() => expect(result.current.triedQuery.isError).toBe(true));
+  expect(result.current.triedBeers).toBeUndefined();
 });

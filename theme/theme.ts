@@ -6,23 +6,18 @@
  *       → components consume ONLY these roles via useTheme()
  *
  * Roles are named by PURPOSE, never by hue, so a future palette or
- * appearance change touches this mapping only. Every light role
- * below resolves to exactly the value the app has always used for
- * that purpose (sourced from theme/colors.ts and the pre-P0.10
- * screen styles); P0.10 selected no new colors. A parity test
- * (__tests__/theme/theme.test.ts) fails if a light value changes
- * casually.
+ * appearance change touches this mapping only. Heritage Day and
+ * Heritage Night values are the approved palette in palette.ts.
  *
- * Roles the app does NOT have today are deliberately absent:
- * `success`, `warning`, a distinct `link` role, and an input
- * background fill have no current value anywhere in the app, and
- * inventing one would be a design decision. They arrive with the
- * design work that supplies real values (docs/architecture.md).
+ * Roles without an approved value remain absent: `warning`, a
+ * distinct `link` role, and an input background fill. Add them only
+ * with a design decision that supplies real values.
  */
 import { palette } from "./palette";
 import {
   borderWidths,
   elevation,
+  fontFamilies,
   fontSizes,
   fontWeights,
   lineHeights,
@@ -49,7 +44,7 @@ export interface ThemeColors {
   surfaceMuted: string;
   /** Inverse (dark) surface: connectivity banner, notice bars. */
   surfaceInverse: string;
-  /** Primary action color (brand red). */
+  /** Primary action color (Heritage header surface). */
   primary: string;
   /** Text/icons on `primary`. */
   primaryText: string;
@@ -59,6 +54,8 @@ export interface ThemeColors {
   highlightText: string;
   /** Heading and title text. */
   title: string;
+  /** Heritage brand ink for contrast-paired decoration. */
+  brandInk: string;
   /** Default body text. */
   textPrimary: string;
   /** Secondary text: placeholders, captions, muted labels. */
@@ -87,61 +84,99 @@ export interface ThemeColors {
   inputBorder: string;
   /** Text input placeholder text. */
   inputPlaceholder: string;
-  /** Try/like action accent (slate blue). */
+  /** Try/like action accent. */
   accentTryLike: string;
   /** Earned/achievement accent (gold). */
   accentEarned: string;
+  /** Engraved gold linework paired with earned decoration. */
+  accentEarnedLine: string;
+  /** Deep banner surface (Home hero, splash-adjacent headers). */
+  banner: string;
+  /** Text/icons on `banner`. */
+  bannerText: string;
+  /** Ink paired with earned gold decoration. */
+  accentEarnedText: string;
+  /** Success emphasis for confirmed positive outcomes. */
+  success: string;
+  /** Text paired with a success surface. */
+  successText: string;
   /** Shadow color carried by the elevation presets. */
   shadow: string;
 }
 
 const lightColors: ThemeColors = {
-  background: palette.white,
-  surface: palette.white,
-  surfaceMuted: palette.grayBlue,
-  surfaceInverse: palette.darkGray,
-  primary: palette.brandRed,
-  primaryText: palette.white,
-  highlight: palette.brandNavy,
-  highlightText: palette.white,
-  title: palette.brandNavy,
-  textPrimary: palette.black,
-  textSecondary: palette.gray,
-  textDisabled: palette.gray,
-  textInverse: palette.white,
-  danger: palette.red,
-  dangerText: palette.white,
-  border: palette.black,
-  borderMuted: palette.gray,
-  divider: palette.gray,
+  background: palette.heritageDayCanvas,
+  surface: palette.heritageDaySurface,
+  surfaceMuted: palette.heritageDaySurface,
+  surfaceInverse: palette.heritageDayHeader,
+  primary: palette.heritageDayHeader,
+  primaryText: palette.heritageDayHeaderText,
+  highlight: palette.heritageDayHeader,
+  highlightText: palette.heritageDayHeaderText,
+  title: palette.heritageDayInk,
+  brandInk: palette.heritageDayInk,
+  textPrimary: palette.heritageDayText,
+  textSecondary: palette.heritageDayTextSecondary,
+  textDisabled: palette.heritageDayTextSecondary,
+  textInverse: palette.heritageDayHeaderText,
+  danger: palette.heritageDayError,
+  dangerText: palette.heritageDayCanvas,
+  border: palette.heritageDayBoundary,
+  borderMuted: palette.heritageDayBoundary,
+  divider: palette.heritageDayBoundary,
   overlay: palette.overlayBlack,
-  inputBorder: palette.black,
-  inputPlaceholder: palette.gray,
-  accentTryLike: palette.slateBlue,
-  accentEarned: palette.gold,
-  shadow: palette.black,
+  inputBorder: palette.heritageDayBoundary,
+  inputPlaceholder: palette.heritageDayTextSecondary,
+  accentTryLike: palette.heritageDayHeader,
+  accentEarned: palette.heritageDayEarned,
+  accentEarnedText: palette.heritageDayInk,
+  accentEarnedLine: palette.heritageDayGoldLine,
+  banner: palette.heritageDayBanner,
+  bannerText: palette.heritageDayBannerText,
+  success: palette.heritageDaySuccess,
+  successText: palette.heritageDayCanvas,
+  shadow: palette.heritageDayInk,
 };
 
-/**
- * Dark theme — STRUCTURE ONLY, VALUES NOT APPROVED.
- *
- * This object exists so the type system and the provider can prove
- * that every semantic role is defined for dark appearance and that
- * flipping the resolved mode needs no screen or convention changes.
- * Its values are the LIGHT values copied role-for-role as explicit
- * placeholders: nobody has designed or approved a dark palette, and
- * no value here is a design decision. The provider follows the
- * device appearance, so a dark-mode device resolves THIS theme —
- * and still renders the light colors, because the placeholders are
- * identical. Supplying real dark values is future design work
- * (docs/architecture.md, "Activating dark appearance").
- */
-const darkColors: ThemeColors = { ...lightColors };
+const darkColors: ThemeColors = {
+  background: palette.heritageNightCanvas,
+  surface: palette.heritageNightSurface,
+  surfaceMuted: palette.heritageNightSurface,
+  surfaceInverse: palette.heritageNightHeader,
+  primary: palette.heritageNightHeader,
+  primaryText: palette.heritageNightHeaderText,
+  highlight: palette.heritageNightHeader,
+  highlightText: palette.heritageNightHeaderText,
+  title: palette.heritageNightText,
+  brandInk: palette.heritageNightInk,
+  textPrimary: palette.heritageNightText,
+  textSecondary: palette.heritageNightTextSecondary,
+  textDisabled: palette.heritageNightTextSecondary,
+  textInverse: palette.heritageNightHeaderText,
+  danger: palette.heritageNightError,
+  dangerText: palette.heritageNightCanvas,
+  border: palette.heritageNightBoundary,
+  borderMuted: palette.heritageNightBoundary,
+  divider: palette.heritageNightBoundary,
+  overlay: palette.overlayBlack,
+  inputBorder: palette.heritageNightBoundary,
+  inputPlaceholder: palette.heritageNightTextSecondary,
+  accentTryLike: palette.heritageNightHeader,
+  accentEarned: palette.heritageNightEarned,
+  accentEarnedText: palette.heritageNightInk,
+  accentEarnedLine: palette.heritageNightGoldLine,
+  banner: palette.heritageNightBanner,
+  bannerText: palette.heritageNightBannerText,
+  success: palette.heritageNightSuccess,
+  successText: palette.heritageNightCanvas,
+  shadow: palette.heritageNightInk,
+};
 
 export interface Theme {
   /** The appearance this theme object describes. */
   mode: AppearanceMode;
   colors: ThemeColors;
+  fontFamilies: typeof fontFamilies;
   fontSizes: typeof fontSizes;
   fontWeights: typeof fontWeights;
   lineHeights: typeof lineHeights;
@@ -155,6 +190,7 @@ export interface Theme {
 
 /** Non-color scales are appearance-independent and shared by both themes. */
 const scales = {
+  fontFamilies,
   fontSizes,
   fontWeights,
   lineHeights,

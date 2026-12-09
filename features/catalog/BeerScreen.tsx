@@ -14,6 +14,7 @@ import { Ionicons, MaterialCommunityIcons } from "@expo/vector-icons";
 import MaterialIcons from "@expo/vector-icons/MaterialIcons";
 import { AppText } from "../../components/AppText";
 import { Button } from "../../components/Button";
+import { Card } from "../../components/Card";
 import { analytics } from "../../analytics";
 import { fetchCollection, fetchCollectionBeersByBeerId } from "../../api/legacyRequests";
 import type { BeerProps } from "../../app/navigationTypes";
@@ -35,9 +36,11 @@ const BeerScreen = (props: BeerProps) => {
   const removeUserBeer = useRemoveUserBeer();
   const mutationPending = setUserBeer.isPending || removeUserBeer.isPending;
   const mutationError = setUserBeer.error ?? removeUserBeer.error;
-  const mutationErrorMessage = mutationError instanceof Error ? mutationError.message : null;
+  const mutationErrorMessage =
+    mutationError instanceof Error ? mutationError.message : null;
   const [collectionId, setCollectionId] = useState<number | undefined>();
   const [collectionNames, setCollectionNames] = useState<string[]>([]);
+  const [confirmedTriedBeerId, setConfirmedTriedBeerId] = useState<number | null>(null);
   const tried = !!userBeer;
   const liked = !!userBeer?.liked;
 
@@ -55,7 +58,11 @@ const BeerScreen = (props: BeerProps) => {
   };
 
   const handleTriedPress = () => {
-    if (!mutationPending) setUserBeer.mutate({ beerId, liked: false, collectionId });
+    if (mutationPending) return;
+    setUserBeer.mutate(
+      { beerId, liked: false, collectionId },
+      { onSuccess: () => setConfirmedTriedBeerId(beerId) },
+    );
   };
   const handleLikedPress = () => {
     if (!mutationPending) setUserBeer.mutate({ beerId, liked: true, collectionId });
@@ -64,7 +71,9 @@ const BeerScreen = (props: BeerProps) => {
     if (!mutationPending) setUserBeer.mutate({ beerId, liked: false, collectionId });
   };
   const handleUnTriedPress = () => {
-    if (!mutationPending) removeUserBeer.mutate(beerId);
+    if (mutationPending) return;
+    setConfirmedTriedBeerId(null);
+    removeUserBeer.mutate(beerId);
   };
 
   const updateCollectionNamesAndIds = useCallback((collectionBeers: CollectionBeer[]) => {
@@ -96,7 +105,9 @@ const BeerScreen = (props: BeerProps) => {
         {beerQuery.isPending && (
           <View style={styles.statusContainer}>
             <ActivityIndicator size="large" color={theme.colors.title} />
-            <AppText style={styles.statusText} align="center">Loading beer…</AppText>
+            <AppText style={styles.statusText} align="center">
+              Loading beer…
+            </AppText>
           </View>
         )}
         {beerQuery.isError && (
@@ -104,7 +115,11 @@ const BeerScreen = (props: BeerProps) => {
             <AppText color="danger" weight="bold" align="center" style={styles.errorText}>
               This beer could not be loaded. Check your connection and try again.
             </AppText>
-            <Button label="Retry" onPress={() => void beerQuery.refetch()} accessibilityLabel="Retry loading beer" />
+            <Button
+              label="Retry"
+              onPress={() => void beerQuery.refetch()}
+              accessibilityLabel="Retry loading beer"
+            />
           </View>
         )}
         {beer && (
@@ -177,9 +192,14 @@ const BeerScreen = (props: BeerProps) => {
                 <AppText color="danger" weight="bold" align="center" style={styles.errorText}>
                   Your tried and liked status could not be loaded.
                 </AppText>
-                <Button label="Retry" onPress={() => void userBeerQuery.refetch()} accessibilityLabel="Retry loading tried and liked status" />
+                <Button
+                  label="Retry"
+                  onPress={() => void userBeerQuery.refetch()}
+                  accessibilityLabel="Retry loading tried and liked status"
+                />
               </View>
             )}
+
             <View style={styles.actions}>
               <Button
                 variant="highlight"
@@ -197,7 +217,11 @@ const BeerScreen = (props: BeerProps) => {
                 accessibilityRole="button"
                 accessibilityLabel={liked ? "Unlike beer" : "Like beer"}
               >
-                <Ionicons name={liked ? "heart" : "heart-outline"} size={24} color={theme.colors.title} />
+                <Ionicons
+                  name={liked ? "heart" : "heart-outline"}
+                  size={24}
+                  color={theme.colors.title}
+                />
                 <AppText weight="semibold">Like</AppText>
               </TouchableOpacity>
               <TouchableOpacity
@@ -209,6 +233,46 @@ const BeerScreen = (props: BeerProps) => {
                 <MaterialIcons name="ios-share" size={22} color={theme.colors.title} />
               </TouchableOpacity>
             </View>
+
+            {confirmedTriedBeerId === beerId && tried && (
+              <View accessibilityRole="alert">
+                <Card
+                  color="surfaceMuted"
+                  elevation="none"
+                  radius="xl"
+                  padding="xl"
+                  style={styles.savedConfirmation}
+                >
+                  <View style={styles.savedHeading}>
+                    <Ionicons
+                      name="checkmark-circle"
+                      size={24}
+                      color={theme.colors.accentEarned}
+                    />
+                    <AppText variant="title" color="title">
+                      Saved to your Passport
+                    </AppText>
+                  </View>
+                  <AppText variant="body" color="textSecondary">
+                    {beer.name} is now in Tried.
+                  </AppText>
+                  <Button
+                    label="View Passport"
+                    accessibilityLabel="View your Passport"
+                    variant="highlight"
+                    onPress={() => props.navigation.navigate("YourBeers")}
+                    style={styles.passportButton}
+                  />
+                  <Button
+                    label="Continue discovering"
+                    accessibilityLabel="Continue discovering beers"
+                    variant="ghost"
+                    onPress={() => props.navigation.goBack()}
+                  />
+                </Card>
+              </View>
+            )}
+
             {mutationErrorMessage && (
               <View style={styles.statusContainer}>
                 <AppText color="danger" weight="bold" align="center" style={styles.errorText}>
@@ -233,7 +297,9 @@ function DetailRow({ icon, label }: { icon: "business" | "beer" | "water"; label
       ) : (
         <Ionicons name={iconName} size={23} color={theme.colors.title} />
       )}
-      <AppText weight="semibold" style={styles.detailText}>{label}</AppText>
+      <AppText weight="semibold" style={styles.detailText}>
+        {label}
+      </AppText>
     </View>
   );
 }
@@ -309,4 +375,7 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
   },
+  savedConfirmation: { marginHorizontal: 18, marginTop: 18, gap: 12 },
+  savedHeading: { alignItems: "center", flexDirection: "row", gap: 10 },
+  passportButton: { marginTop: 4 },
 });

@@ -6,6 +6,7 @@ import React, {
   useReducer,
   useRef,
   useState,
+  useContext,
 } from "react";
 import { View, Text, TouchableOpacity, StyleSheet } from "react-native";
 import { User as FirebaseUser } from "firebase/auth";
@@ -109,6 +110,14 @@ interface AuthContextType {
 }
 
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
+
+export function useAuthContext(): AuthContextType {
+  const context = useContext(AuthContext);
+  if (!context) {
+    throw new Error("useAuthContext must be used within an AuthProvider.");
+  }
+  return context;
+}
 
 interface AuthProviderProps {
   children: ReactNode;

@@ -81,11 +81,13 @@ environment guards).
 
 To use the local Firebase Auth emulator, set
 `EXPO_PUBLIC_APP_ENV=development` and
-`EXPO_PUBLIC_FIREBASE_EMULATOR=http://localhost:9099` in `.env`, then:
+`EXPO_PUBLIC_FIREBASE_EMULATOR=http://localhost:9099` in `.env`. The
+simulator runner starts it automatically; you do not need a separate
+emulator terminal.
 
-```bash
-firebase emulators:start   # Auth emulator on port 9099 (see firebase.json)
-```
+The Auth Emulator listens on port `9099`. Its local Emulator UI uses port
+`4000` when available; if that port is taken, the simulator runner selects an
+available port through `4100` and prints the URL.
 
 ## Running the app
 
@@ -103,14 +105,9 @@ npx expo run:android    # local Android build
 eas build --profile development
 ```
 
-Then start Metro in another terminal:
-
-```bash
-npx expo start --dev-client --localhost --port 8082
-```
-
-The simulator development client may need a one-time manual connection: choose
-**Enter URL manually** and use `http://localhost:8082`.
+`npm run ios:simulator` also starts Metro and opens the installed development
+client automatically. Leave that terminal running while you use the app; press
+Ctrl+C to stop Metro.
 
 ### Local API + iPhone Simulator
 
@@ -122,14 +119,28 @@ the backend repository, start the API and database:
 docker compose -f docker-compose.local.yml up --build -d
 ```
 
-In this repository, start Firebase Auth Emulator in one terminal:
+`npm run ios:simulator` starts Firebase Auth Emulator if it is not already
+running and seeds it with four synthetic accounts, creating their matching
+local API profiles. The Firebase Emulator UI runs alongside it. The script
+uses port 4000 when available and selects the next free port through 4100 when
+another process already owns it. When this script starts the emulator, it
+imports and saves account data in the ignored `.firebase/auth-emulator-data/`
+directory, then stops the emulator and saves data when you press Ctrl+C. An
+Auth Emulator that was already running is left alone; the script locates its
+UI by checking the UI config endpoint for the expected Firebase project.
 
-```bash
-firebase emulators:start --only auth --project beerpassport-b31d8
-```
+Use any of these seeded accounts to sign in:
 
-In another terminal, build and launch the native development client on the
-iPhone 18 Pro Max simulator:
+| Email                     | Password                |
+| ------------------------- | ----------------------- |
+| `alex@beerpassport.test`  | `LocalBeerPassport123!` |
+| `jamie@beerpassport.test` | `LocalBeerPassport123!` |
+| `casey@beerpassport.test` | `LocalBeerPassport123!` |
+| `riley@beerpassport.test` | `LocalBeerPassport123!` |
+
+These credentials work only with the local Auth Emulator.
+
+Run the app with:
 
 ```bash
 nvm use
@@ -137,10 +148,11 @@ npm run ios:simulator
 ```
 
 The simulator script uses an ad hoc local signature, so it does not require an
-iOS development certificate. Set `IOS_SIMULATOR_NAME` to target a different
-installed simulator. Push notification registration is skipped on simulators;
-it runs on physical devices. CocoaPods must be installed for the first native
-prebuild.
+iOS development certificate. It starts Metro and opens the development client
+for you; keep the command running while testing. Set `IOS_SIMULATOR_NAME` to
+target a different installed simulator. Push notification registration is
+skipped on simulators; it runs on physical devices. CocoaPods must be installed
+for the first native prebuild.
 
 The ignored local `.env` should use `EXPO_PUBLIC_APP_ENV=development`,
 `EXPO_PUBLIC_API_URL=http://127.0.0.1:3000`, and

@@ -8,6 +8,7 @@ import { afterEach, describe, expect, it, jest } from "@jest/globals";
 import { cleanup, render, userEvent } from "@testing-library/react-native";
 import React from "react";
 import { StyleSheet } from "react-native";
+import { lightTheme } from "../../theme/theme";
 import { ThemeProvider } from "../../theme/ThemeProvider";
 import type { VersionPolicy } from "../../versionGate/policy";
 import {
@@ -147,8 +148,8 @@ describe("UpdateScreens appearance plumbing (P0.10)", () => {
       string,
       unknown
     >;
-    // theme/colors.ts ButtonColor, via the semantic primary role.
-    expect(style.backgroundColor).toBe("#C8102E");
+    // The gate's primary action consumes the active semantic role.
+    expect(style.backgroundColor).toBe(lightTheme.colors.primary);
     expect(style.minHeight).toBe(48);
   });
 });

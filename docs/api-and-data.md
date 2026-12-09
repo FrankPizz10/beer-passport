@@ -181,58 +181,71 @@ managed here. (Full auth remediation is P0.4.)
   buttons disabled while a mutation is in flight so a double tap
   cannot double-submit. No query or mutation error is swallowed.
 
-## Endpoint inventory (audited in P0.3)
+## Endpoint inventory (audited in P0.3; updated for the redesign slice)
 
 Every call the app makes today. All endpoints require a Firebase Bearer
 token except the root connectivity check and `/userexists/`. "Legacy"
 means the call still goes through `api/legacyRequests.ts` or an inline
 `fetch` in a screen or feature hook; "Client" means it runs on the new layer.
 
-| Method & path                                            | Used by                                                    | Returns                                            | Layer                                   |
-| -------------------------------------------------------- | ---------------------------------------------------------- | -------------------------------------------------- | --------------------------------------- |
-| GET `/api/beers/:id?includeBrewery&includeStyle`         | BeerScreen                                                 | Beer row + brewery/style                           | **Client**                              |
-| GET `/api/userbeer/:beer_id`                             | BeerScreen                                                 | UserBeer row (404 if none)                         | **Client**                              |
-| POST `/api/userbeers/` `{beer_id, liked, collection_id}` | BeerScreen (Try/Like)                                      | UserBeer row (upsert)                              | **Client**                              |
-| DELETE `/api/userbeers/:beer_id`                         | BeerScreen (un-try)                                        | Deleted row                                        | **Client**                              |
-| GET `/api/beers/basic`                                   | Requests.fetchAllBeers                                     | BasicBeer[]                                        | Legacy                                  |
-| GET `/api/beers/newest`                                  | Requests.fetchNewestBeer                                   | `{ lastMod }`                                      | Legacy                                  |
-| POST `/api/beers/cat` `{cat}`                            | CategoryController                                         | Beer[]                                             | Legacy                                  |
-| GET `/api/beers/:id/collections/`                        | Requests.fetchCollectionBeersByBeerId                      | CollectionBeer[]                                   | Legacy                                  |
-| GET `/api/collections`                                   | Requests.fetchAllCollections                               | Collection[]                                       | Legacy                                  |
-| GET `/api/collections/:id`                               | Requests.fetchCollection                                   | Collection                                         | Legacy                                  |
-| GET `/api/collections/:id/beers/`                        | Requests.fetchCollectionBeersByCollectionId                | CollectionBeer[]                                   | Legacy                                  |
-| GET `/api/collectionbeer/:collection_id/:beer_id`        | Requests.fetchCollectionBeer                               | CollectionBeer                                     | Legacy                                  |
-| GET `/api/breweries/basic`                               | Requests.fetchAllBreweries                                 | BasicBrewery[]                                     | Legacy                                  |
-| GET `/api/breweries/popular`                             | Requests.fetchMostPopularBreweries                         | BasicBrewery[]                                     | Legacy                                  |
-| GET `/api/breweries/:id`                                 | BreweryScreen                                              | Brewery                                            | Legacy                                  |
-| GET `/api/breweries/:id/beers`                           | BreweryScreen                                              | Beer[]                                             | Legacy                                  |
-| GET `/api/categories`                                    | SearchScreen                                               | Category[]                                         | Legacy                                  |
-| GET `/api/categories/:id`                                | CategoryScreen                                             | Category                                           | Legacy                                  |
-| GET `/api/categories/:id/beers`                          | CategoryScreen                                             | Beer[]                                             | Legacy                                  |
-| GET `/api/userbeers/:id`                                 | (list variant; see discrepancies)                          | UserBeer[]                                         | Legacy                                  |
-| GET `/api/userbeers/count`                               | HomeScreen                                                 | `{ likedBeersCount, triedBeersCount }`             | Legacy                                  |
-| GET `/api/triedbeers/:userId`                            | YourBeersController                                        | Tried beer rows                                    | Legacy                                  |
-| GET `/api/likedbeers/:userId`                            | YourBeersController                                        | Liked beer rows                                    | Legacy                                  |
-| GET `/api/userbadges/:userId`, GET `/api/userbadges/`    | YourBadgesController                                       | Badge rows                                         | Legacy                                  |
-| GET `/api/userbadges/completedcount`                     | HomeScreen                                                 | `{ badgeCount }`                                   | Legacy                                  |
-| GET `/api/toplikedbeers`                                 | SearchScreen                                               | Beer[]                                             | Legacy                                  |
-| GET `/api/users`                                         | Requests.fetchAllUsers                                     | User[]                                             | Legacy                                  |
-| GET `/api/users/:id`                                     | Requests.fetchUserById                                     | User                                               | Legacy                                  |
-| GET `/api/userbyname/:userName`                          | Requests.fetchUserByUserName                               | User                                               | Legacy                                  |
-| GET `/api/userbyuid`                                     | HomeScreen.getUser (screen data); AuthContext profile load | User (current)                                     | Legacy (screen); Client (profile, P0.4) |
-| POST `/api/users/`                                       | CreateNewAccount                                           | Created user                                       | Legacy                                  |
-| PATCH `/api/users/email` `{email}`                       | Requests.updateEmailInDB                                   | User                                               | Legacy                                  |
-| DELETE `/api/users/`                                     | auth/deletionClient (via typed client)                     | Deleted user row                                   | Client (P0.4)                           |
-| GET `/api/friends/`                                      | Requests.fetchFriends                                      | Friend[]                                           | Legacy                                  |
-| GET `/api/friends/:user2`                                | OtherUserScreen                                            | Friend status                                      | Legacy                                  |
-| POST `/api/friends/:user2`                               | Requests.addFriend                                         | Pair row, or 202 + request row for private targets | Legacy                                  |
-| DELETE `/api/friends/:user2`                             | Requests.removeFriend                                      | —                                                  | Legacy                                  |
-| GET `/api/notifications`                                 | Requests.fetchNotifications                                | Notification[]                                     | Legacy                                  |
-| GET `/api/notifications/unviewed`                        | BottomTabNavigator                                         | Unviewed notifications                             | Legacy                                  |
-| POST `/api/notifications/view`                           | BottomTabNavigator                                         | —                                                  | Legacy                                  |
-| POST `/api/notification-token`                           | HomeScreen                                                 | —                                                  | Legacy                                  |
-| POST `/userexists/` `{email, user_name}`                 | AuthContext.checkUserExists                                | `{ exists, type }`                                 | Legacy (P0.4)                           |
-| GET `/`                                                  | Requests.checkServerConnected                              | Connectivity probe (no auth)                       | Legacy                                  |
+Collection reads validate the fields used by the screens with loose Zod
+schemas. The collection beers endpoint returns membership rows containing
+`beer_id`; the app resolves those IDs through the typed beer detail endpoint.
+Discover’s Collections entry opens the complete available catalog. Selecting
+one opens its full beer membership and the matching server-computed progress
+row from `/api/userbadges/`. Passport combines the available catalog with that
+same progress response: `earned: true` is completed, a non-earned returned row
+is in progress, and a missing row is not started only after both reads succeed.
+The client never computes progress or awards badges. A failed badge read is an
+error state, not “not started.”
+
+| Method & path                                            | Used by                                                               | Returns                                                  | Layer                                   |
+| -------------------------------------------------------- | --------------------------------------------------------------------- | -------------------------------------------------------- | --------------------------------------- |
+| GET `/api/beers/:id?includeBrewery&includeStyle`         | BeerScreen                                                            | Beer row + brewery/style                                 | **Client**                              |
+| GET `/api/userbeer/:beer_id`                             | BeerScreen                                                            | UserBeer row (404 if none)                               | **Client**                              |
+| POST `/api/userbeers/` `{beer_id, liked, collection_id}` | BeerScreen (Try/Like)                                                 | UserBeer row (upsert)                                    | **Client**                              |
+| DELETE `/api/userbeers/:beer_id`                         | BeerScreen (un-try)                                                   | Deleted row                                              | **Client**                              |
+| GET `/api/beers/basic`                                   | Requests.fetchAllBeers                                                | BasicBeer[]                                              | Legacy                                  |
+| GET `/api/beers/newest`                                  | Requests.fetchNewestBeer                                              | `{ lastMod }`                                            | Legacy                                  |
+| POST `/api/beers/cat` `{cat}`                            | CategoryController                                                    | Beer[]                                                   | Legacy                                  |
+| GET `/api/beers/:id/collections/`                        | Requests.fetchCollectionBeersByBeerId                                 | CollectionBeer[]                                         | Legacy                                  |
+| GET `/api/collections`                                   | Discover catalog, Passport collection sections                        | Every available Collection[]                             | **Client**                              |
+| GET `/api/collections/:id`                               | CollectionScreen                                                      | Collection                                               | **Client**                              |
+| GET `/api/collections/:id/beers`                         | CollectionScreen                                                      | All CollectionBeer[] membership rows                     | **Client**                              |
+| GET `/api/collectionbeer/:collection_id/:beer_id`        | Requests.fetchCollectionBeer                                          | CollectionBeer                                           | Legacy                                  |
+| GET `/api/breweries/basic`                               | Requests.fetchAllBreweries                                            | BasicBrewery[]                                           | Legacy                                  |
+| GET `/api/breweries/popular`                             | Requests.fetchMostPopularBreweries                                    | BasicBrewery[]                                           | Legacy                                  |
+| GET `/api/breweries/:id`                                 | BreweryScreen                                                         | Brewery                                                  | Legacy                                  |
+| GET `/api/breweries/:id/beers`                           | BreweryScreen                                                         | Beer[]                                                   | Legacy                                  |
+| GET `/api/categories`                                    | SearchScreen                                                          | Category[]                                               | Legacy                                  |
+| GET `/api/categories/:id`                                | CategoryScreen                                                        | Category                                                 | Legacy                                  |
+| GET `/api/categories/:id/beers`                          | CategoryScreen                                                        | Beer[]                                                   | Legacy                                  |
+| GET `/api/userbeers/:id`                                 | (list variant; see discrepancies)                                     | UserBeer[]                                               | Legacy                                  |
+| GET `/api/userbeers/count`                               | HomeScreen                                                            | `{ likedBeersCount, triedBeersCount }`                   | **Client**                              |
+| GET `/api/triedbeers/:userId`                            | Passport, OtherUserScreen                                             | User beer rows with nested beer                          | **Client**                              |
+| GET `/api/likedbeers/:userId`                            | Passport, OtherUserScreen                                             | Liked user beer rows with nested beer                    | **Client**                              |
+| GET `/api/userbadges/:userId`, GET `/api/userbadges/`    | Passport badges/collection states, collection detail, OtherUserScreen | Server-computed progress rows plus durable earned badges | **Client**                              |
+| GET `/api/userbadges/completedcount`                     | HomeScreen                                                            | `{ badgeCount }`                                         | **Client**                              |
+| POST `/api/notification-token` `{pushToken}`             | HomeScreen                                                            | `{ message }`                                            | **Client**                              |
+| GET `/api/v1/discovery/search?q=&page=&page_size=`       | SearchScreen                                                          | Ranked results + pagination                              | **Client**                              |
+| GET `/api/v1/discovery/browse`                           | SearchScreen                                                          | Named browse shelves                                     | **Client**                              |
+| GET `/api/users`                                         | Requests.fetchAllUsers                                                | User[]                                                   | Legacy                                  |
+| GET `/api/users/:id`                                     | Requests.fetchUserById                                                | User                                                     | Legacy                                  |
+| GET `/api/userbyname/:userName`                          | Requests.fetchUserByUserName                                          | User                                                     | Legacy                                  |
+| GET `/api/userbyuid`                                     | HomeScreen.getUser (screen data); AuthContext profile load            | User (current)                                           | Legacy (screen); Client (profile, P0.4) |
+| POST `/api/users/`                                       | CreateNewAccount                                                      | Created user                                             | Legacy                                  |
+| PATCH `/api/users/email` `{email}`                       | Requests.updateEmailInDB                                              | User                                                     | Legacy                                  |
+| DELETE `/api/users/`                                     | auth/deletionClient (via typed client)                                | Deleted user row                                         | Client (P0.4)                           |
+| GET `/api/friends/`                                      | Requests.fetchFriends                                                 | Friend[]                                                 | Legacy                                  |
+| GET `/api/friends/:user2`                                | OtherUserScreen                                                       | Friend status                                            | Legacy                                  |
+| POST `/api/friends/:user2`                               | Requests.addFriend                                                    | Pair row, or 202 + request row for private targets       | Legacy                                  |
+| DELETE `/api/friends/:user2`                             | Requests.removeFriend                                                 | —                                                        | Legacy                                  |
+| GET `/api/notifications`                                 | Requests.fetchNotifications                                           | Notification[]                                           | Legacy                                  |
+| GET `/api/notifications/unviewed`                        | BottomTabNavigator                                                    | Unviewed notifications                                   | Legacy                                  |
+| POST `/api/notifications/view`                           | BottomTabNavigator                                                    | —                                                        | Legacy                                  |
+| POST `/api/notification-token`                           | HomeScreen                                                            | —                                                        | Legacy                                  |
+| POST `/userexists/` `{email, user_name}`                 | AuthContext.checkUserExists                                           | `{ exists, type }`                                       | Legacy (P0.4)                           |
+| GET `/`                                                  | Requests.checkServerConnected                                         | Connectivity probe (no auth)                             | Legacy                                  |
 
 ## Contract discrepancies found in the audit
 
@@ -261,6 +274,14 @@ are preserved legacy behavior until their owning work package fixes them.
   takes only `beer_id` + `liked`. If per-collection attribution is
   expected, that is a backend change; the frontend keeps sending the
   legacy shape meanwhile.
+- **Collections and Passport status source.** The Prisma model stores
+  `collections`, `collection_beers`, and durable `user_badges` rows with
+  `earned`, `progress`, and `earned_at`. The server computes live per-user
+  progress from logged beers and current collection membership, returning
+  started and earned collections; it does not return zero-progress rows for
+  every available collection. Passport gets “not started” by comparing the
+  complete available catalog with a successful badge response. No Prisma field
+  migration is required for the current product definition.
 - **D6 — Friend requests on private accounts are invisible in V1.**
   Since the server-side privacy work, `POST /api/friends/:user2` can
   return **202 with a follow-request row** instead of creating the pair.
@@ -321,19 +342,44 @@ Everything marked "Legacy" in the inventory still runs on
 `api/legacyRequests.ts` or inline `fetch`. Suggested order (each is a small
 follow-up PR on this layer, not a rewrite):
 
-1. HomeScreen reads (`/api/userbyuid`, counts, badge count) — they feed
-   the signed-in experience. (The AuthContext profile load already
-   reads `/api/userbyuid` through the client since P0.4; the screen's
-   own reads are still legacy.)
-2. YourBeers / YourBadges controllers (tried/liked lists, badges) —
+1. YourBeers / YourBadges controllers (tried/liked lists, badges) —
    natural Query consumers, invalidated by the tried mutation already.
-3. Search and catalog lists (beers/basic, categories, breweries,
-   toplikedbeers) — mostly staleTime-friendly catalog queries.
+2. HomeScreen profile is on the AuthContext typed profile loader.
+   Counts and push-token registration now use the typed home API; push
+   token permission/registration lifecycle remains a follow-up.
+3. Legacy catalog lists used outside Discover (beers/basic, categories,
+   breweries, toplikedbeers) — mostly staleTime-friendly queries.
 4. Collections screens (collection detail + beers).
-5. Notifications (list, unviewed, view) and the push-token post.
+5. Notifications (list, unviewed, view).
 6. Friends and user search (must handle D6's 202 state).
 7. Account creation, email update, and `/userexists/` — still legacy.
    Account deletion moved to the client with P0.4 (see D9).
+
+## V2 discovery search and browse
+
+The app's Discover screen uses the server-side V2 catalog endpoints
+already present on the mobile integration line:
+
+- `GET /api/v1/discovery/search?q=&page=1&page_size=20` accepts optional
+  `category_id`, `style_id`, and `brewery_id` filters. Search matches
+  beer, brewery, and style names; the server ranks results and returns
+  stable page metadata (`results`, `pagination.page`,
+  `page_size`, `total_results`, `total_pages`).
+- `GET /api/v1/discovery/browse` returns named shelves for popular
+  breweries, styles to explore, categories, and newest additions.
+
+Both are authenticated and live in `features/search/discoveryApi.ts`,
+with runtime response schemas in `api/schemas/discovery.ts` and
+cancellable TanStack Query hooks in `features/search/discoveryHooks.ts`.
+The search query is debounced and paginated; the client no longer downloads
+the full beer and brewery catalogs to perform Discover matching locally.
+Search analytics records only that search began; it never sends query text.
+
+Catalog image URLs may be null or a storage key while image hosting is
+being reconciled. The UI displays remote imagery only when the value is an
+HTTP(S) URL and otherwise uses the initials treatment. The backend only
+selects catalog images marked approved; original category illustrations
+remain a separate design task.
 
 ## Tests
 

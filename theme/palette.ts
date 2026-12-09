@@ -12,17 +12,53 @@
  * - Nothing outside `theme/` imports this file. Screens and shared
  *   components consume semantic roles, never raw values, so a future
  *   palette or appearance change touches the semantic mapping only.
- * - Every value here already existed in the app before P0.10 (in
- *   theme/colors.ts or as a literal in a screen); P0.10 selected NO
- *   new colors. Adding a value here is a design decision and needs
- *   the same approval as any other palette change.
+ * - `heritage*` values are the approved Heritage Day/Night semantic
+ *   palette, synced to the Heritage artwork in the Dec 2026 design
+ *   session (the Primary Flow Concept and the Design Assets library
+ *   are the visual source of truth; docs/heritage-theme.md is the
+ *   canonical palette and typography sheet). Older values remain for
+ *   unmigrated legacy screens and `theme/colors.ts`; do not use those
+ *   values in new themed code.
  */
 export const palette = {
-  /** Brand red: primary actions (version-gate), error text accents. */
+  heritageDayCanvas: "#FAF7F1",
+  heritageDaySurface: "#FFFCF5",
+  heritageDayHeader: "#142F44",
+  heritageDayInk: "#142F44",
+  heritageDayText: "#1C2732",
+  heritageDayTextSecondary: "#586572",
+  heritageDayEarned: "#D5B06B",
+  heritageDayError: "#A6313B",
+  heritageDaySuccess: "#28634C",
+  heritageDayBoundary: "#93846C",
+  heritageDayBanner: "#081723",
+  heritageDayBannerText: "#FAF7F1",
+  heritageDayGoldLine: "#9E6E18",
+  heritageNightCanvas: "#081723",
+  heritageNightSurface: "#142F44",
+  heritageNightHeader: "#142F44",
+  heritageNightInk: "#142F44",
+  heritageNightText: "#FAF7F1",
+  heritageNightTextSecondary: "#C0C7C8",
+  heritageNightEarned: "#EECC70",
+  heritageNightError: "#FF9C9C",
+  heritageNightSuccess: "#82C6A2",
+  heritageNightBoundary: "#65717A",
+  heritageNightBanner: "#142F44",
+  heritageNightBannerText: "#FAF7F1",
+  heritageNightGoldLine: "#D5B06B",
+  heritageDayHeaderText: "#FAF7F1",
+  heritageNightHeaderText: "#FAF7F1",
+  /**
+   * Beer pour amber from the Heritage artwork. Decorative only:
+   * glass and pour illustration accents, never text or state.
+   */
+  heritageAmber: "#F1A104",
+  /** Legacy brand red, retained for unmigrated screens. */
   brandRed: "#C8102E",
-  /** Brand navy: headers, headings, in-app primary actions. */
+  /** Legacy brand navy, retained for unmigrated screens. */
   brandNavy: "#0D4293",
-  /** Slate blue: try/like action surfaces. */
+  /** Legacy slate blue, retained for unmigrated screens. */
   slateBlue: "#6A5ACD",
   /** Gray-blue: muted surfaces (cards, badges, secondary buttons). */
   grayBlue: "#B4BCC9",

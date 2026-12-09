@@ -5,10 +5,8 @@
  * (useColorScheme), falling back to light when the system reports
  * none; the explicit prop always wins. Resolving dark must flow
  * the dark theme object to consumers — including shared
- * primitives — with no consumer-side branching. (Dark values are
- * structural placeholders today, identical to the light values;
- * these tests assert the PLUMBING and the placeholder parity, not
- * a palette.)
+ * primitives — with no consumer-side branching. Device light and
+ * dark appearances select their distinct approved Heritage palettes.
  */
 import { afterEach, describe, expect, it, jest } from "@jest/globals";
 import { cleanup, render } from "@testing-library/react-native";
@@ -164,21 +162,17 @@ describe("ThemeProvider system appearance resolution", () => {
     expect(theme).toBe(darkTheme);
   });
 
-  it("renders identical colors under system light and system dark (placeholder parity)", async () => {
+  it("renders the matching Heritage palette under system light and dark", async () => {
     mockSystemScheme("light");
     const light = await renderProvider();
     mockSystemScheme("dark");
     const dark = await renderProvider();
     expect(light.mode).toBe("light");
     expect(dark.mode).toBe("dark");
-    // The dark values are placeholders copied from light, so a
-    // device in dark mode renders exactly today's colors. When a
-    // real dark palette is approved, this assertion is revisited
-    // with that design change.
-    for (const role of Object.keys(
-      lightTheme.colors,
-    ) as (keyof typeof lightTheme.colors)[]) {
-      expect(dark.theme?.colors[role]).toBe(light.theme?.colors[role]);
-    }
+    expect(light.theme).toBe(lightTheme);
+    expect(dark.theme).toBe(darkTheme);
+    expect(dark.theme?.colors.background).not.toBe(
+      light.theme?.colors.background,
+    );
   });
 });

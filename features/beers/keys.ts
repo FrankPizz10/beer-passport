@@ -25,6 +25,7 @@ export const beerKeys = {
 
 export const collectionKeys = {
   root: ["collections"] as const,
+  list: () => ["collections", "list"] as const,
   detail: (collectionId: number) =>
     ["collections", "detail", collectionId] as const,
   beersInCollection: (collectionId: number) =>
@@ -36,10 +37,19 @@ export const userKeys = {
   userBeer: (uid: string, beerId: number) =>
     ["user", uid, "userBeers", beerId] as const,
   userBeers: (uid: string) => ["user", uid, "userBeers"] as const,
-  triedBeers: (uid: string) => ["user", uid, "triedBeers"] as const,
-  likedBeers: (uid: string) => ["user", uid, "likedBeers"] as const,
+  triedBeers: (uid: string, profileId?: number) =>
+    profileId === undefined
+      ? (["user", uid, "triedBeers"] as const)
+      : (["user", uid, "triedBeers", profileId] as const),
+  likedBeers: (uid: string, profileId?: number) =>
+    profileId === undefined
+      ? (["user", uid, "likedBeers"] as const)
+      : (["user", uid, "likedBeers", profileId] as const),
   userBeerCounts: (uid: string) => ["user", uid, "userBeerCounts"] as const,
-  badges: (uid: string) => ["user", uid, "badges"] as const,
+  badges: (uid: string, profileId?: number) =>
+    profileId === undefined
+      ? (["user", uid, "badges"] as const)
+      : (["user", uid, "badges", profileId] as const),
   completedBadgeCount: (uid: string) =>
     ["user", uid, "badges", "completedCount"] as const,
 };
