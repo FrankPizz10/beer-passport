@@ -1,51 +1,32 @@
 import React, { useCallback, useEffect, useState } from "react";
 import {
   ActivityIndicator,
-  Dimensions,
+  Image,
+  ImageBackground,
+  SafeAreaView,
   ScrollView,
+  Share,
   StyleSheet,
-  Text,
   TouchableOpacity,
   View,
-  Share,
-  // Image,
 } from "react-native";
-import { CollectionBeer } from "../../types/models";
-import { BeerProps } from "../../app/navigationTypes";
-import {
-  fetchCollection,
-  fetchCollectionBeersByBeerId,
-} from "../../api/legacyRequests";
-import {
-  useBeer,
-  useRemoveUserBeer,
-  useSetUserBeer,
-  useUserBeer,
-} from "../beers/hooks";
-import {
-  BackgroundColor,
-  ButtonColor,
-  TitleColor,
-  TryLikeButtonColor,
-} from "../../theme/colors";
-import { Entypo, Ionicons } from "@expo/vector-icons";
+import { Ionicons, MaterialCommunityIcons } from "@expo/vector-icons";
 import MaterialIcons from "@expo/vector-icons/MaterialIcons";
+import { AppText } from "../../components/AppText";
+import { Button } from "../../components/Button";
 import { analytics } from "../../analytics";
+import { fetchCollection, fetchCollectionBeersByBeerId } from "../../api/legacyRequests";
+import type { BeerProps } from "../../app/navigationTypes";
+import { useTheme } from "../../theme/ThemeProvider";
+import type { CollectionBeer } from "../../types/models";
+import { useBeer, useRemoveUserBeer, useSetUserBeer, useUserBeer } from "../beers/hooks";
+
+const lighthouseCoast = require("../../assets/beer-detail/lighthouse-coast-day.png");
+const standardPint = require("../../assets/beer-detail/standard-pint.png");
 
 const BeerScreen = (props: BeerProps) => {
   const beerId = props.route.params.beer_id;
-  // P0.3: beer data and the user's tried/liked state come from the typed
-  // API client via TanStack Query domain hooks (features/beers/hooks.ts).
-  // tried/liked are derived from the cached server row; the mutations
-  // keep that cache current (optimistic only for the user's own row —
-  // see features/beers/mutations.ts). Collection names below still use
-  // the legacy Requests helpers; that migration is tracked in
-  // docs/api-and-data.md.
-  // Query and mutation states are surfaced, never swallowed: both reads
-  // render loading and recoverable error UI (with retry), and a failed
-  // Try/Like/Unlike/Un-try renders its error below the buttons. A
-  // userBeer 404 is NOT an error: the domain layer maps it to null
-  // ("not tried yet"), which is the normal untried state.
+  const theme = useTheme();
   const beerQuery = useBeer(beerId);
   const userBeerQuery = useUserBeer(beerId);
   const beer = beerQuery.data;
@@ -54,361 +35,278 @@ const BeerScreen = (props: BeerProps) => {
   const removeUserBeer = useRemoveUserBeer();
   const mutationPending = setUserBeer.isPending || removeUserBeer.isPending;
   const mutationError = setUserBeer.error ?? removeUserBeer.error;
-  const mutationErrorMessage =
-    mutationError instanceof Error ? mutationError.message : null;
-  const [collectionId, setCollectionId] = useState<number | undefined>(
-    undefined,
-  );
-  const [collectionNames, setCollectionNames] = useState([] as string[]);
+  const mutationErrorMessage = mutationError instanceof Error ? mutationError.message : null;
+  const [collectionId, setCollectionId] = useState<number | undefined>();
+  const [collectionNames, setCollectionNames] = useState<string[]>([]);
   const tried = !!userBeer;
   const liked = !!userBeer?.liked;
 
   const customShare = async () => {
-    // const beerUrl = Linking.createURL("beer", {
-    //   queryParams: {
-    //     id: `${beer?.id}`,
-    //   },
-    //   isTripleSlashed: true,
-    // });
     const universalBeerUrl = `https://web.beer-passport.com/beers?id=${beer?.id}`;
-    const shareOptions = {
-      title: "Check out this beer on Beerpassport!",
-      message: `I found this amazing beer on Beerpassport: ${beer?.name}. 🍻\n\nDiscover more about it here: ${universalBeerUrl}\n\nCheers!`,
-    };
     try {
-      await Share.share(shareOptions);
-      // P0.11: the share sheet opened (the user may then share or
-      // dismiss it — either way the action was taken). The target
-      // only; never the beer, its name, or the shared URL.
+      await Share.share({
+        title: "Check out this beer on Beerpassport!",
+        message: `I found this amazing beer on Beerpassport: ${beer?.name}. 🍻\n\nDiscover more about it here: ${universalBeerUrl}\n\nCheers!`,
+      });
       analytics.log("share_opened", { target: "beer" });
     } catch (err) {
       console.log("Error => ", err);
     }
   };
 
-  // While a mutation is in flight the buttons are disabled and the
-  // handlers no-op, so a double tap cannot double-submit.
   const handleTriedPress = () => {
-    if (mutationPending) return;
-    setUserBeer.mutate({ beerId, liked: false, collectionId });
+    if (!mutationPending) setUserBeer.mutate({ beerId, liked: false, collectionId });
   };
-
   const handleLikedPress = () => {
-    if (mutationPending) return;
-    setUserBeer.mutate({ beerId, liked: true, collectionId });
+    if (!mutationPending) setUserBeer.mutate({ beerId, liked: true, collectionId });
   };
-
   const handleUnLikedPress = () => {
-    if (mutationPending) return;
-    setUserBeer.mutate({ beerId, liked: false, collectionId });
+    if (!mutationPending) setUserBeer.mutate({ beerId, liked: false, collectionId });
   };
-
   const handleUnTriedPress = () => {
-    if (mutationPending) return;
-    removeUserBeer.mutate(beerId);
+    if (!mutationPending) removeUserBeer.mutate(beerId);
   };
 
-  // The duplicate check runs inside the state updater so it reads
-  // the latest names rather than the render-scope snapshot; the
-  // visible result (each collection name listed once) is unchanged.
-  const updateCollectionNamesAndIds = useCallback(
-    (collectionBeers: CollectionBeer[]) => {
-      collectionBeers.forEach((collectionBeer: CollectionBeer) => {
-        fetchCollection(collectionBeer.collection_id).then((collection) => {
-          if (!collection) return;
-          setCollectionId(collection.id);
-          setCollectionNames((prevCollectionNames) =>
-            prevCollectionNames.includes(collection.name)
-              ? prevCollectionNames
-              : [...prevCollectionNames, collection.name],
-          );
-        });
+  const updateCollectionNamesAndIds = useCallback((collectionBeers: CollectionBeer[]) => {
+    collectionBeers.forEach((collectionBeer) => {
+      fetchCollection(collectionBeer.collection_id).then((collection) => {
+        if (!collection) return;
+        setCollectionId(collection.id);
+        setCollectionNames((previous) =>
+          previous.includes(collection.name) ? previous : [...previous, collection.name],
+        );
       });
-    },
-    [],
-  );
+    });
+  }, []);
 
   useEffect(() => {
-    // Beer and userBeer now load through the hooks above; only the
-    // collection names still load here (legacy helpers, see note above).
-    const getCollectionNames = async () => {
+    const loadCollections = async () => {
       const collectionBeers = await fetchCollectionBeersByBeerId(beerId);
       updateCollectionNamesAndIds(collectionBeers);
     };
-
-    getCollectionNames();
+    void loadCollections();
   }, [beerId, updateCollectionNamesAndIds]);
 
   return (
-    <ScrollView style={styles.container}>
-      {beerQuery.isPending && (
-        <View style={styles.statusContainer}>
-          <ActivityIndicator size="large" color={TitleColor} />
-          <Text style={styles.statusText} maxFontSizeMultiplier={1.2}>
-            Loading beer…
-          </Text>
-        </View>
-      )}
-      {beerQuery.isError && (
-        <View style={styles.statusContainer}>
-          <Text style={styles.errorText} maxFontSizeMultiplier={1.2}>
-            This beer could not be loaded. Check your connection and try again.
-          </Text>
-          <TouchableOpacity
-            style={styles.button}
-            onPress={() => beerQuery.refetch()}
-          >
-            <Text style={styles.buttonText} maxFontSizeMultiplier={1.2}>
-              {" "}
-              Retry{" "}
-            </Text>
-          </TouchableOpacity>
-        </View>
-      )}
-      {beer && (
-        <View>
-          <View style={styles.titleContainer}>
-            <Text style={styles.title} maxFontSizeMultiplier={1.2}>
-              {beer.name}
-            </Text>
-            <Text style={styles.breweryTitle} maxFontSizeMultiplier={1.2}>
-              {beer?.brewery?.name}
-            </Text>
+    <SafeAreaView style={[styles.safeArea, { backgroundColor: theme.colors.background }]}>
+      <ScrollView
+        style={[styles.container, { backgroundColor: theme.colors.background }]}
+        contentContainerStyle={styles.content}
+      >
+        {beerQuery.isPending && (
+          <View style={styles.statusContainer}>
+            <ActivityIndicator size="large" color={theme.colors.title} />
+            <AppText style={styles.statusText} align="center">Loading beer…</AppText>
           </View>
-          {userBeerQuery.isLoading && (
-            <Text style={styles.statusText} maxFontSizeMultiplier={1.2}>
-              Loading your tried and liked status…
-            </Text>
-          )}
-          {userBeerQuery.isError && (
-            <View style={styles.statusContainer}>
-              <Text style={styles.errorText} maxFontSizeMultiplier={1.2}>
-                Your tried and liked status could not be loaded.
-              </Text>
-              <TouchableOpacity
-                style={styles.button}
-                onPress={() => userBeerQuery.refetch()}
-              >
-                <Text style={styles.buttonText} maxFontSizeMultiplier={1.2}>
-                  {" "}
-                  Retry{" "}
-                </Text>
-              </TouchableOpacity>
-            </View>
-          )}
-          <View style={styles.interactives}>
-            {!tried && (
-              <TouchableOpacity
-                style={styles.button}
-                onPress={handleTriedPress}
-                disabled={mutationPending}
-              >
-                <Ionicons name="checkbox-outline" size={24} color="#00FFFF" />
-                <Text style={styles.buttonText} maxFontSizeMultiplier={1.2}>
-                  {" "}
-                  Try{" "}
-                </Text>
-              </TouchableOpacity>
-            )}
-            {tried && (
-              <TouchableOpacity
-                style={styles.button}
-                onPress={handleUnTriedPress}
-                disabled={mutationPending}
-              >
-                <Ionicons name="checkbox" size={24} color="#00FFFF" />
-                <Text style={styles.buttonText} maxFontSizeMultiplier={1.2}>
-                  {" "}
-                  Try{" "}
-                </Text>
-              </TouchableOpacity>
-            )}
-            {!liked && (
-              <TouchableOpacity
-                style={styles.button}
-                onPress={handleLikedPress}
-                disabled={mutationPending}
-              >
-                <Entypo name="star-outlined" size={24} color="gold" />
-                <Text style={styles.buttonText} maxFontSizeMultiplier={1.2}>
-                  {" "}
-                  Like{" "}
-                </Text>
-              </TouchableOpacity>
-            )}
-            {liked && (
-              <TouchableOpacity
-                style={styles.button}
-                onPress={handleUnLikedPress}
-                disabled={mutationPending}
-              >
-                <Entypo name="star" size={24} color="gold" />
-                <Text style={styles.buttonText} maxFontSizeMultiplier={1.2}>
-                  {" "}
-                  Like{" "}
-                </Text>
-              </TouchableOpacity>
-            )}
-            <TouchableOpacity style={styles.button} onPress={customShare}>
-              <MaterialIcons name="ios-share" size={24} color="black" />
-              <Text style={styles.buttonText} maxFontSizeMultiplier={1.2}>
-                {" "}
-                Share{" "}
-              </Text>
-            </TouchableOpacity>
+        )}
+        {beerQuery.isError && (
+          <View style={styles.statusContainer}>
+            <AppText color="danger" weight="bold" align="center" style={styles.errorText}>
+              This beer could not be loaded. Check your connection and try again.
+            </AppText>
+            <Button label="Retry" onPress={() => void beerQuery.refetch()} accessibilityLabel="Retry loading beer" />
           </View>
-          {mutationErrorMessage && (
-            <View style={styles.statusContainer}>
-              <Text style={styles.errorText} maxFontSizeMultiplier={1.2}>
-                {mutationErrorMessage}
-              </Text>
+        )}
+        {beer && (
+          <View>
+            <ImageBackground
+              source={lighthouseCoast}
+              resizeMode="contain"
+              style={styles.hero}
+              imageStyle={styles.heroImage}
+            >
+              <View style={styles.heroNav}>
+                <TouchableOpacity
+                  onPress={() => props.navigation.goBack()}
+                  style={styles.iconButton}
+                  accessibilityRole="button"
+                  accessibilityLabel="Go back"
+                >
+                  <Ionicons name="arrow-back" size={23} color={theme.colors.title} />
+                  <AppText weight="semibold">Back</AppText>
+                </TouchableOpacity>
+                <TouchableOpacity
+                  onPress={liked ? handleUnLikedPress : handleLikedPress}
+                  style={styles.iconButton}
+                  accessibilityRole="button"
+                  accessibilityLabel={liked ? "Unlike this beer" : "Like this beer"}
+                >
+                  <Ionicons
+                    name={liked ? "bookmark" : "bookmark-outline"}
+                    size={23}
+                    color={theme.colors.title}
+                  />
+                </TouchableOpacity>
+              </View>
+              <Image
+                source={standardPint}
+                resizeMode="contain"
+                style={styles.pint}
+                accessibilityLabel="Illustration of a pint of beer"
+              />
+            </ImageBackground>
+
+            <View style={styles.details}>
+              <AppText
+                variant="display"
+                color="title"
+                style={styles.title}
+                accessibilityRole="header"
+              >
+                {beer.name}
+              </AppText>
+              <View style={[styles.rule, { backgroundColor: theme.colors.divider }]} />
+              {beer.brewery?.name ? <DetailRow icon="business" label={beer.brewery.name} /> : null}
+              {beer.style?.style_name ? <DetailRow icon="beer" label={beer.style.style_name} /> : null}
+              {(beer.abv || beer.abv === 0) ? <DetailRow icon="water" label={`${beer.abv}% ABV`} /> : null}
+              {!!beer.descript && <AppText style={styles.description}>{beer.descript}</AppText>}
+              {collectionNames.length > 0 && (
+                <AppText color="textSecondary" style={styles.collections}>
+                  In {collectionNames.join(", ")}
+                </AppText>
+              )}
             </View>
-          )}
-          {beer.style && (
-            <View style={styles.styleContainer}>
-              <Text style={styles.style} maxFontSizeMultiplier={1.2}>
-                {beer.style.style_name}
-              </Text>
+
+            {userBeerQuery.isLoading && (
+              <AppText style={styles.statusText} align="center">
+                Loading your tried and liked status…
+              </AppText>
+            )}
+            {userBeerQuery.isError && (
+              <View style={styles.statusContainer}>
+                <AppText color="danger" weight="bold" align="center" style={styles.errorText}>
+                  Your tried and liked status could not be loaded.
+                </AppText>
+                <Button label="Retry" onPress={() => void userBeerQuery.refetch()} accessibilityLabel="Retry loading tried and liked status" />
+              </View>
+            )}
+            <View style={styles.actions}>
+              <Button
+                variant="highlight"
+                label={tried ? "Tried" : "Mark tried"}
+                onPress={tried ? handleUnTriedPress : handleTriedPress}
+                disabled={mutationPending}
+                loading={mutationPending}
+                accessibilityLabel={tried ? "Remove beer from tried list" : "Mark beer as tried"}
+                style={styles.triedButton}
+              />
+              <TouchableOpacity
+                style={[styles.secondaryAction, { borderColor: theme.colors.border }]}
+                onPress={liked ? handleUnLikedPress : handleLikedPress}
+                disabled={mutationPending}
+                accessibilityRole="button"
+                accessibilityLabel={liked ? "Unlike beer" : "Like beer"}
+              >
+                <Ionicons name={liked ? "heart" : "heart-outline"} size={24} color={theme.colors.title} />
+                <AppText weight="semibold">Like</AppText>
+              </TouchableOpacity>
+              <TouchableOpacity
+                style={[styles.shareAction, { borderColor: theme.colors.border }]}
+                onPress={() => void customShare()}
+                accessibilityRole="button"
+                accessibilityLabel="Share beer"
+              >
+                <MaterialIcons name="ios-share" size={22} color={theme.colors.title} />
+              </TouchableOpacity>
             </View>
-          )}
-          {(beer.abv || beer.abv === 0) && (
-            <View style={styles.abvContainer}>
-              <Text style={styles.abv} maxFontSizeMultiplier={1.2}>
-                ABV: {beer.abv}
-              </Text>
-            </View>
-          )}
-          {!!beer.descript && (
-            <View style={styles.descriptionContainer}>
-              <Text style={styles.description} maxFontSizeMultiplier={1.2}>
-                {beer.descript}
-              </Text>
-            </View>
-          )}
-          <View style={styles.breweryContainer}>
-            {collectionNames.length > 0 && (
-              <Text style={styles.brewery} maxFontSizeMultiplier={1.2}>
-                Collections: {collectionNames.join(", ")}
-              </Text>
+            {mutationErrorMessage && (
+              <View style={styles.statusContainer}>
+                <AppText color="danger" weight="bold" align="center" style={styles.errorText}>
+                  {mutationErrorMessage}
+                </AppText>
+              </View>
             )}
           </View>
-        </View>
-      )}
-    </ScrollView>
+        )}
+      </ScrollView>
+    </SafeAreaView>
   );
 };
+
+function DetailRow({ icon, label }: { icon: "business" | "beer" | "water"; label: string }) {
+  const theme = useTheme();
+  const iconName = icon === "business" ? "business-outline" : icon === "beer" ? "beer-outline" : "water-outline";
+  return (
+    <View style={[styles.detailRow, { borderBottomColor: theme.colors.divider }]}>
+      {icon === "beer" ? (
+        <MaterialCommunityIcons name={iconName} size={23} color={theme.colors.title} />
+      ) : (
+        <Ionicons name={iconName} size={23} color={theme.colors.title} />
+      )}
+      <AppText weight="semibold" style={styles.detailText}>{label}</AppText>
+    </View>
+  );
+}
 
 export default BeerScreen;
 
 const styles = StyleSheet.create({
-  container: {
-    backgroundColor: BackgroundColor,
+  safeArea: { flex: 1 },
+  container: { flex: 1 },
+  content: { paddingBottom: 24 },
+  hero: { height: 250, justifyContent: "space-between" },
+  heroImage: { opacity: 0.95 },
+  heroNav: {
+    flexDirection: "row",
+    justifyContent: "space-between",
+    alignItems: "center",
+    paddingHorizontal: 20,
+    paddingTop: 8,
   },
-  titleContainer: {
+  iconButton: {
+    minWidth: 44,
+    minHeight: 44,
+    flexDirection: "row",
     alignItems: "center",
     justifyContent: "center",
-    marginBottom: 20,
-    marginTop: 10,
+    gap: 6,
   },
+  pint: { width: 148, height: 164, alignSelf: "center", marginBottom: -14 },
+  details: { paddingHorizontal: 22, paddingTop: 26 },
+  title: { fontFamily: "Georgia", marginBottom: 12 },
+  rule: { height: 1, marginBottom: 1 },
+  detailRow: {
+    minHeight: 43,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 14,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+  },
+  detailText: { flex: 1 },
+  description: { marginTop: 16, marginBottom: 10 },
+  collections: { marginTop: 6, marginBottom: 6 },
   statusContainer: {
     alignItems: "center",
     justifyContent: "center",
-    marginBottom: 20,
-    marginTop: 10,
+    marginTop: 14,
     paddingHorizontal: 20,
   },
-  statusText: {
-    fontSize: Dimensions.get("window").width / 20,
-    textAlign: "center",
-    marginTop: 10,
-  },
-  errorText: {
-    fontSize: Dimensions.get("window").width / 20,
-    fontWeight: "bold",
-    color: ButtonColor,
-    textAlign: "center",
-    marginBottom: 10,
-  },
-  title: {
-    fontSize: Dimensions.get("window").width / 10,
-    fontWeight: "bold",
-    alignItems: "center",
-    textAlign: "center",
-  },
-  interactives: {
-    flexDirection: "row", // Align children in a row
-    justifyContent: "center", // Center children horizontally
-    alignItems: "center", // Center children vertically
-    flexWrap: "wrap", // Allow wrapping if needed
-    margin: 10, // Optional: Adjust margin as needed
-  },
-  breweryTitle: {
-    fontSize: Dimensions.get("window").width / 15,
-    alignItems: "center",
-    textAlign: "center",
-    marginTop: 10,
-  },
-  styleContainer: {
-    alignItems: "center",
-    justifyContent: "center",
-    marginBottom: 20,
-    marginTop: 10,
-  },
-  style: {
-    fontSize: Dimensions.get("window").width / 18,
-    fontWeight: "bold",
-  },
-  description: {
-    fontSize: Dimensions.get("window").width / 20,
-    width: Dimensions.get("window").width - 60,
-  },
-  descriptionContainer: {
-    alignItems: "center",
-    justifyContent: "center",
-    marginBottom: 20,
-  },
-  abv: {
-    fontSize: Dimensions.get("window").width / 20,
-    fontWeight: "bold",
-  },
-  abvContainer: {
-    alignItems: "center",
-    justifyContent: "center",
-    marginBottom: 20,
-  },
-  brewery: {
-    fontSize: Dimensions.get("window").width / 20,
-    fontWeight: "bold",
-  },
-  breweryContainer: {
-    alignItems: "center",
-    justifyContent: "center",
-    marginBottom: 20,
-  },
-  buttonContainer: {
+  statusText: { marginTop: 10 },
+  errorText: { marginBottom: 10 },
+  actions: {
     flexDirection: "row",
-    justifyContent: "space-around",
+    alignItems: "center",
+    gap: 10,
+    paddingHorizontal: 20,
+    paddingTop: 15,
   },
-  button: {
-    backgroundColor: TryLikeButtonColor,
-    shadowColor: "black",
-    shadowOpacity: 0.5,
-    shadowRadius: 5,
-    shadowOffset: {
-      width: 1,
-      height: 1,
-    },
-    width: "32%",
-    textAlign: "center",
-    flexDirection: "row", // Align icon and text horizontally
-    alignItems: "center", // Center icon and text vertically
-    padding: 10,
-    margin: 5, // Space between buttons
-    borderRadius: 5,
+  triedButton: { flex: 1, minHeight: 56, borderRadius: 14 },
+  secondaryAction: {
+    minHeight: 56,
+    paddingHorizontal: 18,
+    borderRadius: 14,
+    borderWidth: 1,
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 8,
   },
-  buttonText: {
-    fontSize: Dimensions.get("window").width / 18,
-    fontWeight: "bold",
-    textAlign: "center",
+  shareAction: {
+    width: 56,
+    height: 56,
+    borderRadius: 14,
+    borderWidth: 1,
+    alignItems: "center",
+    justifyContent: "center",
   },
 });
