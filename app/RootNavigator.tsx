@@ -133,7 +133,11 @@ export default function RootNavigator() {
       <Stack.Screen name="CreateNewAccount" component={CreatNewAccount} />
       <Stack.Screen name="CompleteProfile" component={CompleteProfileScreen} />
       <Stack.Screen name="Category" component={CategoryScreen} />
-      <Stack.Screen name="Beer" component={BeerScreen} />
+      <Stack.Screen
+        name="Beer"
+        component={BeerScreen}
+        options={{ header: () => null }}
+      />
       <Stack.Screen name="Brewery" component={BreweryScreen} />
       <Stack.Screen name="YourBeers" component={YourBeersScreen} />
       <Stack.Screen name="YourBadges" component={YourBadgesScreen} />
