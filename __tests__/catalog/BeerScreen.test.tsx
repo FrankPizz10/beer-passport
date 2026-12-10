@@ -107,7 +107,7 @@ describe("BeerScreen tried-save confirmation", () => {
         undefined,
       );
     });
-    await userEvent.setup().press(screen.getByText(/Try/));
+    await userEvent.setup().press(screen.getByLabelText("Mark beer as tried"));
 
     expect(await screen.findByText("Saved to your Passport")).toBeTruthy();
     expect(screen.getByText("Harbor Ale is now in Tried.")).toBeTruthy();
@@ -119,7 +119,7 @@ describe("BeerScreen tried-save confirmation", () => {
 
   it("does not show Passport confirmation when the save has no success response", async () => {
     const screen = await renderBeer();
-    await userEvent.setup().press(screen.getByText(/Try/));
+    await userEvent.setup().press(screen.getByLabelText("Mark beer as tried"));
 
     expect(screen.queryByText("Saved to your Passport")).toBeNull();
   });

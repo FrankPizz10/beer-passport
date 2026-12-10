@@ -16,11 +16,19 @@ import { AppText } from "../../components/AppText";
 import { Button } from "../../components/Button";
 import { Card } from "../../components/Card";
 import { analytics } from "../../analytics";
-import { fetchCollection, fetchCollectionBeersByBeerId } from "../../api/legacyRequests";
+import {
+  fetchCollection,
+  fetchCollectionBeersByBeerId,
+} from "../../api/legacyRequests";
 import type { BeerProps } from "../../app/navigationTypes";
 import { useTheme } from "../../theme/ThemeProvider";
 import type { CollectionBeer } from "../../types/models";
-import { useBeer, useRemoveUserBeer, useSetUserBeer, useUserBeer } from "../beers/hooks";
+import {
+  useBeer,
+  useRemoveUserBeer,
+  useSetUserBeer,
+  useUserBeer,
+} from "../beers/hooks";
 
 const lighthouseCoast = require("../../assets/beer-detail/lighthouse-coast-day.png");
 const standardPint = require("../../assets/beer-detail/standard-pint.png");
@@ -40,7 +48,9 @@ const BeerScreen = (props: BeerProps) => {
     mutationError instanceof Error ? mutationError.message : null;
   const [collectionId, setCollectionId] = useState<number | undefined>();
   const [collectionNames, setCollectionNames] = useState<string[]>([]);
-  const [confirmedTriedBeerId, setConfirmedTriedBeerId] = useState<number | null>(null);
+  const [confirmedTriedBeerId, setConfirmedTriedBeerId] = useState<
+    number | null
+  >(null);
   const tried = !!userBeer;
   const liked = !!userBeer?.liked;
 
@@ -65,10 +75,12 @@ const BeerScreen = (props: BeerProps) => {
     );
   };
   const handleLikedPress = () => {
-    if (!mutationPending) setUserBeer.mutate({ beerId, liked: true, collectionId });
+    if (!mutationPending)
+      setUserBeer.mutate({ beerId, liked: true, collectionId });
   };
   const handleUnLikedPress = () => {
-    if (!mutationPending) setUserBeer.mutate({ beerId, liked: false, collectionId });
+    if (!mutationPending)
+      setUserBeer.mutate({ beerId, liked: false, collectionId });
   };
   const handleUnTriedPress = () => {
     if (mutationPending) return;
@@ -76,17 +88,22 @@ const BeerScreen = (props: BeerProps) => {
     removeUserBeer.mutate(beerId);
   };
 
-  const updateCollectionNamesAndIds = useCallback((collectionBeers: CollectionBeer[]) => {
-    collectionBeers.forEach((collectionBeer) => {
-      fetchCollection(collectionBeer.collection_id).then((collection) => {
-        if (!collection) return;
-        setCollectionId(collection.id);
-        setCollectionNames((previous) =>
-          previous.includes(collection.name) ? previous : [...previous, collection.name],
-        );
+  const updateCollectionNamesAndIds = useCallback(
+    (collectionBeers: CollectionBeer[]) => {
+      collectionBeers.forEach((collectionBeer) => {
+        fetchCollection(collectionBeer.collection_id).then((collection) => {
+          if (!collection) return;
+          setCollectionId(collection.id);
+          setCollectionNames((previous) =>
+            previous.includes(collection.name)
+              ? previous
+              : [...previous, collection.name],
+          );
+        });
       });
-    });
-  }, []);
+    },
+    [],
+  );
 
   useEffect(() => {
     const loadCollections = async () => {
@@ -97,7 +114,9 @@ const BeerScreen = (props: BeerProps) => {
   }, [beerId, updateCollectionNamesAndIds]);
 
   return (
-    <SafeAreaView style={[styles.safeArea, { backgroundColor: theme.colors.background }]}>
+    <SafeAreaView
+      style={[styles.safeArea, { backgroundColor: theme.colors.background }]}
+    >
       <ScrollView
         style={[styles.container, { backgroundColor: theme.colors.background }]}
         contentContainerStyle={styles.content}
@@ -112,8 +131,14 @@ const BeerScreen = (props: BeerProps) => {
         )}
         {beerQuery.isError && (
           <View style={styles.statusContainer}>
-            <AppText color="danger" weight="bold" align="center" style={styles.errorText}>
-              This beer could not be loaded. Check your connection and try again.
+            <AppText
+              color="danger"
+              weight="bold"
+              align="center"
+              style={styles.errorText}
+            >
+              This beer could not be loaded. Check your connection and try
+              again.
             </AppText>
             <Button
               label="Retry"
@@ -137,14 +162,20 @@ const BeerScreen = (props: BeerProps) => {
                   accessibilityRole="button"
                   accessibilityLabel="Go back"
                 >
-                  <Ionicons name="arrow-back" size={23} color={theme.colors.title} />
+                  <Ionicons
+                    name="arrow-back"
+                    size={23}
+                    color={theme.colors.title}
+                  />
                   <AppText weight="semibold">Back</AppText>
                 </TouchableOpacity>
                 <TouchableOpacity
                   onPress={liked ? handleUnLikedPress : handleLikedPress}
                   style={styles.iconButton}
                   accessibilityRole="button"
-                  accessibilityLabel={liked ? "Unlike this beer" : "Like this beer"}
+                  accessibilityLabel={
+                    liked ? "Unlike this beer" : "Like this beer"
+                  }
                 >
                   <Ionicons
                     name={liked ? "bookmark" : "bookmark-outline"}
@@ -170,11 +201,21 @@ const BeerScreen = (props: BeerProps) => {
               >
                 {beer.name}
               </AppText>
-              <View style={[styles.rule, { backgroundColor: theme.colors.divider }]} />
-              {beer.brewery?.name ? <DetailRow icon="business" label={beer.brewery.name} /> : null}
-              {beer.style?.style_name ? <DetailRow icon="beer" label={beer.style.style_name} /> : null}
-              {(beer.abv || beer.abv === 0) ? <DetailRow icon="water" label={`${beer.abv}% ABV`} /> : null}
-              {!!beer.descript && <AppText style={styles.description}>{beer.descript}</AppText>}
+              <View
+                style={[styles.rule, { backgroundColor: theme.colors.divider }]}
+              />
+              {beer.brewery?.name ? (
+                <DetailRow icon="business" label={beer.brewery.name} />
+              ) : null}
+              {beer.style?.style_name ? (
+                <DetailRow icon="beer" label={beer.style.style_name} />
+              ) : null}
+              {beer.abv || beer.abv === 0 ? (
+                <DetailRow icon="water" label={`${beer.abv}% ABV`} />
+              ) : null}
+              {!!beer.descript && (
+                <AppText style={styles.description}>{beer.descript}</AppText>
+              )}
               {collectionNames.length > 0 && (
                 <AppText color="textSecondary" style={styles.collections}>
                   In {collectionNames.join(", ")}
@@ -189,7 +230,12 @@ const BeerScreen = (props: BeerProps) => {
             )}
             {userBeerQuery.isError && (
               <View style={styles.statusContainer}>
-                <AppText color="danger" weight="bold" align="center" style={styles.errorText}>
+                <AppText
+                  color="danger"
+                  weight="bold"
+                  align="center"
+                  style={styles.errorText}
+                >
                   Your tried and liked status could not be loaded.
                 </AppText>
                 <Button
@@ -207,11 +253,16 @@ const BeerScreen = (props: BeerProps) => {
                 onPress={tried ? handleUnTriedPress : handleTriedPress}
                 disabled={mutationPending}
                 loading={mutationPending}
-                accessibilityLabel={tried ? "Remove beer from tried list" : "Mark beer as tried"}
+                accessibilityLabel={
+                  tried ? "Remove beer from tried list" : "Mark beer as tried"
+                }
                 style={styles.triedButton}
               />
               <TouchableOpacity
-                style={[styles.secondaryAction, { borderColor: theme.colors.border }]}
+                style={[
+                  styles.secondaryAction,
+                  { borderColor: theme.colors.border },
+                ]}
                 onPress={liked ? handleUnLikedPress : handleLikedPress}
                 disabled={mutationPending}
                 accessibilityRole="button"
@@ -225,12 +276,19 @@ const BeerScreen = (props: BeerProps) => {
                 <AppText weight="semibold">Like</AppText>
               </TouchableOpacity>
               <TouchableOpacity
-                style={[styles.shareAction, { borderColor: theme.colors.border }]}
+                style={[
+                  styles.shareAction,
+                  { borderColor: theme.colors.border },
+                ]}
                 onPress={() => void customShare()}
                 accessibilityRole="button"
                 accessibilityLabel="Share beer"
               >
-                <MaterialIcons name="ios-share" size={22} color={theme.colors.title} />
+                <MaterialIcons
+                  name="ios-share"
+                  size={22}
+                  color={theme.colors.title}
+                />
               </TouchableOpacity>
             </View>
 
@@ -275,7 +333,12 @@ const BeerScreen = (props: BeerProps) => {
 
             {mutationErrorMessage && (
               <View style={styles.statusContainer}>
-                <AppText color="danger" weight="bold" align="center" style={styles.errorText}>
+                <AppText
+                  color="danger"
+                  weight="bold"
+                  align="center"
+                  style={styles.errorText}
+                >
                   {mutationErrorMessage}
                 </AppText>
               </View>
@@ -287,15 +350,30 @@ const BeerScreen = (props: BeerProps) => {
   );
 };
 
-function DetailRow({ icon, label }: { icon: "business" | "beer" | "water"; label: string }) {
+function DetailRow({
+  icon,
+  label,
+}: {
+  icon: "business" | "beer" | "water";
+  label: string;
+}) {
   const theme = useTheme();
-  const iconName = icon === "business" ? "business-outline" : icon === "beer" ? "beer-outline" : "water-outline";
   return (
-    <View style={[styles.detailRow, { borderBottomColor: theme.colors.divider }]}>
+    <View
+      style={[styles.detailRow, { borderBottomColor: theme.colors.divider }]}
+    >
       {icon === "beer" ? (
-        <MaterialCommunityIcons name={iconName} size={23} color={theme.colors.title} />
+        <MaterialCommunityIcons
+          name="beer-outline"
+          size={23}
+          color={theme.colors.title}
+        />
       ) : (
-        <Ionicons name={iconName} size={23} color={theme.colors.title} />
+        <Ionicons
+          name={icon === "business" ? "business-outline" : "water-outline"}
+          size={23}
+          color={theme.colors.title}
+        />
       )}
       <AppText weight="semibold" style={styles.detailText}>
         {label}

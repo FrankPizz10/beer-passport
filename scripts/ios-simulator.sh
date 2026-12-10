@@ -1,6 +1,11 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
+# Make the checkout being served visible even when several worktrees exist.
+cd "$(dirname "$0")/.."
+echo "BeerPassport checkout: $(pwd -P)"
+echo "Git branch: $(git branch --show-current 2>/dev/null || echo 'unknown')"
+
 if [[ "$(uname -s)" != "Darwin" ]]; then
   echo "The iOS simulator build requires macOS and Xcode." >&2
   exit 1
@@ -10,6 +15,15 @@ fi
 # entries after it so the selected Node/npm versions remain in use.
 if [[ -d /opt/homebrew/bin ]]; then
   PATH="/opt/homebrew/bin:$PATH"
+  export PATH
+fi
+
+# Use the project's pinned nvm installation when present, even if the shell
+# that launched npm has not run nvm use.
+PINNED_NODE_VERSION="$(<.nvmrc)"
+PINNED_NODE_BIN="${NVM_DIR:-$HOME/.nvm}/versions/node/v${PINNED_NODE_VERSION}/bin"
+if [[ -x "$PINNED_NODE_BIN/node" ]]; then
+  PATH="$PINNED_NODE_BIN:$PATH"
   export PATH
 fi
 
@@ -53,9 +67,36 @@ if [[ -z "$FIREBASE_PROJECT_ID" ]]; then
 fi
 
 if [[ "$API_URL" =~ ^http://(localhost|127\.0\.0\.1)(:[0-9]+)?(/.*)?$ ]]; then
-  if ! curl --fail --silent --show-error --max-time 4 --output /dev/null "${API_URL%/}/"; then
-    echo "Local BeerPassport API is not responding at $API_URL. Start the backend with its local Docker Compose instructions, then retry." >&2
-    exit 1
+  if ! curl --fail --silent --max-time 4 --output /dev/null "${API_URL%/}/"; then
+    # The checked-in Compose file binds the API to loopback port 3000. Do not
+    # start it for a custom API URL that it cannot possibly satisfy.
+    if [[ ! "$API_URL" =~ ^http://(localhost|127\.0\.0\.1):3000/?$ ]]; then
+      echo "Local API is not responding at $API_URL. Start the service configured for that URL, then retry." >&2
+      exit 1
+    fi
+    BACKEND_DIR="${BEERPASSPORT_BACKEND_DIR:-$HOME/SoftwareProjects/BeerPassport/Backend/beer-passport-server}"
+    if [[ ! -f "$BACKEND_DIR/docker-compose.local.yml" ]]; then
+      echo "Local backend Compose file not found in $BACKEND_DIR. Set BEERPASSPORT_BACKEND_DIR to your backend checkout and retry." >&2
+      exit 1
+    fi
+    if ! command -v docker >/dev/null 2>&1 || ! docker info >/dev/null 2>&1; then
+      echo "Docker is required to start the local API. Start Docker Desktop and retry." >&2
+      exit 1
+    fi
+    echo "Starting the local API and database from $BACKEND_DIR..."
+    docker compose -f "$BACKEND_DIR/docker-compose.local.yml" up --build -d
+    API_READY=false
+    for _ in {1..60}; do
+      if curl --fail --silent --max-time 2 --output /dev/null "${API_URL%/}/"; then
+        API_READY=true
+        break
+      fi
+      sleep 1
+    done
+    if [[ "$API_READY" != true ]]; then
+      echo "Local API did not become ready at $API_URL. Check Docker Compose logs and retry." >&2
+      exit 1
+    fi
   fi
 fi
 
@@ -214,7 +255,22 @@ if [[ "$API_URL" =~ ^http://(localhost|127\.0\.0\.1)(:[0-9]+)?(/.*)?$ ]]; then
 fi
 
 SIMULATOR_NAME="${IOS_SIMULATOR_NAME:-iPhone 18 Pro Max}"
+SIMULATOR_EXPLICIT="${IOS_SIMULATOR_NAME:+true}"
 DERIVED_DATA_PATH="${BEERPASSPORT_DERIVED_DATA:-${TMPDIR:-/tmp}/beerpassport-ios-simulator}"
+# Xcode may retain package metadata after macOS removes temporary binary
+# artifacts. Use a fresh build cache rather than deleting the existing one.
+if [[ -d "$DERIVED_DATA_PATH/SourcePackages" ]] && \
+   [[ ! -d "$DERIVED_DATA_PATH/SourcePackages/artifacts/firebase-ios-sdk/FirebaseAnalytics/FirebaseAnalytics.xcframework" || \
+      ! -d "$DERIVED_DATA_PATH/SourcePackages/artifacts/googleappmeasurement/GoogleAppMeasurement/GoogleAppMeasurement.xcframework" ]]; then
+  REPAIR_DATA_PATH="${DERIVED_DATA_PATH}-recovered"
+  if [[ -d "$REPAIR_DATA_PATH/SourcePackages" ]] && \
+     [[ ! -d "$REPAIR_DATA_PATH/SourcePackages/artifacts/firebase-ios-sdk/FirebaseAnalytics/FirebaseAnalytics.xcframework" || \
+        ! -d "$REPAIR_DATA_PATH/SourcePackages/artifacts/googleappmeasurement/GoogleAppMeasurement/GoogleAppMeasurement.xcframework" ]]; then
+    REPAIR_DATA_PATH="$(mktemp -d "${TMPDIR:-/tmp}/beerpassport-ios-repair.XXXXXX")"
+  fi
+  DERIVED_DATA_PATH="$REPAIR_DATA_PATH"
+  echo "Swift package artifacts are missing; using a fresh Xcode build cache at $DERIVED_DATA_PATH."
+fi
 
 if ! compgen -G 'ios/*.xcworkspace' >/dev/null; then
   "$EXPO_CLI" prebuild --platform ios
@@ -229,25 +285,37 @@ SCHEME="$(basename "$WORKSPACE" .xcworkspace)"
 
 SIMULATOR_INFO="$(
   xcrun simctl list devices available --json |
-    SIMULATOR_NAME="$SIMULATOR_NAME" node -e '
+    SIMULATOR_NAME="$SIMULATOR_NAME" SIMULATOR_EXPLICIT="$SIMULATOR_EXPLICIT" node -e '
       let input = "";
       process.stdin.on("data", chunk => input += chunk);
       process.stdin.on("end", () => {
         const { devices } = JSON.parse(input);
-        const matches = Object.values(devices).flat().filter(device => device.name === process.env.SIMULATOR_NAME);
-        const selected = matches.find(device => device.state === "Booted") ?? matches[0];
+        const available = Object.values(devices).flat();
+        const matches = available.filter(device => device.name === process.env.SIMULATOR_NAME);
+        let selected = matches.find(device => device.state === "Booted") ?? matches[0];
+        if (!selected && !process.env.SIMULATOR_EXPLICIT) {
+          const phones = available.filter(device => device.name.startsWith("iPhone"));
+          selected = phones.find(device => device.state === "Booted") ?? phones[0];
+        }
         if (!selected) {
-          console.error(`No available simulator named "${process.env.SIMULATOR_NAME}".`);
+          console.error(process.env.SIMULATOR_EXPLICIT
+            ? `No available simulator named "${process.env.SIMULATOR_NAME}".`
+            : "No available iPhone simulator. Install an iOS runtime in Xcode and retry.");
           process.exit(1);
         }
-        console.log(`${selected.udid} ${selected.state}`);
+        console.log(`${selected.udid}\t${selected.state}\t${selected.name}`);
       });
     '
 )"
-read -r SIMULATOR_ID SIMULATOR_STATE <<< "$SIMULATOR_INFO"
+IFS=$'\t' read -r SIMULATOR_ID SIMULATOR_STATE SIMULATOR_NAME <<< "$SIMULATOR_INFO"
 
 if [[ "$SIMULATOR_STATE" != "Booted" ]]; then
   xcrun simctl boot "$SIMULATOR_ID"
+fi
+if [[ -d /Applications/Xcode.app/Contents/Applications/DeviceHub.app ]]; then
+  open -a /Applications/Xcode.app/Contents/Applications/DeviceHub.app
+else
+  open -a Simulator
 fi
 xcrun simctl bootstatus "$SIMULATOR_ID" -b
 
@@ -271,5 +339,27 @@ fi
 
 xcrun simctl install "$SIMULATOR_ID" "$APP_PATH"
 
-echo "Starting Metro and opening BeerPassport on $SIMULATOR_NAME..."
-"$EXPO_CLI" start --ios --dev-client --localhost
+# A second Expo start can choose a different port and leave the simulator
+# attached to an older checkout. Reuse a healthy server only when its process
+# is running from this exact checkout; never stop an unrelated process.
+METRO_PIDS="$(lsof -nP -t -iTCP:8081 -sTCP:LISTEN 2>/dev/null || true)"
+if [[ -n "$METRO_PIDS" ]]; then
+  if [[ ! "$METRO_PIDS" =~ ^[0-9]+$ ]]; then
+    echo "Port 8081 has multiple listeners; stop them before starting the simulator." >&2
+    exit 1
+  fi
+  METRO_CWD="$(lsof -a -p "$METRO_PIDS" -d cwd -Fn 2>/dev/null | sed -n 's/^n//p')"
+  if [[ "$METRO_CWD" != "$(pwd -P)" ]] || [[ "$(curl --silent --max-time 2 http://127.0.0.1:8081/status || true)" != "packager-status:running" ]]; then
+    echo "Port 8081 is occupied by a process that is not a healthy Metro server for this checkout (PID $METRO_PIDS, directory ${METRO_CWD:-unknown})." >&2
+    echo "Stop that process, then run npm run ios:simulator again." >&2
+    exit 1
+  fi
+  echo "Reusing Metro on port 8081 from this checkout (PID $METRO_PIDS). Its logs remain in its original terminal."
+  xcrun simctl openurl "$SIMULATOR_ID" 'exp+beerpassport://?__expo_url=http%3A%2F%2F127.0.0.1%3A8081'
+  echo "Keep this terminal open for the local services; press Ctrl+C to stop services started here."
+  while kill -0 "$METRO_PIDS" 2>/dev/null; do sleep 2; done
+  echo "The reused Metro process stopped. Run npm run ios:simulator again."
+else
+  echo "Starting Metro and opening BeerPassport on $SIMULATOR_NAME..."
+  "$EXPO_CLI" start --ios --dev-client --localhost --port 8081
+fi

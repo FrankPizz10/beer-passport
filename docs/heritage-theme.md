@@ -97,22 +97,23 @@ primitives, and version-gate screens. The notification destination is labeled
 **Updates** in the tab bar; its internal `Notifications` route and notification
 behavior remain unchanged.
 
-The following legacy-colored surfaces are excluded from this first theme PR and
-will remain partially or wholly outside Heritage Day/Night until a separate
-screen migration:
+These screens still use legacy typography or styling structure, so they do not
+automatically adapt to Heritage Night. Their shared color aliases now use the
+Heritage Day palette; migrating each screen to semantic `useTheme()` roles
+remains a separate cleanup:
 
 - Account and auth: `features/account/AccountScreen.tsx`,
   `ProfileScreen.tsx`, `DeleteAccountButton.tsx`; `features/auth/LoginScreen.tsx`,
   `CreateNewAccount.tsx`, and `CompleteProfile.tsx`.
-- Catalog and collections: `features/catalog/BeerScreen.tsx`,
-  `BreweryScreen.tsx`, and `CategoryScreen.tsx`;
+- Catalog and collections: `features/catalog/BreweryScreen.tsx` and
+  `CategoryScreen.tsx`;
   `features/collections/AllCollectionsScreen.tsx` and `CollectionScreen.tsx`.
 - Social and user search: `features/social/FriendScreen.tsx`,
   `NotificationsScreen.tsx`, and `OtherUserScreen.tsx`, plus
   `features/search/SearchUsersScreen.tsx` / `SearchUsersButton.tsx`.
 - Badges and shared legacy styles: `features/library/YourBadgesScreen.tsx`,
   `components/Badge.tsx`, and remaining `theme/styles.ts` consumers.
-- The custom header in `app/RootNavigator.tsx` and monitoring utility surfaces.
+- Monitoring utility surfaces.
 
 This scope preserves existing routes and data behavior. It adds no collection
 completion, badge award, feed, or analytics behavior.
