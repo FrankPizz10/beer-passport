@@ -16,9 +16,8 @@
  *   palette, synced to the Heritage artwork in the Dec 2026 design
  *   session (the Primary Flow Concept and the Design Assets library
  *   are the visual source of truth; docs/heritage-theme.md is the
- *   canonical palette and typography sheet). Older values remain for
- *   unmigrated legacy screens and `theme/colors.ts`; do not use those
- *   values in new themed code.
+ *   canonical palette and typography sheet). Compatibility aliases
+ *   in theme/colors.ts map older screens to Heritage Day roles.
  */
 export const palette = {
   heritageDayCanvas: "#FAF7F1",
@@ -54,23 +53,6 @@ export const palette = {
    * glass and pour illustration accents, never text or state.
    */
   heritageAmber: "#F1A104",
-  /** Legacy brand red, retained for unmigrated screens. */
-  brandRed: "#C8102E",
-  /** Legacy brand navy, retained for unmigrated screens. */
-  brandNavy: "#0D4293",
-  /** Legacy slate blue, retained for unmigrated screens. */
-  slateBlue: "#6A5ACD",
-  /** Gray-blue: muted surfaces (cards, badges, secondary buttons). */
-  grayBlue: "#B4BCC9",
-  /** Dark gray: inverse surfaces (connectivity banner, notices). */
-  darkGray: "#424242",
-  white: "white",
-  black: "black",
-  gray: "gray",
-  /** Named red: form errors and the destructive (delete) action. */
-  red: "red",
-  /** Gold: earned/achievement accents (badges, stars). */
-  gold: "gold",
   /** Modal scrim: black at 50% opacity. */
   overlayBlack: "rgba(0,0,0,0.5)",
 } as const;

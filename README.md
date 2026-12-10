@@ -99,7 +99,7 @@ client once:
 
 ```bash
 npx expo run:ios        # local iOS build (macOS + Xcode)
-npm run ios:simulator  # build/install on the iPhone 18 Pro Max simulator
+npm run ios:simulator  # build/install on an available iPhone simulator
 npx expo run:android    # local Android build
 # or, via EAS (not currently restored):
 eas build --profile development
@@ -107,13 +107,36 @@ eas build --profile development
 
 `npm run ios:simulator` also starts Metro and opens the installed development
 client automatically. Leave that terminal running while you use the app; press
-Ctrl+C to stop Metro.
+Ctrl+C to stop the services it started. If a healthy Metro server from the
+same checkout is already listening on port 8081, the runner reconnects the
+simulator to it and leaves that server running. If another checkout or an
+unrecognized process owns that port, the runner reports the conflict instead
+of starting another Metro on a different port.
+
+If the Node version in `.nvmrc` is installed with nvm, the runner selects it
+automatically. If Xcode's cached Firebase packages are incomplete, the runner
+uses a fresh build cache; the first rebuild can take several minutes.
+
+The runner prints the checkout path and Git branch it is using. Git worktrees
+are separate working directories: changes made in one do not automatically
+appear in another. To run the code in your usual checkout, start the command
+from `/Users/fpizz/Documents/ChatGPT/BeerPassport/beer-passport`. If Codex
+worked in another worktree, review and merge its changes into the branch in
+your usual checkout before expecting them to appear there.
 
 ### Local API + iPhone Simulator
 
 The local backend uses Docker Compose with PostgreSQL and synthetic catalog
 fixtures; it does not read production secrets or production catalog data. In
-the backend repository, start the API and database:
+the default local configuration, the simulator runner starts the API and
+database with Docker Compose if they are not already responding. Start Docker
+Desktop first. It looks for the backend in
+`~/SoftwareProjects/BeerPassport/Backend/beer-passport-server`; set
+`BEERPASSPORT_BACKEND_DIR` if your backend checkout is elsewhere. The Compose
+startup builds the local image, runs database migrations, and seeds local data.
+The containers remain running after the simulator command exits.
+
+You can also start the API and database in the backend repository yourself:
 
 ```bash
 docker compose -f docker-compose.local.yml up --build -d
@@ -153,6 +176,10 @@ for you; keep the command running while testing. Set `IOS_SIMULATOR_NAME` to
 target a different installed simulator. Push notification registration is
 skipped on simulators; it runs on physical devices. CocoaPods must be installed
 for the first native prebuild.
+
+By default the runner prefers iPhone 18 Pro Max, then a booted iPhone or the
+first available iPhone if that model is not installed. An explicitly selected
+`IOS_SIMULATOR_NAME` must match an available device.
 
 The ignored local `.env` should use `EXPO_PUBLIC_APP_ENV=development`,
 `EXPO_PUBLIC_API_URL=http://127.0.0.1:3000`, and
