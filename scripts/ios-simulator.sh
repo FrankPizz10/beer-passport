@@ -256,7 +256,9 @@ fi
 
 SIMULATOR_NAME="${IOS_SIMULATOR_NAME:-iPhone 18 Pro Max}"
 SIMULATOR_EXPLICIT="${IOS_SIMULATOR_NAME:+true}"
-DERIVED_DATA_PATH="${BEERPASSPORT_DERIVED_DATA:-${TMPDIR:-/tmp}/beerpassport-ios-simulator}"
+# Keep SwiftPM binary artifacts out of TMPDIR, which macOS may purge while
+# leaving Xcode's package-resolution metadata behind.
+DERIVED_DATA_PATH="${BEERPASSPORT_DERIVED_DATA:-$HOME/Library/Developer/Xcode/DerivedData/BeerPassport-ios-simulator}"
 swift_package_artifacts_are_complete() {
   local source_packages_path="$1/SourcePackages"
   local artifact_plist
