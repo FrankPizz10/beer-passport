@@ -297,6 +297,18 @@ if [[ ! -d "$WORKSPACE" ]]; then
 fi
 SCHEME="$(basename "$WORKSPACE" .xcworkspace)"
 
+# npm ci can move packages within node_modules, leaving CocoaPods' generated
+# source paths pointing at the previous installation.
+PODS_PROJECT="ios/Pods/Pods.xcodeproj/project.pbxproj"
+if [[ ! -f "$PODS_PROJECT" || ! -f node_modules/.package-lock.json || node_modules/.package-lock.json -nt "$PODS_PROJECT" || ios/Podfile -nt "$PODS_PROJECT" || ios/Podfile.lock -nt "$PODS_PROJECT" ]]; then
+  if ! command -v pod >/dev/null 2>&1; then
+    echo "CocoaPods is required to refresh the iOS dependencies. Install CocoaPods and retry." >&2
+    exit 1
+  fi
+  echo "Refreshing iOS Pods for the installed dependencies..."
+  (cd ios && pod install)
+fi
+
 resolve_swift_package_dependencies() {
   xcodebuild \
     -quiet \
