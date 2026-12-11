@@ -257,16 +257,28 @@ fi
 SIMULATOR_NAME="${IOS_SIMULATOR_NAME:-iPhone 18 Pro Max}"
 SIMULATOR_EXPLICIT="${IOS_SIMULATOR_NAME:+true}"
 DERIVED_DATA_PATH="${BEERPASSPORT_DERIVED_DATA:-${TMPDIR:-/tmp}/beerpassport-ios-simulator}"
+swift_package_artifacts_are_complete() {
+  local source_packages_path="$1/SourcePackages"
+  local artifact_plist
+
+  for artifact_plist in \
+    "$source_packages_path/artifacts/firebase-ios-sdk/FirebaseAnalytics/FirebaseAnalytics.xcframework/Info.plist" \
+    "$source_packages_path/artifacts/googleappmeasurement/GoogleAppMeasurement/GoogleAppMeasurement.xcframework/Info.plist"; do
+    if [[ ! -s "$artifact_plist" ]] || ! plutil -lint "$artifact_plist" >/dev/null 2>&1; then
+      return 1
+    fi
+  done
+  return 0
+}
+
 # Xcode may retain package metadata after macOS removes temporary binary
-# artifacts. Use a fresh build cache rather than deleting the existing one.
-if [[ -d "$DERIVED_DATA_PATH/SourcePackages" ]] && \
-   [[ ! -d "$DERIVED_DATA_PATH/SourcePackages/artifacts/firebase-ios-sdk/FirebaseAnalytics/FirebaseAnalytics.xcframework" || \
-      ! -d "$DERIVED_DATA_PATH/SourcePackages/artifacts/googleappmeasurement/GoogleAppMeasurement/GoogleAppMeasurement.xcframework" ]]; then
+# artifacts. Keep the original build cache, but validate the actual XCFramework
+# manifests before reusing the fallback cache.
+if [[ -d "$DERIVED_DATA_PATH/SourcePackages" ]] && ! swift_package_artifacts_are_complete "$DERIVED_DATA_PATH"; then
   REPAIR_DATA_PATH="${DERIVED_DATA_PATH}-recovered"
-  if [[ -d "$REPAIR_DATA_PATH/SourcePackages" ]] && \
-     [[ ! -d "$REPAIR_DATA_PATH/SourcePackages/artifacts/firebase-ios-sdk/FirebaseAnalytics/FirebaseAnalytics.xcframework" || \
-        ! -d "$REPAIR_DATA_PATH/SourcePackages/artifacts/googleappmeasurement/GoogleAppMeasurement/GoogleAppMeasurement.xcframework" ]]; then
-    REPAIR_DATA_PATH="$(mktemp -d "${TMPDIR:-/tmp}/beerpassport-ios-repair.XXXXXX")"
+  if [[ -d "$REPAIR_DATA_PATH/SourcePackages" ]] && ! swift_package_artifacts_are_complete "$REPAIR_DATA_PATH"; then
+    echo "The fallback Swift package cache is incomplete; refreshing its package artifacts."
+    rm -rf "$REPAIR_DATA_PATH/SourcePackages"
   fi
   DERIVED_DATA_PATH="$REPAIR_DATA_PATH"
   echo "Swift package artifacts are missing; using a fresh Xcode build cache at $DERIVED_DATA_PATH."
