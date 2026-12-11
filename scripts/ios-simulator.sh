@@ -367,7 +367,8 @@ else
 fi
 xcrun simctl bootstatus "$SIMULATOR_ID" -b
 
-xcodebuild \
+XCODEBUILD_LOG="$(mktemp "${TMPDIR:-/tmp}/beerpassport-xcodebuild.XXXXXX")"
+if xcodebuild \
   -quiet \
   -workspace "$WORKSPACE" \
   -scheme "$SCHEME" \
@@ -377,7 +378,14 @@ xcodebuild \
   CODE_SIGNING_ALLOWED=YES \
   CODE_SIGNING_REQUIRED=NO \
   CODE_SIGN_IDENTITY=- \
-  build
+  build >"$XCODEBUILD_LOG" 2>&1; then
+  rm -f "$XCODEBUILD_LOG"
+else
+  XCODEBUILD_STATUS=$?
+  cat "$XCODEBUILD_LOG" >&2
+  rm -f "$XCODEBUILD_LOG"
+  exit "$XCODEBUILD_STATUS"
+fi
 
 APP_PATH="$DERIVED_DATA_PATH/Build/Products/Debug-iphonesimulator/${SCHEME}.app"
 if [[ ! -d "$APP_PATH" ]]; then
