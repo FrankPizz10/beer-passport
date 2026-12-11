@@ -295,6 +295,28 @@ if [[ ! -d "$WORKSPACE" ]]; then
 fi
 SCHEME="$(basename "$WORKSPACE" .xcworkspace)"
 
+resolve_swift_package_dependencies() {
+  xcodebuild \
+    -quiet \
+    -resolvePackageDependencies \
+    -workspace "$WORKSPACE" \
+    -scheme "$SCHEME" \
+    -derivedDataPath "$DERIVED_DATA_PATH"
+}
+
+PACKAGE_RESOLUTION_SUCCEEDED=true
+if ! resolve_swift_package_dependencies; then
+  PACKAGE_RESOLUTION_SUCCEEDED=false
+fi
+if [[ "$PACKAGE_RESOLUTION_SUCCEEDED" != true ]] || ! swift_package_artifacts_are_complete "$DERIVED_DATA_PATH"; then
+  echo "Swift package resolution left incomplete Firebase artifacts; retrying from a clean package cache."
+  rm -rf "$DERIVED_DATA_PATH/SourcePackages"
+  if ! resolve_swift_package_dependencies || ! swift_package_artifacts_are_complete "$DERIVED_DATA_PATH"; then
+    echo "Firebase Swift package artifacts are still incomplete after resolution. Check network access to the Swift package artifact hosts, then rerun npm run ios:simulator." >&2
+    exit 1
+  fi
+fi
+
 SIMULATOR_INFO="$(
   xcrun simctl list devices available --json |
     SIMULATOR_NAME="$SIMULATOR_NAME" SIMULATOR_EXPLICIT="$SIMULATOR_EXPLICIT" node -e '
