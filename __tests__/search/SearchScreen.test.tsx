@@ -54,7 +54,11 @@ const mockBrowseData: DiscoveryBrowse = {
       id: "styles_to_explore",
       title: "Styles",
       kind: "style",
-      items: [{ id: 7, name: "Pale Ale", beer_count: 4 }],
+      items: [
+        { id: 8, name: "Other", beer_count: 8 },
+        { id: 9, name: "American-Style India Pale Ale", beer_count: 2 },
+        { id: 7, name: "Pale Ale", beer_count: 4 },
+      ],
     },
     {
       id: "by_category",
@@ -91,6 +95,7 @@ jest.mock("../../features/search/discoveryHooks", () => ({
   ) => mockSearchQuery(query, filters),
 }));
 jest.mock("@react-navigation/native", () => ({
+  useIsFocused: () => true,
   useNavigation: () => ({ navigate: mockNavigate }),
 }));
 jest.mock("../../analytics", () => ({
@@ -130,12 +135,56 @@ describe("Discover", () => {
     await user.press(screen.getByLabelText("Show all new additions"));
     await user.press(screen.getByLabelText("View Fourth Ale"));
     expect(mockNavigate).toHaveBeenLastCalledWith("Beer", { beer_id: 4 });
+    await user.press(screen.getByLabelText("Browse breweries"));
     await user.press(screen.getByLabelText("Browse Harbor Brewing"));
     expect(mockNavigate).toHaveBeenLastCalledWith("Brewery", {
       brewery_id: 12,
     });
     await user.press(screen.getByLabelText("Browse all available collections"));
     expect(mockNavigate).toHaveBeenLastCalledWith("AllCollections");
+  });
+
+  it("opens one browser at a time and collapses the selected shortcut", async () => {
+    const screen = await render(screenContent());
+    const user = userEvent.setup();
+
+    expect(screen.queryByText("Popular breweries")).toBeNull();
+    expect(screen.queryByText("Browse by category")).toBeNull();
+    const breweries = () =>
+      screen.getByRole("button", { name: "Browse breweries" });
+    const styles = () => screen.getByRole("button", { name: "Browse styles" });
+
+    await user.press(breweries());
+    expect(breweries().props.accessibilityState.expanded).toBe(true);
+    expect(screen.getByText("Popular breweries")).toBeTruthy();
+    await user.press(breweries());
+    expect(screen.queryByText("Popular breweries")).toBeNull();
+
+    await user.press(breweries());
+    await user.press(styles());
+    expect(styles().props.accessibilityState.expanded).toBe(true);
+    expect(breweries().props.accessibilityState.expanded).toBe(false);
+    expect(screen.getByText("All styles")).toBeTruthy();
+    expect(screen.getByText("Browse by category")).toBeTruthy();
+    expect(screen.queryByText("Popular breweries")).toBeNull();
+    await user.press(styles());
+    expect(screen.queryByText("All styles")).toBeNull();
+  });
+
+  it("prioritizes known style families and uses the real style ID for a display alias", async () => {
+    const screen = await render(screenContent());
+
+    expect(
+      screen
+        .getAllByText(/^(Pale Ale|American IPA|Other)$/)
+        .map((chip) => chip.props.children),
+    ).toEqual(["Pale Ale", "American IPA", "Other"]);
+    await userEvent
+      .setup()
+      .press(
+        screen.getByRole("button", { name: "American-Style India Pale Ale" }),
+      );
+    expect(mockSearchQuery).toHaveBeenLastCalledWith("", { styleId: 9 });
   });
 
   it("selects, replaces, and clears style and category filters", async () => {
@@ -152,6 +201,12 @@ describe("Discover", () => {
     await user.press(screen.getByLabelText("Clear category and style filter"));
     expect(mockSearchQuery).toHaveBeenLastCalledWith("", {});
     expect(screen.getByText("Fresh in the catalog")).toBeTruthy();
+
+    await user.press(screen.getByLabelText("Browse styles"));
+    await user.press(screen.getByRole("button", { name: "Beer" }));
+    expect(mockSearchQuery).toHaveBeenLastCalledWith("", { categoryId: 4 });
+    expect(screen.getByText("Browse by category")).toBeTruthy();
+    expect(screen.queryByText("All styles")).toBeNull();
   });
 
   it("opens a search result, retains the query, and supports loading more and clearing", async () => {

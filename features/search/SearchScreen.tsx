@@ -6,13 +6,15 @@ import {
   Platform,
   Pressable,
   ScrollView,
+  StatusBar,
   StyleSheet,
   TextInput,
   View,
+  type LayoutChangeEvent,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { Ionicons, MaterialCommunityIcons } from "@expo/vector-icons";
-import { useNavigation } from "@react-navigation/native";
+import { useIsFocused, useNavigation } from "@react-navigation/native";
 import type { SearchBeersProps } from "../../app/navigationTypes";
 import { AppText } from "../../components/AppText";
 import { Button } from "../../components/Button";
@@ -20,17 +22,66 @@ import { Card } from "../../components/Card";
 import type {
   BeverageSummary,
   BreweryShelf,
+  StyleShelf,
 } from "../../api/schemas/discovery";
 import { analytics } from "../../analytics";
 import { useTheme } from "../../theme/ThemeProvider";
 import { useDiscoveryBrowse, useDiscoverySearch } from "./discoveryHooks";
 
-const standardPint = require("../../assets/beer-detail/standard-pint.png");
 const newestPreviewCount = 3;
+
+type BrowseSection = "breweries" | "styles";
+type StyleItem = StyleShelf["items"][number];
+
+const preferredStyleFamilies = [
+  ["pale ale", /\bpale ale\b/i],
+  ["ipa", /\b(?:ipa|india pale ale)\b/i],
+  ["lager", /\blager\b/i],
+  ["stout", /\bstout\b/i],
+  ["pilsner", /\bpils(?:ner|ener)?\b/i],
+  ["wheat", /\bwheat\b/i],
+  ["porter", /\bporter\b/i],
+  ["sour", /\bsour\b/i],
+] as const;
+
+const styleAliases = new Map([
+  ["American-Style Pale Ale", "American Pale Ale"],
+  ["American-Style India Pale Ale", "American IPA"],
+]);
+
+function prioritizeStyles(items: StyleItem[]) {
+  const options = items.filter(({ id }) => id !== null);
+  const preferred = new Set<StyleItem>();
+  const miscellaneous = /^(?:other|miscellaneous|unclassified)(?:\b|$)/i;
+  for (const [name, pattern] of preferredStyleFamilies) {
+    const exact = options.find(
+      (item) => item.name.trim().toLowerCase() === name,
+    );
+    const representative =
+      exact ??
+      options.find(
+        (item) =>
+          !preferred.has(item) &&
+          !miscellaneous.test(item.name) &&
+          pattern.test(item.name) &&
+          (name !== "pale ale" || !/\bindia pale ale\b/i.test(item.name)),
+      );
+    if (representative) preferred.add(representative);
+  }
+
+  return [
+    ...preferred,
+    ...options.filter(
+      (item) => !preferred.has(item) && !miscellaneous.test(item.name),
+    ),
+    ...options.filter((item) => miscellaneous.test(item.name)),
+  ];
+}
 
 const SearchScreen = (props: SearchBeersProps) => {
   const navigation = useNavigation<(typeof props)["navigation"]>();
   const theme = useTheme();
+  const isFocused = useIsFocused();
   const browse = useDiscoveryBrowse();
   const [searchInput, setSearchInput] = useState("");
   const [debouncedQuery, setDebouncedQuery] = useState("");
@@ -38,8 +89,10 @@ const SearchScreen = (props: SearchBeersProps) => {
   const [styleId, setStyleId] = useState<number>();
   const [showAllNewest, setShowAllNewest] = useState(false);
   const scrollRef = useRef<React.ComponentRef<typeof ScrollView>>(null);
-  const styleOffset = useRef(0);
-  const breweryOffset = useRef(0);
+  const [expandedBrowse, setExpandedBrowse] = useState<BrowseSection>();
+  const pendingReveal = useRef<BrowseSection | undefined>(undefined);
+  const viewportHeight = useRef(0);
+  const scrollOffset = useRef(0);
   const searchWasEmptyRef = useRef(true);
   const search = useDiscoverySearch(debouncedQuery, { categoryId, styleId });
   const shelves = browse.data?.shelves ?? [];
@@ -52,7 +105,9 @@ const SearchScreen = (props: SearchBeersProps) => {
   const categories =
     categoryShelf?.id === "by_category" ? categoryShelf.items : [];
   const exploreStyles =
-    styleShelf?.id === "styles_to_explore" ? styleShelf.items : [];
+    styleShelf?.id === "styles_to_explore"
+      ? prioritizeStyles(styleShelf.items)
+      : [];
   const breweries =
     breweryShelf?.id === "popular_breweries" ? breweryShelf.items : [];
   const newest =
@@ -102,34 +157,76 @@ const SearchScreen = (props: SearchBeersProps) => {
     setCategoryId(undefined);
   };
 
-  const categoryFilters =
+  const toggleBrowse = (section: BrowseSection) => {
+    const next = expandedBrowse === section ? undefined : section;
+    pendingReveal.current = next;
+    setExpandedBrowse(next);
+  };
+  const revealBrowse = ({ nativeEvent }: LayoutChangeEvent) => {
+    if (!expandedBrowse || pendingReveal.current !== expandedBrowse) return;
+    pendingReveal.current = undefined;
+    const { y, height } = nativeEvent.layout;
+    const visibleHeight = viewportHeight.current;
+    const panelPeek = Math.min(height, visibleHeight / 3);
+    const target = y + panelPeek - visibleHeight;
+    if (target > scrollOffset.current)
+      scrollRef.current?.scrollTo({ y: target });
+  };
+  const showResultsFromBrowse = () => {
+    scrollRef.current?.scrollTo({ y: 0, animated: false });
+  };
+
+  const renderStyleChips = (inline = false) =>
+    exploreStyles.map(({ id, name }) =>
+      id === null ? null : (
+        <FilterChip
+          key={id}
+          label={styleAliases.get(name) ?? name}
+          accessibilityLabel={name}
+          selected={styleId === id}
+          onPress={() => {
+            selectStyle(styleId === id ? undefined : id);
+            if (inline) showResultsFromBrowse();
+          }}
+        />
+      ),
+    );
+
+  const categoryChips = (inline: boolean) => (
+    <>
+      <FilterChip label="All" selected={isBrowsing} onPress={clearFilters} />
+      {categories.map(({ id, name }) =>
+        id === null ? null : (
+          <FilterChip
+            key={id}
+            label={name}
+            selected={categoryId === id}
+            onPress={() => {
+              selectCategory(categoryId === id ? undefined : id);
+              if (inline) showResultsFromBrowse();
+            }}
+          />
+        ),
+      )}
+    </>
+  );
+
+  const categoryFilters = (inline = false) =>
     categories.length > 0 || categoryId !== undefined ? (
       <View style={styles.section}>
         <SectionHeading>Browse by category</SectionHeading>
-        <ScrollView
-          horizontal
-          keyboardShouldPersistTaps="handled"
-          showsHorizontalScrollIndicator={false}
-          contentContainerStyle={styles.chipRow}
-        >
-          <FilterChip
-            label="All"
-            selected={isBrowsing}
-            onPress={clearFilters}
-          />
-          {categories.map(({ id, name }) =>
-            id === null ? null : (
-              <FilterChip
-                key={id}
-                label={name}
-                selected={categoryId === id}
-                onPress={() =>
-                  selectCategory(categoryId === id ? undefined : id)
-                }
-              />
-            ),
-          )}
-        </ScrollView>
+        {inline ? (
+          <View style={styles.wrappingChips}>{categoryChips(true)}</View>
+        ) : (
+          <ScrollView
+            horizontal
+            keyboardShouldPersistTaps="handled"
+            showsHorizontalScrollIndicator={false}
+            contentContainerStyle={styles.chipRow}
+          >
+            {categoryChips(false)}
+          </ScrollView>
+        )}
       </View>
     ) : null;
 
@@ -138,8 +235,20 @@ const SearchScreen = (props: SearchBeersProps) => {
       style={[styles.safeArea, { backgroundColor: theme.colors.background }]}
       edges={["top"]}
     >
+      {isFocused && (
+        <StatusBar
+          barStyle={theme.mode === "dark" ? "light-content" : "dark-content"}
+        />
+      )}
       <ScrollView
         ref={scrollRef}
+        onLayout={({ nativeEvent }) => {
+          viewportHeight.current = nativeEvent.layout.height;
+        }}
+        onScroll={({ nativeEvent }) => {
+          scrollOffset.current = nativeEvent.contentOffset.y;
+        }}
+        scrollEventThrottle={16}
         keyboardDismissMode="on-drag"
         keyboardShouldPersistTaps="handled"
         contentContainerStyle={[
@@ -147,7 +256,7 @@ const SearchScreen = (props: SearchBeersProps) => {
           {
             paddingHorizontal: theme.spacing.xxl,
             paddingTop: theme.spacing.lg,
-            paddingBottom: theme.spacing.xxxxl,
+            paddingBottom: theme.spacing.xxl,
           },
         ]}
         showsVerticalScrollIndicator={false}
@@ -203,12 +312,7 @@ const SearchScreen = (props: SearchBeersProps) => {
         </View>
 
         {exploreStyles.length > 0 && (
-          <View
-            style={styles.section}
-            onLayout={({ nativeEvent }) => {
-              styleOffset.current = nativeEvent.layout.y;
-            }}
-          >
+          <View style={styles.section}>
             <SectionHeading>Browse by style</SectionHeading>
             <ScrollView
               horizontal
@@ -216,16 +320,7 @@ const SearchScreen = (props: SearchBeersProps) => {
               showsHorizontalScrollIndicator={false}
               contentContainerStyle={styles.chipRow}
             >
-              {exploreStyles.map(({ id, name }) =>
-                id === null ? null : (
-                  <FilterChip
-                    key={id}
-                    label={name}
-                    selected={styleId === id}
-                    onPress={() => selectStyle(styleId === id ? undefined : id)}
-                  />
-                ),
-              )}
+              {renderStyleChips()}
             </ScrollView>
           </View>
         )}
@@ -328,22 +423,21 @@ const SearchScreen = (props: SearchBeersProps) => {
                   <BrowseShortcut
                     icon="office-building-outline"
                     label="Breweries"
-                    onPress={() =>
-                      scrollRef.current?.scrollTo({ y: breweryOffset.current })
-                    }
+                    expanded={expandedBrowse === "breweries"}
+                    onPress={() => toggleBrowse("breweries")}
                   />
                 )}
-                {exploreStyles.some(({ id }) => id !== null) && (
+                {(exploreStyles.length > 0 ||
+                  categories.some(({ id }) => id !== null)) && (
                   <BrowseShortcut
                     icon="hops"
                     label="Styles"
-                    onPress={() =>
-                      scrollRef.current?.scrollTo({ y: styleOffset.current })
-                    }
+                    expanded={expandedBrowse === "styles"}
+                    onPress={() => toggleBrowse("styles")}
                   />
                 )}
                 <BrowseShortcut
-                  icon="terrain"
+                  icon="image-filter-hdr-outline"
                   label="Collections"
                   accessibilityLabel="Browse all available collections"
                   onPress={() => navigation.navigate("AllCollections")}
@@ -351,24 +445,36 @@ const SearchScreen = (props: SearchBeersProps) => {
               </View>
             </View>
 
-            {breweries.length > 0 && (
+            {expandedBrowse && (
               <View
+                key={expandedBrowse}
                 style={styles.section}
-                onLayout={({ nativeEvent }) => {
-                  breweryOffset.current = nativeEvent.layout.y;
-                }}
+                onLayout={revealBrowse}
               >
-                <BreweryShelfRow
-                  breweries={breweries}
-                  onBreweryPress={openBrewery}
-                />
+                {expandedBrowse === "breweries" ? (
+                  <BreweryList
+                    breweries={breweries}
+                    onBreweryPress={openBrewery}
+                  />
+                ) : (
+                  <>
+                    {exploreStyles.length > 0 && (
+                      <>
+                        <SectionHeading>All styles</SectionHeading>
+                        <View style={styles.wrappingChips}>
+                          {renderStyleChips(true)}
+                        </View>
+                      </>
+                    )}
+                    {categoryFilters(true)}
+                  </>
+                )}
               </View>
             )}
-            {categoryFilters}
           </>
         ) : (
           <>
-            {categoryFilters}
+            {categoryFilters()}
             <View style={styles.resultsBlock}>
               {searchInput.trim() !== debouncedQuery || search.isPending ? (
                 <View style={styles.status}>
@@ -506,11 +612,13 @@ function BrowseShortcut({
   icon,
   label,
   accessibilityLabel = "Browse " + label.toLowerCase(),
+  expanded,
   onPress,
 }: {
-  icon: "office-building-outline" | "hops" | "terrain";
+  icon: "office-building-outline" | "hops" | "image-filter-hdr-outline";
   label: string;
   accessibilityLabel?: string;
+  expanded?: boolean;
   onPress: () => void;
 }) {
   const { colors } = useTheme();
@@ -518,12 +626,15 @@ function BrowseShortcut({
     <Pressable
       accessibilityRole="button"
       accessibilityLabel={accessibilityLabel}
+      accessibilityState={
+        expanded === undefined ? undefined : { expanded, selected: expanded }
+      }
       onPress={onPress}
       style={({ pressed }) => [
         styles.shortcut,
         {
-          backgroundColor: colors.surface,
-          borderColor: colors.borderMuted,
+          backgroundColor: expanded ? colors.highlight : colors.surface,
+          borderColor: expanded ? colors.accentEarnedLine : colors.borderMuted,
           opacity: pressed ? 0.78 : 1,
         },
       ]}
@@ -531,11 +642,11 @@ function BrowseShortcut({
       <MaterialCommunityIcons
         name={icon}
         color={colors.accentEarnedLine}
-        size={30}
+        size={34}
       />
       <AppText
         variant="bodySmall"
-        color="title"
+        color={expanded ? "highlightText" : "title"}
         weight="semibold"
         align="center"
         style={styles.shortcutLabel}
@@ -546,7 +657,7 @@ function BrowseShortcut({
   );
 }
 
-function BreweryShelfRow({
+function BreweryList({
   breweries,
   onBreweryPress,
 }: {
@@ -557,53 +668,52 @@ function BreweryShelfRow({
   return (
     <>
       <SectionHeading>Popular breweries</SectionHeading>
-      <ScrollView
-        horizontal
-        keyboardShouldPersistTaps="handled"
-        showsHorizontalScrollIndicator={false}
-        contentContainerStyle={styles.chipRow}
-      >
-        {breweries.map(({ id, name, beer_count }) =>
-          id === null ? null : (
-            <Pressable
-              key={id}
-              accessibilityRole="button"
-              accessibilityLabel={"Browse " + name}
-              onPress={() => onBreweryPress(id)}
-              style={({ pressed }) => [
-                styles.breweryCard,
-                {
-                  backgroundColor: colors.surface,
-                  borderColor: colors.borderMuted,
-                  opacity: pressed ? 0.78 : 1,
-                },
-              ]}
-            >
-              <MaterialCommunityIcons
-                name="office-building-outline"
-                color={colors.accentEarnedLine}
-                size={22}
-              />
-              <AppText variant="bodySmall" color="title" weight="semibold">
+      {breweries.map(({ id, name, beer_count }) =>
+        id === null ? null : (
+          <Pressable
+            key={id}
+            accessibilityRole="button"
+            accessibilityLabel={"Browse " + name}
+            accessibilityHint={
+              beer_count + (beer_count === 1 ? " beer" : " beers")
+            }
+            onPress={() => onBreweryPress(id)}
+            style={({ pressed }) => [
+              styles.breweryRow,
+              {
+                borderBottomColor: colors.divider,
+                opacity: pressed ? 0.78 : 1,
+              },
+            ]}
+          >
+            <View style={styles.beerCopy}>
+              <AppText variant="body" color="title" weight="semibold">
                 {name}
               </AppText>
               <AppText variant="bodySmall" color="textSecondary">
-                {beer_count} beers
+                {beer_count} {beer_count === 1 ? "beer" : "beers"}
               </AppText>
-            </Pressable>
-          ),
-        )}
-      </ScrollView>
+            </View>
+            <Ionicons
+              name="chevron-forward"
+              size={17}
+              color={colors.textSecondary}
+            />
+          </Pressable>
+        ),
+      )}
     </>
   );
 }
 
 function FilterChip({
   label,
+  accessibilityLabel,
   selected,
   onPress,
 }: {
   label: string;
+  accessibilityLabel?: string;
   selected: boolean;
   onPress: () => void;
 }) {
@@ -611,6 +721,7 @@ function FilterChip({
   return (
     <Pressable
       accessibilityRole="button"
+      accessibilityLabel={accessibilityLabel}
       accessibilityState={{ selected }}
       onPress={onPress}
       style={({ pressed }) => [
@@ -674,8 +785,8 @@ function BeerResultRow({
         <AppText
           variant="body"
           color="title"
-          weight="semibold"
-          numberOfLines={2}
+          weight="bold"
+          style={styles.beerName}
         >
           {beer.name}
         </AppText>
@@ -697,15 +808,28 @@ function BeerResultRow({
 
 function BeerArtwork({ uri }: { uri: string | null }) {
   const [imageFailed, setImageFailed] = useState(false);
-  const showRemote = uri !== null && !imageFailed;
+  const { colors } = useTheme();
   return (
-    <Image
-      accessible={false}
-      source={showRemote ? { uri } : standardPint}
-      onError={showRemote ? () => setImageFailed(true) : undefined}
-      resizeMode={showRemote ? "contain" : "cover"}
-      style={styles.beerImage}
-    />
+    <View
+      style={styles.beerArtwork}
+      accessibilityElementsHidden
+      importantForAccessibility="no-hide-descendants"
+    >
+      {uri !== null && !imageFailed ? (
+        <Image
+          source={{ uri }}
+          onError={() => setImageFailed(true)}
+          resizeMode="contain"
+          style={styles.beerImage}
+        />
+      ) : (
+        <MaterialCommunityIcons
+          name="glass-pint-outline"
+          size={46}
+          color={colors.accentEarnedLine}
+        />
+      )}
+    </View>
   );
 }
 
@@ -716,7 +840,7 @@ const styles = StyleSheet.create({
   content: { flexGrow: 1 },
   title: {
     fontFamily: Platform.select({ ios: "Georgia", android: "serif" }),
-    fontSize: 38,
+    fontSize: 42,
     marginBottom: 16,
   },
   searchBox: {
@@ -724,7 +848,7 @@ const styles = StyleSheet.create({
     borderRadius: 16,
     borderWidth: 1,
     flexDirection: "row",
-    minHeight: 52,
+    minHeight: 54,
     paddingHorizontal: 14,
   },
   searchInput: {
@@ -734,8 +858,8 @@ const styles = StyleSheet.create({
     minHeight: 50,
     paddingVertical: 9,
   },
-  section: { marginTop: 20 },
-  sectionTitle: { flexShrink: 1, fontSize: 20 },
+  section: { marginTop: 25 },
+  sectionTitle: { flexShrink: 1, fontSize: 22 },
   sectionWithAction: {
     alignItems: "center",
     flexDirection: "row",
@@ -749,12 +873,19 @@ const styles = StyleSheet.create({
     minHeight: 44,
   },
   chipRow: { gap: 8, paddingTop: 10 },
+  wrappingChips: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    gap: 8,
+    paddingTop: 10,
+  },
   chip: {
     alignItems: "center",
     borderRadius: 24,
     borderWidth: StyleSheet.hairlineWidth,
     justifyContent: "center",
     minHeight: 48,
+    maxWidth: "100%",
     paddingHorizontal: 16,
     paddingVertical: 8,
   },
@@ -771,12 +902,19 @@ const styles = StyleSheet.create({
     borderBottomWidth: StyleSheet.hairlineWidth,
     flexDirection: "row",
     gap: 12,
-    minHeight: 72,
+    minHeight: 88,
     paddingVertical: 8,
     paddingRight: 6,
   },
   beerCopy: { flex: 1, gap: 1 },
-  beerImage: { borderRadius: 5, height: 55, width: 41 },
+  beerName: { fontSize: 19, lineHeight: 24 },
+  beerArtwork: {
+    alignItems: "center",
+    justifyContent: "center",
+    width: 50,
+    height: 58,
+  },
+  beerImage: { height: "100%", width: "100%" },
   shortcuts: { flexDirection: "row", flexWrap: "wrap", gap: 10, marginTop: 10 },
   shortcut: {
     alignItems: "center",
@@ -786,18 +924,18 @@ const styles = StyleSheet.create({
     flexBasis: 85,
     gap: 4,
     justifyContent: "center",
-    minHeight: 86,
+    minHeight: 102,
     paddingHorizontal: 5,
     paddingVertical: 10,
   },
   shortcutLabel: { width: "100%" },
-  breweryCard: {
-    borderRadius: 12,
-    borderWidth: StyleSheet.hairlineWidth,
-    gap: 4,
-    minHeight: 90,
-    padding: 12,
-    width: 152,
+  breweryRow: {
+    alignItems: "center",
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    flexDirection: "row",
+    gap: 12,
+    minHeight: 58,
+    paddingVertical: 8,
   },
   status: { alignItems: "center", justifyContent: "center", minHeight: 120 },
   statusText: { marginTop: 12 },
