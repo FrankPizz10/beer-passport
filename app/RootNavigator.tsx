@@ -148,13 +148,9 @@ export default function RootNavigator() {
       <Stack.Screen name="Profile" component={ProfileScreen} />
       <Stack.Screen name="AllCollections" component={AllCollectionsScreen} />
       <Stack.Screen name="Account" component={AccountScreen} />
-      <Stack.Screen
-        name="BottomTabNavigator"
-        component={BottomTabNavigator}
-        options={{
-          header: () => <CustomHeader />,
-        }}
-      />
+      <Stack.Screen name="BottomTabNavigator" options={{ headerShown: false }}>
+        {() => <BottomTabNavigator header={CustomHeader} />}
+      </Stack.Screen>
     </Stack.Navigator>
   );
 }

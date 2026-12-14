@@ -5,7 +5,7 @@ import SearchBeers from "../search/SearchScreen";
 import NotificationsScreen from "../social/NotificationsScreen";
 import { Ionicons } from "@expo/vector-icons";
 import YourBeersScreen from "../library/YourBeersScreen";
-import { useState, useCallback } from "react";
+import { useState, useCallback, type ReactNode } from "react";
 import { auth } from "../../auth/firebase";
 import { config } from "../../Constants/env";
 import { View, Text } from "react-native";
@@ -14,7 +14,7 @@ import { useTheme } from "../../theme/ThemeProvider";
 
 const Tab = createBottomTabNavigator<RootStackParamList>();
 
-export const BottomTabNavigator = () => {
+export const BottomTabNavigator = ({ header }: { header: () => ReactNode }) => {
   const theme = useTheme();
   const [notificationCount, setNotificationCount] = useState(0);
   const [notificationIds, setNotificationIds] = useState<number[]>([]);
@@ -76,6 +76,7 @@ export const BottomTabNavigator = () => {
   return (
     <Tab.Navigator
       screenOptions={({ route }) => ({
+        header,
         tabBarActiveTintColor: theme.colors.highlight,
         tabBarInactiveTintColor: theme.colors.textSecondary,
         tabBarStyle: {
@@ -161,11 +162,7 @@ export const BottomTabNavigator = () => {
                 : "Home",
       })}
     >
-      <Tab.Screen
-        name="Home"
-        component={HomeScreen}
-        options={{ headerShown: false }}
-      />
+      <Tab.Screen name="Home" component={HomeScreen} />
       <Tab.Screen
         name="SearchBeers"
         component={SearchBeers}
@@ -174,18 +171,13 @@ export const BottomTabNavigator = () => {
       <Tab.Screen
         name="Notifications"
         component={NotificationsScreen}
-        options={{ headerShown: false }}
         listeners={{
           tabPress: () => {
             handleNotificationsPress();
           },
         }}
       />
-      <Tab.Screen
-        name="YourBeers"
-        component={YourBeersScreen}
-        options={{ headerShown: false }}
-      />
+      <Tab.Screen name="YourBeers" component={YourBeersScreen} />
     </Tab.Navigator>
   );
 };
