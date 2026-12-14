@@ -256,7 +256,9 @@ fi
 
 SIMULATOR_NAME="${IOS_SIMULATOR_NAME:-iPhone 18 Pro Max}"
 SIMULATOR_EXPLICIT="${IOS_SIMULATOR_NAME:+true}"
-DERIVED_DATA_PATH="${BEERPASSPORT_DERIVED_DATA:-${TMPDIR:-/tmp}/beerpassport-ios-simulator}"
+# Keep SwiftPM binary artifacts out of TMPDIR, which macOS may purge while
+# leaving Xcode's package-resolution metadata behind.
+DERIVED_DATA_PATH="${BEERPASSPORT_DERIVED_DATA:-$HOME/Library/Developer/Xcode/DerivedData/BeerPassport-ios-simulator}"
 swift_package_artifacts_are_complete() {
   local source_packages_path="$1/SourcePackages"
   local artifact_plist
@@ -294,6 +296,18 @@ if [[ ! -d "$WORKSPACE" ]]; then
   exit 1
 fi
 SCHEME="$(basename "$WORKSPACE" .xcworkspace)"
+
+# npm ci can move packages within node_modules, leaving CocoaPods' generated
+# source paths pointing at the previous installation.
+PODS_PROJECT="ios/Pods/Pods.xcodeproj/project.pbxproj"
+if [[ ! -f "$PODS_PROJECT" || ! -f node_modules/.package-lock.json || node_modules/.package-lock.json -nt "$PODS_PROJECT" || ios/Podfile -nt "$PODS_PROJECT" || ios/Podfile.lock -nt "$PODS_PROJECT" ]]; then
+  if ! command -v pod >/dev/null 2>&1; then
+    echo "CocoaPods is required to refresh the iOS dependencies. Install CocoaPods and retry." >&2
+    exit 1
+  fi
+  echo "Refreshing iOS Pods for the installed dependencies..."
+  (cd ios && pod install)
+fi
 
 resolve_swift_package_dependencies() {
   xcodebuild \
@@ -353,7 +367,8 @@ else
 fi
 xcrun simctl bootstatus "$SIMULATOR_ID" -b
 
-xcodebuild \
+XCODEBUILD_LOG="$(mktemp "${TMPDIR:-/tmp}/beerpassport-xcodebuild.XXXXXX")"
+if xcodebuild \
   -quiet \
   -workspace "$WORKSPACE" \
   -scheme "$SCHEME" \
@@ -363,7 +378,14 @@ xcodebuild \
   CODE_SIGNING_ALLOWED=YES \
   CODE_SIGNING_REQUIRED=NO \
   CODE_SIGN_IDENTITY=- \
-  build
+  build >"$XCODEBUILD_LOG" 2>&1; then
+  rm -f "$XCODEBUILD_LOG"
+else
+  XCODEBUILD_STATUS=$?
+  cat "$XCODEBUILD_LOG" >&2
+  rm -f "$XCODEBUILD_LOG"
+  exit "$XCODEBUILD_STATUS"
+fi
 
 APP_PATH="$DERIVED_DATA_PATH/Build/Products/Debug-iphonesimulator/${SCHEME}.app"
 if [[ ! -d "$APP_PATH" ]]; then
