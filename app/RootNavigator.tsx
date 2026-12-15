@@ -40,6 +40,7 @@ import FriendScreen from "../features/social/FriendScreen";
 import OtherUserScreen from "../features/social/OtherUserScreen";
 import { BottomTabNavigator } from "../features/home/BottomTabNavigator";
 import SearchUsersScreen from "../features/search/SearchUsersScreen";
+import NotificationsScreen from "../features/social/NotificationsScreen";
 import ProfileScreen from "../features/account/ProfileScreen";
 import AccountScreen from "../features/account/AccountScreen";
 import BreweryScreen from "../features/catalog/BreweryScreen";
@@ -142,6 +143,7 @@ export default function RootNavigator() {
       <Stack.Screen name="YourBeers" component={YourBeersScreen} />
       <Stack.Screen name="YourBadges" component={YourBadgesScreen} />
       <Stack.Screen name="Collection" component={CollectionScreen} />
+      <Stack.Screen name="Notifications" component={NotificationsScreen} />
       <Stack.Screen name="Friends" component={FriendScreen} />
       <Stack.Screen name="SearchUsers" component={SearchUsersScreen} />
       <Stack.Screen name="FriendProfile" component={OtherUserScreen} />

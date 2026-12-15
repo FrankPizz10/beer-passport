@@ -1,6 +1,8 @@
 import React, { useState, useCallback } from "react";
 import { ActivityIndicator, Pressable, ScrollView, View } from "react-native";
 import { useFocusEffect, useNavigation } from "@react-navigation/native";
+import { useQueryClient } from "@tanstack/react-query";
+import { useAuthUid } from "../../api/auth";
 import { SafeAreaView } from "react-native-safe-area-context";
 import {
   fetchNotifications,
@@ -13,6 +15,8 @@ import { NotificationType, type Notification } from "../../types/models";
 import type { NotificationsProps } from "../../app/navigationTypes";
 import { useTheme } from "../../theme/ThemeProvider";
 
+import { markNotificationsViewed, notificationKeys } from "./notificationHooks";
+
 type NotificationState =
   | { status: "loading" }
   | { status: "error" }
@@ -21,6 +25,8 @@ type NotificationState =
 const NotificationsScreen = (props: NotificationsProps) => {
   const navigation = useNavigation<(typeof props)["navigation"]>();
   const theme = useTheme();
+  const uid = useAuthUid();
+  const queryClient = useQueryClient();
   const [notificationState, setNotificationState] = useState<NotificationState>(
     { status: "loading" },
   );
@@ -30,11 +36,25 @@ const NotificationsScreen = (props: NotificationsProps) => {
     try {
       const data = await fetchNotifications();
       setNotificationState({ status: "loaded", notifications: data });
+      const unreadIds = data
+        .filter(({ viewed }) => viewed === false)
+        .map(({ id }) => id);
+      if (uid && unreadIds.length > 0) {
+        void markNotificationsViewed(unreadIds)
+          .then(() =>
+            queryClient.invalidateQueries({
+              queryKey: notificationKeys.unread(uid),
+            }),
+          )
+          .catch(() => {
+            // Keep the unread badge server-backed if marking viewed fails.
+          });
+      }
     } catch (error) {
       console.log(error);
       setNotificationState({ status: "error" });
     }
-  }, []);
+  }, [queryClient, uid]);
 
   useFocusEffect(
     useCallback(() => {
@@ -60,7 +80,10 @@ const NotificationsScreen = (props: NotificationsProps) => {
   };
 
   return (
-    <SafeAreaView style={{ flex: 1, backgroundColor: theme.colors.background }}>
+    <SafeAreaView
+      edges={["left", "right", "bottom"]}
+      style={{ flex: 1, backgroundColor: theme.colors.background }}
+    >
       <ScrollView
         contentContainerStyle={{
           paddingHorizontal: theme.spacing.xxxl,

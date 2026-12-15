@@ -33,6 +33,37 @@ afterEach(cleanup);
 
 const mockAuthState: { emailVerified: boolean } = { emailVerified: true };
 
+const mockNavigate = jest.fn();
+const mockCollections = {
+  data: [] as { id: number }[],
+  isError: false,
+  isPending: false,
+  refetch: jest.fn(),
+};
+const mockBadges = {
+  data: [] as {
+    id: string;
+    earned: boolean;
+    progress: number;
+    collection: { id: number; name: string };
+  }[],
+  isError: false,
+  isPending: false,
+  refetch: jest.fn(),
+};
+jest.mock("../../features/collections/hooks", () => ({
+  useCollections: () => mockCollections,
+}));
+jest.mock("../../features/library/useYourBadges", () => ({
+  useYourBadges: () => mockBadges,
+}));
+
+const mockUnread = { unViewedCount: 0 };
+
+jest.mock("../../features/social/notificationHooks", () => ({
+  useUnreadNotifications: () => ({ data: mockUnread }),
+}));
+
 const mockQueryClient = {
   invalidateQueries: jest.fn(),
 };
@@ -104,10 +135,12 @@ jest.mock("firebase/auth", () => ({
 // Jest environment; the glyphs are irrelevant to this behavior.
 jest.mock("@expo/vector-icons", () => ({
   Ionicons: () => null,
+  MaterialCommunityIcons: () => null,
 }));
 
 jest.mock("@react-navigation/native", () => ({
-  useNavigation: () => ({ navigate: jest.fn() }),
+  useIsFocused: () => true,
+  useNavigation: () => ({ navigate: mockNavigate }),
   // Focus-driven count loading is not under test here.
   useFocusEffect: () => {},
 }));
@@ -119,13 +152,19 @@ const props = {
 
 beforeEach(() => {
   mockAuthState.emailVerified = true;
+  mockUnread.unViewedCount = 0;
+  mockNavigate.mockClear();
+  mockSummary.data = { triedCount: 3, likedCount: 1, badgeCount: 0 };
+  mockBadges.data = [];
+  mockBadges.isError = false;
+  mockCollections.data = [];
 });
 
 describe("HomeScreen email verification modal", () => {
   it("never shows the modal to a user whose email is verified", async () => {
     mockAuthState.emailVerified = true;
     const screen = await render(<HomeScreen {...props} />);
-    expect(await screen.findByText(/Hello, frank/)).toBeTruthy();
+    expect(await screen.findByText("Welcome back!")).toBeTruthy();
     expect(screen.queryByText("Keep your account safe")).toBeNull();
   });
 
@@ -137,4 +176,114 @@ describe("HomeScreen email verification modal", () => {
     await user.press(screen.getByLabelText("Dismiss email verification"));
     expect(screen.queryByText("Keep your account safe")).toBeNull();
   });
+});
+
+it("shows the unread count and opens the existing Updates route from Home", async () => {
+  mockUnread.unViewedCount = 3;
+  const screen = await render(<HomeScreen {...props} />);
+
+  expect(mockNavigate).not.toHaveBeenCalled();
+  await userEvent
+    .setup()
+    .press(screen.getByLabelText("Open notifications, 3 unread"));
+  expect(mockNavigate).toHaveBeenCalledWith("Notifications");
+});
+
+it("continues the most-complete available unfinished collection and shows only earned stamps", async () => {
+  mockCollections.data = [{ id: 1 }, { id: 2 }, { id: 3 }];
+  mockBadges.data = [
+    {
+      id: "a",
+      earned: false,
+      progress: 0.5,
+      collection: { id: 2, name: "Later tie" },
+    },
+    {
+      id: "b",
+      earned: false,
+      progress: 0.5,
+      collection: { id: 1, name: "Harbor trail" },
+    },
+    {
+      id: "c",
+      earned: true,
+      progress: 1,
+      collection: { id: 3, name: "Coastal tour" },
+    },
+    {
+      id: "d",
+      earned: false,
+      progress: 0.95,
+      collection: { id: 4, name: "Unavailable" },
+    },
+  ];
+  const screen = await render(<HomeScreen {...props} />);
+  expect(screen.getByText("50% complete")).toBeTruthy();
+  expect(screen.getByText("Coastal tour")).toBeTruthy();
+  expect(screen.queryByText("Unavailable")).toBeNull();
+  expect(screen.queryByLabelText("View earned Harbor trail badge")).toBeNull();
+  await userEvent
+    .setup()
+    .press(screen.getByLabelText("Continue Harbor trail, 50% complete"));
+  expect(mockNavigate).toHaveBeenCalledWith("Collection", { collection_id: 1 });
+});
+
+it("offers collections and explains stamps when no progress exists", async () => {
+  const screen = await render(<HomeScreen {...props} />);
+  expect(screen.getByText("Your first stamp awaits")).toBeTruthy();
+  expect(screen.getByText("Find your next collection.")).toBeTruthy();
+  await userEvent.setup().press(screen.getByLabelText("Explore collections"));
+  expect(mockNavigate).toHaveBeenCalledWith("AllCollections");
+});
+
+it("shows a retry when collection progress is unavailable", async () => {
+  mockBadges.isError = true;
+  const screen = await render(<HomeScreen {...props} />);
+  expect(screen.getByText("Collection progress couldn’t load.")).toBeTruthy();
+  await userEvent
+    .setup()
+    .press(screen.getByRole("button", { name: "Retry collection progress" }));
+  expect(mockBadges.refetch).toHaveBeenCalled();
+});
+
+it("opens Discover and keeps the profile route reachable from the hero", async () => {
+  const screen = await render(<HomeScreen {...props} />);
+  const user = userEvent.setup();
+  await user.press(screen.getByLabelText("Discover beer"));
+  expect(mockNavigate).toHaveBeenCalledWith("SearchBeers");
+  await user.press(screen.getByLabelText("Open your profile"));
+  expect(mockNavigate).toHaveBeenCalledWith("Profile");
+});
+
+it("uses onboarding copy for a new passport with no activity", async () => {
+  mockSummary.data = { triedCount: 0, likedCount: 0, badgeCount: 0 };
+  const screen = await render(<HomeScreen {...props} />);
+  expect(
+    screen.getByText("Find a collection to start your passport."),
+  ).toBeTruthy();
+  expect(screen.queryByText("Find your next collection.")).toBeNull();
+});
+
+it("keeps Passport, Friends and Badges reachable from Home", async () => {
+  const screen = await render(<HomeScreen {...props} />);
+  const user = userEvent.setup();
+  for (const [label, route] of [
+    ["Tried & favorites", "YourBeers"],
+    ["Friends", "Friends"],
+    ["Badges", "YourBadges"],
+  ]) {
+    await user.press(screen.getByText(label));
+    expect(mockNavigate).toHaveBeenLastCalledWith(route);
+  }
+});
+
+it("confirms when an email verification request is sent", async () => {
+  mockAuthState.emailVerified = false;
+  const screen = await render(<HomeScreen {...props} />);
+  await userEvent
+    .setup()
+    .press(screen.getByLabelText("Send an account verification email"));
+  expect(
+    await screen.findByText("Check your inbox for the verification link."),
+  ).toBeTruthy();
 });
