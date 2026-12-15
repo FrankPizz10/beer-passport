@@ -7,13 +7,24 @@ import {
   jest,
 } from "@jest/globals";
 import React from "react";
-import { act, cleanup, render, userEvent } from "@testing-library/react-native";
+import {
+  act,
+  cleanup,
+  fireEvent,
+  render,
+  userEvent,
+} from "@testing-library/react-native";
 import { ApiError } from "../../api/errors";
 import type { BeerProps } from "../../app/navigationTypes";
 import BeerScreen from "../../features/catalog/BeerScreen";
 import { ThemeProvider } from "../../theme/ThemeProvider";
 
-const mockBeer = { id: 17, name: "Harbor Ale", abv: 0 };
+const mockBeer = {
+  id: 17,
+  name: "Harbor Ale",
+  abv: 0,
+  descript: "A bright pale ale.",
+};
 type UserBeer = { id: number; liked: boolean };
 type TriedInput = { beerId: number; liked: boolean; collectionId?: number };
 
@@ -327,5 +338,47 @@ describe("BeerScreen beverage actions", () => {
         disabled: false,
       }),
     ).toBeTruthy();
+  });
+});
+
+describe("BeerScreen description", () => {
+  it("only offers expansion after the full description wraps beyond four lines", async () => {
+    const screen = await renderBeer();
+    const user = userEvent.setup();
+    const text = mockBeer.descript;
+    const measurement = screen
+      .getAllByText(text, { includeHiddenElements: true })
+      .find(({ props }) => props.onTextLayout)!;
+    const measure = (lineCount: number) =>
+      fireEvent(measurement, "textLayout", {
+        nativeEvent: { lines: Array.from({ length: lineCount }, () => ({})) },
+      });
+
+    await measure(4);
+    expect(screen.queryByRole("button", { name: "Read more" })).toBeNull();
+    expect(screen.getByText(text).props.numberOfLines).toBe(4);
+
+    await measure(5);
+    await user.press(
+      screen.getByRole("button", { name: "Read more", expanded: false }),
+    );
+    expect(screen.getByText(text).props.numberOfLines).toBeUndefined();
+    await user.press(
+      screen.getByRole("button", { name: "Show less", expanded: true }),
+    );
+    expect(screen.getByText(text).props.numberOfLines).toBe(4);
+
+    await user.press(screen.getByRole("button", { name: "Read more" }));
+    mockBeerQuery.data = { ...mockBeer, id: 18, name: "Second Ale" };
+    await screen.rerender(
+      <ThemeProvider appearance="light">
+        <BeerScreen
+          {...props}
+          route={{ ...props.route, key: "Beer-18", params: { beer_id: 18 } }}
+        />
+      </ThemeProvider>,
+    );
+    expect(screen.getByText(text).props.numberOfLines).toBe(4);
+    expect(screen.queryByRole("button", { name: "Show less" })).toBeNull();
   });
 });

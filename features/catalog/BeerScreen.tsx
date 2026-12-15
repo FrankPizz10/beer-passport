@@ -3,6 +3,7 @@ import {
   ActivityIndicator,
   Image,
   Platform,
+  Pressable,
   ScrollView,
   Share,
   StyleSheet,
@@ -291,10 +292,11 @@ function BeerDetail({ navigation, route }: BeerProps) {
               {beer.abv != null ? (
                 <DetailRow icon="water" label={`${beer.abv}% ABV`} />
               ) : null}
-              {!!beer.descript && (
-                <AppText variant="bodySmall" style={styles.description}>
-                  {beer.descript}
-                </AppText>
+              {beer.descript && (
+                <BeerDescription
+                  key={beer.descript}
+                  description={beer.descript}
+                />
               )}
               {collectionNames.length > 0 && (
                 <AppText color="textSecondary" style={styles.collections}>
@@ -444,6 +446,48 @@ function BeerDetail({ navigation, route }: BeerProps) {
   );
 }
 
+function BeerDescription({ description }: { description: string }) {
+  const [overflows, setOverflows] = useState(false);
+  const [expanded, setExpanded] = useState(false);
+
+  return (
+    <View style={styles.description}>
+      <View
+        style={styles.descriptionMeasurement}
+        pointerEvents="none"
+        accessibilityElementsHidden
+        importantForAccessibility="no-hide-descendants"
+      >
+        <AppText
+          variant="bodySmall"
+          onTextLayout={({ nativeEvent }) => {
+            const exceedsLimit = nativeEvent.lines.length > 4;
+            setOverflows(exceedsLimit);
+            if (!exceedsLimit) setExpanded(false);
+          }}
+        >
+          {description}
+        </AppText>
+      </View>
+      <AppText variant="bodySmall" numberOfLines={expanded ? undefined : 4}>
+        {description}
+      </AppText>
+      {overflows && (
+        <Pressable
+          accessibilityRole="button"
+          accessibilityState={{ expanded }}
+          onPress={() => setExpanded((previous) => !previous)}
+          style={styles.descriptionToggle}
+        >
+          <AppText variant="bodySmall" weight="semibold" color="title">
+            {expanded ? "Show less" : "Read more"}
+          </AppText>
+        </Pressable>
+      )}
+    </View>
+  );
+}
+
 function CoastArtwork({ showPint = false }: { showPint?: boolean }) {
   const theme = useTheme();
   const { width } = useWindowDimensions();
@@ -574,6 +618,17 @@ const styles = StyleSheet.create({
   },
   detailText: { flex: 1 },
   description: { marginTop: 12 },
+  descriptionMeasurement: {
+    position: "absolute",
+    left: 0,
+    right: 0,
+    opacity: 0,
+  },
+  descriptionToggle: {
+    alignSelf: "flex-start",
+    minHeight: 48,
+    justifyContent: "center",
+  },
   collections: { marginTop: 8 },
   statusContainer: { alignItems: "center", gap: 8 },
   actions: { gap: 12, paddingHorizontal: 20, paddingTop: 20 },
