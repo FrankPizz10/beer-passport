@@ -34,6 +34,7 @@ interface AppTextProps {
   accessibilityLabel?: string;
   maxFontSizeMultiplier?: number;
   numberOfLines?: number;
+  onTextLayout?: React.ComponentProps<typeof Text>["onTextLayout"];
   children: ReactNode;
 }
 
@@ -47,6 +48,7 @@ export function AppText({
   accessibilityLabel,
   maxFontSizeMultiplier,
   numberOfLines,
+  onTextLayout,
   children,
 }: AppTextProps) {
   const theme = useTheme();
@@ -106,6 +108,7 @@ export function AppText({
       accessibilityLabel={accessibilityLabel}
       maxFontSizeMultiplier={maxFontSizeMultiplier}
       numberOfLines={numberOfLines}
+      onTextLayout={onTextLayout}
     >
       {children}
     </Text>

@@ -7,7 +7,12 @@
  * scoped by the signed-in Firebase UID and are disabled when signed out,
  * so an authenticated query can never fire without a session.
  */
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import {
+  useIsMutating,
+  useMutation,
+  useQuery,
+  useQueryClient,
+} from "@tanstack/react-query";
 import { api } from "../../api";
 import { useAuthUid } from "../../api/auth";
 import { analytics } from "../../analytics";
@@ -52,6 +57,17 @@ export function useUserBeer(beerId: number) {
   });
 }
 
+/** Track a write across Beer screen instances, including re-entry while saving. */
+export function useUserBeerWritePending(beerId: number) {
+  const uid = useAuthUid() ?? SIGNED_OUT_UID;
+  return (
+    useIsMutating({
+      mutationKey: userKeys.userBeer(uid, beerId),
+      exact: true,
+    }) > 0
+  );
+}
+
 /**
  * The Tried/Liked logging mutation (POST /api/userbeers/ upsert).
  * Optimistic behavior and invalidation follow the policy documented in
@@ -65,12 +81,13 @@ export function useUserBeer(beerId: number) {
  * parameter carries the source only — never the beer, the user, or
  * the row.
  */
-export function useSetUserBeer() {
+export function useSetUserBeer(beerId: number) {
   const queryClient = useQueryClient();
   const uid = useAuthUid() ?? SIGNED_OUT_UID;
   const options = setUserBeerMutationOptions(beersApi, queryClient, uid);
   return useMutation({
     ...options,
+    mutationKey: userKeys.userBeer(uid, beerId),
     onSuccess: (data, input) => {
       options.onSuccess(data, input);
       analytics.log("beer_logged", { source: "beer_screen" });
@@ -83,12 +100,13 @@ export function useSetUserBeer() {
  * rule as above — `beer_unlogged` fires only on server-confirmed
  * success.
  */
-export function useRemoveUserBeer() {
+export function useRemoveUserBeer(beerId: number) {
   const queryClient = useQueryClient();
   const uid = useAuthUid() ?? SIGNED_OUT_UID;
   const options = removeUserBeerMutationOptions(beersApi, queryClient, uid);
   return useMutation({
     ...options,
+    mutationKey: userKeys.userBeer(uid, beerId),
     onSuccess: () => {
       analytics.log("beer_unlogged", { source: "beer_screen" });
     },

@@ -15,7 +15,10 @@ import {
 import { SafeAreaView } from "react-native-safe-area-context";
 import { Ionicons, MaterialCommunityIcons } from "@expo/vector-icons";
 import { useIsFocused, useNavigation } from "@react-navigation/native";
-import type { SearchBeersProps } from "../../app/navigationTypes";
+import type {
+  BottomTabNaviagtorProps,
+  SearchBeersProps,
+} from "../../app/navigationTypes";
 import { AppText } from "../../components/AppText";
 import { Button } from "../../components/Button";
 import { Card } from "../../components/Card";
@@ -82,6 +85,7 @@ const SearchScreen = (props: SearchBeersProps) => {
   const navigation = useNavigation<(typeof props)["navigation"]>();
   const theme = useTheme();
   const isFocused = useIsFocused();
+  const stack = navigation.getParent<BottomTabNaviagtorProps["navigation"]>();
   const browse = useDiscoveryBrowse();
   const [searchInput, setSearchInput] = useState("");
   const [debouncedQuery, setDebouncedQuery] = useState("");
@@ -93,6 +97,7 @@ const SearchScreen = (props: SearchBeersProps) => {
   const pendingReveal = useRef<BrowseSection | undefined>(undefined);
   const viewportHeight = useRef(0);
   const scrollOffset = useRef(0);
+  const returnScrollOffset = useRef<number | undefined>(undefined);
   const searchWasEmptyRef = useRef(true);
   const search = useDiscoverySearch(debouncedQuery, { categoryId, styleId });
   const shelves = browse.data?.shelves ?? [];
@@ -135,8 +140,27 @@ const SearchScreen = (props: SearchBeersProps) => {
     }
   }, [searchInput]);
 
-  const openBeer = (beerId: number) =>
+  useEffect(() => {
+    if (!isFocused && stack && !stack.isFocused()) {
+      returnScrollOffset.current ??= scrollOffset.current;
+    }
+  }, [isFocused, stack]);
+
+  useEffect(() => {
+    // Restore once the native stack has finished uncovering the tab.
+    return stack?.addListener("transitionEnd", ({ data }) => {
+      if (data.closing || !navigation.isFocused()) return;
+      const offset = returnScrollOffset.current;
+      if (offset === undefined) return;
+      returnScrollOffset.current = undefined;
+      scrollRef.current?.scrollTo({ y: offset, animated: false });
+    });
+  }, [navigation, stack]);
+
+  const openBeer = (beerId: number) => {
+    returnScrollOffset.current = scrollOffset.current;
     navigation.navigate("Beer", { beer_id: beerId });
+  };
   const openBrewery = (breweryId: number) =>
     navigation.navigate("Brewery", { brewery_id: breweryId });
   const clearSearch = () => {
@@ -246,7 +270,7 @@ const SearchScreen = (props: SearchBeersProps) => {
           viewportHeight.current = nativeEvent.layout.height;
         }}
         onScroll={({ nativeEvent }) => {
-          scrollOffset.current = nativeEvent.contentOffset.y;
+          if (isFocused) scrollOffset.current = nativeEvent.contentOffset.y;
         }}
         scrollEventThrottle={16}
         keyboardDismissMode="on-drag"
