@@ -154,6 +154,7 @@ beforeEach(() => {
   mockAuthState.emailVerified = true;
   mockUnread.unViewedCount = 0;
   mockNavigate.mockClear();
+  mockSummary.data = { triedCount: 3, likedCount: 1, badgeCount: 0 };
   mockBadges.data = [];
   mockBadges.isError = false;
   mockCollections.data = [];
@@ -230,6 +231,7 @@ it("continues the most-complete available unfinished collection and shows only e
 it("offers collections and explains stamps when no progress exists", async () => {
   const screen = await render(<HomeScreen {...props} />);
   expect(screen.getByText("Your first stamp awaits")).toBeTruthy();
+  expect(screen.getByText("Find your next collection.")).toBeTruthy();
   await userEvent.setup().press(screen.getByLabelText("Explore collections"));
   expect(mockNavigate).toHaveBeenCalledWith("AllCollections");
 });
@@ -251,4 +253,37 @@ it("opens Discover and keeps the profile route reachable from the hero", async (
   expect(mockNavigate).toHaveBeenCalledWith("SearchBeers");
   await user.press(screen.getByLabelText("Open your profile"));
   expect(mockNavigate).toHaveBeenCalledWith("Profile");
+});
+
+it("uses onboarding copy for a new passport with no activity", async () => {
+  mockSummary.data = { triedCount: 0, likedCount: 0, badgeCount: 0 };
+  const screen = await render(<HomeScreen {...props} />);
+  expect(
+    screen.getByText("Find a collection to start your passport."),
+  ).toBeTruthy();
+  expect(screen.queryByText("Find your next collection.")).toBeNull();
+});
+
+it("keeps Passport, Friends and Badges reachable from Home", async () => {
+  const screen = await render(<HomeScreen {...props} />);
+  const user = userEvent.setup();
+  for (const [label, route] of [
+    ["Tried & favorites", "YourBeers"],
+    ["Friends", "Friends"],
+    ["Badges", "YourBadges"],
+  ]) {
+    await user.press(screen.getByText(label));
+    expect(mockNavigate).toHaveBeenLastCalledWith(route);
+  }
+});
+
+it("confirms when an email verification request is sent", async () => {
+  mockAuthState.emailVerified = false;
+  const screen = await render(<HomeScreen {...props} />);
+  await userEvent
+    .setup()
+    .press(screen.getByLabelText("Send an account verification email"));
+  expect(
+    await screen.findByText("Check your inbox for the verification link."),
+  ).toBeTruthy();
 });

@@ -255,6 +255,13 @@ const HomeScreen = (props: HomeProps) => {
           style={[styles.content, { backgroundColor: theme.colors.background }]}
         >
           <HomePassportHighlights
+            hasEmptyPassport={Boolean(
+              summary.data &&
+              !summary.isError &&
+              triedCount === 0 &&
+              likedCount === 0 &&
+              badgeCount === 0,
+            )}
             openCollection={(id) =>
               navigation.navigate("Collection", { collection_id: id })
             }

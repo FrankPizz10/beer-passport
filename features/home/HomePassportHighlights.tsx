@@ -16,10 +16,12 @@ import { useCollections } from "../collections/hooks";
 import { useYourBadges } from "../library/useYourBadges";
 
 export function HomePassportHighlights({
+  hasEmptyPassport,
   openCollection,
   exploreCollections,
   openBadges,
 }: {
+  hasEmptyPassport: boolean;
   openCollection: (id: number) => void;
   exploreCollections: () => void;
   openBadges: () => void;
@@ -32,6 +34,9 @@ export function HomePassportHighlights({
   );
   const rows = badges.data ?? [];
   const earned = rows.filter((badge) => badge.earned);
+  const showOnboarding =
+    hasEmptyPassport &&
+    !rows.some((badge) => badge.earned || badge.progress > 0);
   // Prefer the collection closest to completion. Use the collection ID
   // to break ties so server ordering changes do not shuffle the card.
   const next = rows
@@ -111,7 +116,9 @@ export function HomePassportHighlights({
               <AppText variant="bodySmall" color="textSecondary">
                 {next
                   ? next.collection.name
-                  : "Find a collection to start your passport."}
+                  : showOnboarding
+                    ? "Find a collection to start your passport."
+                    : "Find your next collection."}
               </AppText>
               {next && (
                 <>
