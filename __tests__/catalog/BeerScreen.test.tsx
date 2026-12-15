@@ -7,52 +7,43 @@ import {
   jest,
 } from "@jest/globals";
 import React from "react";
-import { cleanup, render, userEvent } from "@testing-library/react-native";
+import { act, cleanup, render, userEvent } from "@testing-library/react-native";
+import { ApiError } from "../../api/errors";
 import type { BeerProps } from "../../app/navigationTypes";
 import BeerScreen from "../../features/catalog/BeerScreen";
 import { ThemeProvider } from "../../theme/ThemeProvider";
 
-const mockBeer = {
-  id: 17,
-  name: "Harbor Ale",
-  brewery_id: null,
-  cat_id: null,
-  style_id: null,
-  abv: null,
-  descript: null,
-};
-const mockUserBeerState: { data: null | { id: number; liked: boolean } } = {
-  data: null,
-};
+const mockBeer = { id: 17, name: "Harbor Ale", abv: 0 };
+type UserBeer = { id: number; liked: boolean };
 type TriedInput = { beerId: number; liked: boolean; collectionId?: number };
-type MutationCallbacks = {
-  onSuccess?: (
-    data: { id: number; liked: boolean },
-    variables: TriedInput,
-    onMutateResult: unknown,
-    context: unknown,
-  ) => void;
-};
-const mockSetUserBeer = {
+
+const mockBeerQuery = {
+  data: mockBeer as typeof mockBeer | undefined,
   isPending: false,
-  error: null,
-  mutate: jest.fn((_input: TriedInput, _callbacks?: MutationCallbacks) => {}),
+  isError: false,
+  isPaused: false,
+  isFetching: false,
+  error: null as ApiError | null,
+  refetch: jest.fn(),
 };
+const mockUserBeerQuery = {
+  data: null as UserBeer | null | undefined,
+  isSuccess: true,
+  isError: false,
+  isPaused: false,
+  isFetching: false,
+  refetch: jest.fn(),
+};
+const mockSave = jest.fn<(input: TriedInput) => Promise<UserBeer>>();
+const mockRemove = jest.fn<(beerId: number) => Promise<void>>();
+const mockWritePending = jest.fn(() => false);
 
 jest.mock("../../features/beers/hooks", () => ({
-  useBeer: () => ({ data: mockBeer, isPending: false, isError: false }),
-  useUserBeer: () => ({
-    data: mockUserBeerState.data,
-    isLoading: false,
-    isError: false,
-    refetch: jest.fn(),
-  }),
-  useSetUserBeer: () => mockSetUserBeer,
-  useRemoveUserBeer: () => ({
-    isPending: false,
-    error: null,
-    mutate: jest.fn(),
-  }),
+  useBeer: () => mockBeerQuery,
+  useUserBeer: () => mockUserBeerQuery,
+  useUserBeerWritePending: () => mockWritePending(),
+  useSetUserBeer: () => ({ mutateAsync: mockSave }),
+  useRemoveUserBeer: () => ({ mutateAsync: mockRemove }),
 }));
 
 jest.mock("../../api/legacyRequests", () => ({
@@ -61,22 +52,25 @@ jest.mock("../../api/legacyRequests", () => ({
 }));
 
 jest.mock("@expo/vector-icons", () => ({
-  Entypo: () => null,
   Ionicons: () => null,
+  MaterialCommunityIcons: () => null,
 }));
-
-jest.mock("@expo/vector-icons/MaterialIcons", () => ({
-  __esModule: true,
-  default: () => null,
-}));
-
-afterEach(cleanup);
 
 const mockNavigate = jest.fn();
 const mockGoBack = jest.fn();
+const mockReplace = jest.fn();
+const mockCanGoBack = jest.fn(() => true);
+const mockGetState = jest.fn<() => { index: number; routes: unknown[] }>();
+const beerRoute = { key: "Beer-17", name: "Beer", params: { beer_id: 17 } };
 const props = {
-  navigation: { navigate: mockNavigate, goBack: mockGoBack },
-  route: { key: "Beer-17", name: "Beer", params: { beer_id: 17 } },
+  navigation: {
+    navigate: mockNavigate,
+    goBack: mockGoBack,
+    replace: mockReplace,
+    canGoBack: mockCanGoBack,
+    getState: mockGetState,
+  },
+  route: beerRoute,
 } as unknown as BeerProps;
 
 function renderBeer() {
@@ -88,39 +82,250 @@ function renderBeer() {
 }
 
 beforeEach(() => {
-  mockUserBeerState.data = null;
-  mockSetUserBeer.mutate.mockReset();
+  jest.clearAllMocks();
+  mockSave.mockReset();
+  mockRemove.mockReset();
+  mockWritePending.mockReturnValue(false);
+  mockCanGoBack.mockReturnValue(true);
+  mockGetState.mockReturnValue({
+    index: 1,
+    routes: [
+      {
+        name: "BottomTabNavigator",
+        state: {
+          index: 1,
+          routes: [{ name: "Home" }, { name: "SearchBeers" }],
+        },
+      },
+      beerRoute,
+    ],
+  });
+  Object.assign(mockBeerQuery, {
+    data: mockBeer,
+    isPending: false,
+    isError: false,
+    isPaused: false,
+    isFetching: false,
+    error: null,
+  });
+  Object.assign(mockUserBeerQuery, {
+    data: null,
+    isSuccess: true,
+    isError: false,
+    isPaused: false,
+    isFetching: false,
+  });
 });
 
-describe("BeerScreen tried-save confirmation", () => {
-  it("shows Passport confirmation only after the server confirms the Tried save", async () => {
-    const screen = await renderBeer();
-    expect(screen.queryByText("Saved to your Passport")).toBeNull();
+afterEach(cleanup);
 
-    mockSetUserBeer.mutate.mockImplementation((_input, callbacks) => {
-      const row = { id: 91, liked: false };
-      mockUserBeerState.data = row;
-      callbacks?.onSuccess?.(
-        row,
-        { beerId: 17, liked: false },
-        undefined,
-        undefined,
-      );
+describe("BeerScreen recovery", () => {
+  it("retries the beer read and returns through the existing Discover stack", async () => {
+    Object.assign(mockBeerQuery, {
+      data: undefined,
+      isError: true,
+      error: new ApiError("network", "Offline"),
     });
-    await userEvent.setup().press(screen.getByLabelText("Mark beer as tried"));
+    const screen = await renderBeer();
+    const user = userEvent.setup();
+    expect(screen.getByText("We couldn’t load this beer")).toBeTruthy();
+    expect(
+      screen.getByText("Check your connection, then try again."),
+    ).toBeTruthy();
 
-    expect(await screen.findByText("Saved to your Passport")).toBeTruthy();
-    expect(screen.getByText("Harbor Ale is now in Tried.")).toBeTruthy();
+    await user.press(
+      screen.getByRole("button", { name: "Retry loading beer" }),
+    );
+    expect(mockBeerQuery.refetch).toHaveBeenCalledWith({
+      cancelRefetch: false,
+    });
+    expect(mockUserBeerQuery.refetch).not.toHaveBeenCalled();
+    await user.press(
+      screen.getAllByRole("button", { name: "Back to Discover" })[1]!,
+    );
+    expect(mockGoBack).toHaveBeenCalledTimes(1);
+    expect(mockNavigate).not.toHaveBeenCalled();
+  });
+
+  it("can leave during loading and uses the source screen label", async () => {
+    Object.assign(mockBeerQuery, { data: undefined, isPending: true });
+    mockGetState.mockReturnValue({
+      index: 1,
+      routes: [{ key: "Brewery-4", name: "Brewery" }, beerRoute],
+    });
+    const screen = await renderBeer();
+    expect(screen.getByText("Loading beer…")).toBeTruthy();
     await userEvent
       .setup()
-      .press(screen.getByLabelText("Continue discovering beers"));
+      .press(screen.getByRole("button", { name: "Back to brewery" }));
     expect(mockGoBack).toHaveBeenCalledTimes(1);
   });
 
-  it("does not show Passport confirmation when the save has no success response", async () => {
+  it("returns to Home when a standalone detail route has no history", async () => {
+    mockCanGoBack.mockReturnValue(false);
+    mockGetState.mockReturnValue({ index: 0, routes: [beerRoute] });
     const screen = await renderBeer();
-    await userEvent.setup().press(screen.getByLabelText("Mark beer as tried"));
+    await userEvent
+      .setup()
+      .press(screen.getByRole("button", { name: "Back to Home" }));
+    expect(mockReplace).toHaveBeenCalledWith("BottomTabNavigator");
+    expect(mockGoBack).not.toHaveBeenCalled();
+  });
+});
 
+describe("BeerScreen beverage actions", () => {
+  it.each(["loading", "failed"])(
+    "blocks writes when user status is %s",
+    async (status) => {
+      Object.assign(mockUserBeerQuery, {
+        data: status === "failed" ? { id: 91, liked: true } : undefined,
+        isSuccess: false,
+        isError: status === "failed",
+        isFetching: status === "loading",
+      });
+      const screen = await renderBeer();
+      const user = userEvent.setup();
+      const tried = screen.getByRole("button", {
+        name: "Mark beer as tried",
+        disabled: true,
+      });
+      const like = screen.getByRole("button", {
+        name: "Like beer",
+        disabled: true,
+      });
+      expect(
+        screen.getByRole("button", { name: "Share beer", disabled: false }),
+      ).toBeTruthy();
+      await user.press(tried);
+      await user.press(like);
+      expect(mockSave).not.toHaveBeenCalled();
+      expect(mockRemove).not.toHaveBeenCalled();
+      if (status === "failed") {
+        await user.press(
+          screen.getByRole("button", {
+            name: "Retry loading tried and liked status",
+          }),
+        );
+        expect(mockUserBeerQuery.refetch).toHaveBeenCalledWith({
+          cancelRefetch: false,
+        });
+      }
+    },
+  );
+
+  it("allows first-time logging after a confirmed empty result and waits for save confirmation", async () => {
+    const screen = await renderBeer();
+    expect(screen.getByText("0% ABV")).toBeTruthy();
     expect(screen.queryByText("Saved to your Passport")).toBeNull();
+
+    let resolveSave!: (row: UserBeer) => void;
+    mockSave.mockImplementation(
+      () =>
+        new Promise((resolve) => {
+          resolveSave = resolve;
+        }),
+    );
+    await userEvent
+      .setup()
+      .press(screen.getByRole("button", { name: "Mark beer as tried" }));
+
+    expect(mockSave).toHaveBeenCalledWith({
+      beerId: 17,
+      liked: false,
+      collectionId: undefined,
+    });
+    expect(screen.queryByText("Saved to your Passport")).toBeNull();
+
+    await act(() => {
+      mockUserBeerQuery.data = { id: 91, liked: false };
+      resolveSave(mockUserBeerQuery.data);
+    });
+    expect(screen.getByText("Saved to your Passport")).toBeTruthy();
+    expect(screen.getByText("Harbor Ale is now in Tried.")).toBeTruthy();
+    await userEvent
+      .setup()
+      .press(
+        screen.getByRole("button", { name: "Continue discovering beers" }),
+      );
+    expect(mockGoBack).toHaveBeenCalledTimes(1);
+  });
+
+  it("blocks additional writes while the first submission is pending", async () => {
+    const screen = await renderBeer();
+    mockSave.mockImplementation(() => new Promise(() => {}));
+
+    const user = userEvent.setup();
+    await user.press(
+      screen.getByRole("button", { name: "Mark beer as tried" }),
+    );
+    await user.press(
+      screen.getByRole("button", {
+        name: "Updating your Passport",
+        disabled: true,
+      }),
+    );
+    await user.press(
+      screen.getByRole("button", { name: "Like beer", disabled: true }),
+    );
+
+    expect(mockSave).toHaveBeenCalledTimes(1);
+    expect(
+      screen.getByRole("button", { name: "Like beer", disabled: true }),
+    ).toBeTruthy();
+  });
+
+  it("keeps writes disabled when the beer is reopened during a save", async () => {
+    mockWritePending.mockReturnValue(true);
+    const screen = await renderBeer();
+    expect(
+      screen.getByRole("button", {
+        name: "Updating your Passport",
+        disabled: true,
+      }),
+    ).toBeTruthy();
+    expect(
+      screen.getByRole("button", { name: "Like beer", disabled: true }),
+    ).toBeTruthy();
+  });
+
+  it("shows a save failure and leaves the action available for another attempt", async () => {
+    mockSave.mockRejectedValue(new ApiError("server", "Save failed"));
+    const screen = await renderBeer();
+    await userEvent
+      .setup()
+      .press(screen.getByRole("button", { name: "Mark beer as tried" }));
+
+    expect(
+      screen.getByText("Couldn’t mark this beer as tried. Try again."),
+    ).toBeTruthy();
+    expect(screen.queryByText("Saved to your Passport")).toBeNull();
+    expect(
+      screen.getByRole("button", {
+        name: "Mark beer as tried",
+        disabled: false,
+      }),
+    ).toBeTruthy();
+  });
+
+  it("keeps the tried state and shows a distinct error after a failed removal", async () => {
+    mockUserBeerQuery.data = { id: 91, liked: false };
+    mockRemove.mockRejectedValue(new ApiError("server", "Removal failed"));
+    const screen = await renderBeer();
+    await userEvent
+      .setup()
+      .press(
+        screen.getByRole("button", { name: "Remove beer from tried list" }),
+      );
+
+    expect(mockRemove).toHaveBeenCalledWith(17);
+    expect(
+      screen.getByText("Couldn’t remove this beer from Tried. Try again."),
+    ).toBeTruthy();
+    expect(
+      screen.getByRole("button", {
+        name: "Remove beer from tried list",
+        disabled: false,
+      }),
+    ).toBeTruthy();
   });
 });

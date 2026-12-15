@@ -166,20 +166,21 @@ managed here. (Full auth remediation is P0.4.)
   validated, 5-minute stale time. Consumed by `features/catalog/BeerScreen.tsx`.
 - `useUserBeer(beerId)` — GET `/api/userbeer/:beer_id`; the backend's
   404 ("not tried yet") is mapped to `null` at the domain layer.
-- `useSetUserBeer()` — POST `/api/userbeers/` (the Tried/Liked upsert).
+- `useSetUserBeer(beerId)` — POST `/api/userbeers/` (the Tried/Liked upsert).
   Optimistic only for flipping `liked` on an existing cached row;
   creation is not optimistic (there is no row to show until the server
   answers); the server row replaces the cache on success; on settle,
   all user-scoped caches and collection keys are invalidated.
-- `useRemoveUserBeer()` — DELETE `/api/userbeers/:beer_id` (un-try),
+- `useRemoveUserBeer(beerId)` — DELETE `/api/userbeers/:beer_id` (un-try),
   with an optimistic clear of the user's own row and rollback on error.
-- `features/catalog/BeerScreen.tsx` surfaces all of these states: a loading
-  indicator while the beer loads, a recoverable error view (message +
-  Retry wired to `refetch`) when either read fails (a userBeer 404 is
-  not an error — it is the normal untried state), the mutation error
-  message below the Try/Like buttons when a mutation fails, and the
-  buttons disabled while a mutation is in flight so a double tap
-  cannot double-submit. No query or mutation error is swallowed.
+- `features/catalog/BeerScreen.tsx` keeps back navigation available during loading
+  and recovery. Detail Retry reloads the catalog read; Retry status reloads
+  tried and liked status. Only a successful status read, including a confirmed
+  empty result, enables writes. While a write is pending, the original screen
+  keeps the last confirmed status and additional submissions are blocked,
+  including when the same beer is reopened. Failed saves
+  and removals report the affected action. The Tried confirmation appears
+  after the server confirms a new Tried save.
 
 ## Endpoint inventory (audited in P0.3; updated for the redesign slice)
 
