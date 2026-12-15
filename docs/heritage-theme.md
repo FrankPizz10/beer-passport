@@ -94,8 +94,9 @@ rules without pretending the font has shipped.
 The semantic palette recolors screens and shared components that already use
 `useTheme()`, including Home, Discover, Passport, the bottom tab bar, shared
 primitives, and version-gate screens. The notification destination is labeled
-**Updates** in the tab bar; its internal `Notifications` route and notification
-behavior remain unchanged.
+**Updates** and opens from the Home notification button. Its internal
+`Notifications` route is a stack screen. Home displays the unread count,
+and opening Updates marks the unread items in the loaded list as viewed.
 
 These screens still use legacy typography or styling structure, so they do not
 automatically adapt to Heritage Night. Their shared color aliases now use the

@@ -21,6 +21,7 @@ import { Button } from "../../components/Button";
 import { Card } from "../../components/Card";
 import { useAuthUid } from "../../api/auth";
 import { useTheme } from "../../theme/ThemeProvider";
+import { useUnreadNotifications } from "../social/notificationHooks";
 import { homeKeys } from "./keys";
 import { homeApi, useHomeSummary } from "./hooks";
 
@@ -45,6 +46,8 @@ const HomeScreen = (props: HomeProps) => {
   const uid = useAuthUid();
   const queryClient = useQueryClient();
   const summary = useHomeSummary();
+  const { data: unread } = useUnreadNotifications();
+  const unreadCount = unread?.unViewedCount ?? 0;
   const theme = useTheme();
   const [verificationDismissed, setVerificationDismissed] = useState(false);
   const [verificationSent, setVerificationSent] = useState(false);
@@ -136,7 +139,11 @@ const HomeScreen = (props: HomeProps) => {
           <View style={styles.headerActions}>
             <Pressable
               accessibilityRole="button"
-              accessibilityLabel="Open notifications"
+              accessibilityLabel={
+                unreadCount > 0
+                  ? `Open notifications, ${unreadCount} unread`
+                  : "Open notifications"
+              }
               onPress={() => navigateTo("Notifications")}
               style={({ pressed }) => [
                 styles.iconButton,
@@ -152,6 +159,19 @@ const HomeScreen = (props: HomeProps) => {
                 size={21}
                 color={theme.colors.title}
               />
+              {unreadCount > 0 && (
+                <View
+                  style={[
+                    styles.unreadBadge,
+                    { backgroundColor: theme.colors.danger },
+                  ]}
+                  accessible={false}
+                >
+                  <AppText variant="bodySmall" color="dangerText" weight="bold">
+                    {unreadCount > 99 ? "99+" : unreadCount}
+                  </AppText>
+                </View>
+              )}
             </Pressable>
             <Pressable
               accessibilityRole="button"
@@ -507,6 +527,15 @@ const styles = StyleSheet.create({
   },
   greeting: { marginTop: 4 },
   headerActions: { alignItems: "center", flexDirection: "row", gap: 10 },
+  unreadBadge: {
+    position: "absolute",
+    top: -6,
+    right: -6,
+    minWidth: 20,
+    borderRadius: 12,
+    alignItems: "center",
+    paddingHorizontal: 4,
+  },
   iconButton: {
     alignItems: "center",
     borderRadius: 24,

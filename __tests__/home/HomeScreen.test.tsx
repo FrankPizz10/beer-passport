@@ -33,6 +33,13 @@ afterEach(cleanup);
 
 const mockAuthState: { emailVerified: boolean } = { emailVerified: true };
 
+const mockNavigate = jest.fn();
+const mockUnread = { unViewedCount: 0 };
+
+jest.mock("../../features/social/notificationHooks", () => ({
+  useUnreadNotifications: () => ({ data: mockUnread }),
+}));
+
 const mockQueryClient = {
   invalidateQueries: jest.fn(),
 };
@@ -107,7 +114,7 @@ jest.mock("@expo/vector-icons", () => ({
 }));
 
 jest.mock("@react-navigation/native", () => ({
-  useNavigation: () => ({ navigate: jest.fn() }),
+  useNavigation: () => ({ navigate: mockNavigate }),
   // Focus-driven count loading is not under test here.
   useFocusEffect: () => {},
 }));
@@ -119,6 +126,8 @@ const props = {
 
 beforeEach(() => {
   mockAuthState.emailVerified = true;
+  mockUnread.unViewedCount = 0;
+  mockNavigate.mockClear();
 });
 
 describe("HomeScreen email verification modal", () => {
@@ -137,4 +146,15 @@ describe("HomeScreen email verification modal", () => {
     await user.press(screen.getByLabelText("Dismiss email verification"));
     expect(screen.queryByText("Keep your account safe")).toBeNull();
   });
+});
+
+it("shows the unread count and opens the existing Updates route from Home", async () => {
+  mockUnread.unViewedCount = 3;
+  const screen = await render(<HomeScreen {...props} />);
+
+  expect(mockNavigate).not.toHaveBeenCalled();
+  await userEvent
+    .setup()
+    .press(screen.getByLabelText("Open notifications, 3 unread"));
+  expect(mockNavigate).toHaveBeenCalledWith("Notifications");
 });
