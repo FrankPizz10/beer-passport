@@ -198,21 +198,6 @@ export const fetchCollectionBeersByCollectionId = async (
   return collectionBeers;
 };
 
-export const fetchCollectionBeersByBeerId = async (
-  beerId: number,
-): Promise<CollectionBeer[]> => {
-  const url = `${config.apiUrl}/api/beers/${beerId}/collections/`;
-  const token = await auth.currentUser?.getIdToken();
-  const response = await fetch(url, {
-    headers: {
-      "Content-Type": "application/json",
-      Authorization: "Bearer " + token,
-    },
-  });
-  const collectionBeers = await response.json();
-  return collectionBeers;
-};
-
 export const fetchFriends = async (): Promise<Friend[]> => {
   const url = `${config.apiUrl}/api/friends/`;
   const token = await auth.currentUser?.getIdToken();

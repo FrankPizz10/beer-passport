@@ -44,6 +44,15 @@ export function useBeer(beerId: number) {
   });
 }
 
+export function useBeerCollectionMemberships(beerId: number, enabled: boolean) {
+  return useQuery({
+    queryKey: beerKeys.collectionsForBeer(beerId),
+    queryFn: ({ signal }) =>
+      beersApi.getCollectionMemberships(beerId, { signal }),
+    enabled,
+  });
+}
+
 /**
  * The current user's tried/liked row for a beer (`null` = not tried).
  * Scoped to the signed-in UID and disabled when signed out.

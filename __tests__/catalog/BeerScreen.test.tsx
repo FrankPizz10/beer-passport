@@ -17,6 +17,7 @@ import {
 import { ApiError } from "../../api/errors";
 import type { BeerProps } from "../../app/navigationTypes";
 import BeerScreen from "../../features/catalog/BeerScreen";
+import type { SavedCollectionProgress } from "../../features/catalog/useSavedCollectionProgress";
 import { ThemeProvider } from "../../theme/ThemeProvider";
 
 const mockBeer = {
@@ -26,7 +27,11 @@ const mockBeer = {
   descript: "A bright pale ale.",
 };
 type UserBeer = { id: number; liked: boolean };
-type TriedInput = { beerId: number; liked: boolean; collectionId?: number };
+type TriedInput = {
+  beerId: number;
+  liked: boolean;
+  refreshOwnBadges?: boolean;
+};
 
 const mockBeerQuery = {
   data: mockBeer as typeof mockBeer | undefined,
@@ -57,9 +62,15 @@ jest.mock("../../features/beers/hooks", () => ({
   useRemoveUserBeer: () => ({ mutateAsync: mockRemove }),
 }));
 
-jest.mock("../../api/legacyRequests", () => ({
-  fetchCollection: jest.fn(() => Promise.resolve(null)),
-  fetchCollectionBeersByBeerId: jest.fn(() => Promise.resolve([])),
+const mockRefreshProgress =
+  jest.fn<(origin?: number) => Promise<SavedCollectionProgress>>();
+const mockProgress = {
+  names: [] as string[],
+  shouldRefresh: false,
+  refresh: mockRefreshProgress,
+};
+jest.mock("../../features/catalog/useSavedCollectionProgress", () => ({
+  useSavedCollectionProgress: () => mockProgress,
 }));
 
 jest.mock("@expo/vector-icons", () => ({
@@ -68,6 +79,9 @@ jest.mock("@expo/vector-icons", () => ({
 }));
 
 const mockNavigate = jest.fn();
+const mockPopTo = jest.fn();
+const mockIsFocused = jest.fn(() => true);
+let mockBlur: () => void;
 const mockGoBack = jest.fn();
 const mockReplace = jest.fn();
 const mockCanGoBack = jest.fn(() => true);
@@ -76,6 +90,12 @@ const beerRoute = { key: "Beer-17", name: "Beer", params: { beer_id: 17 } };
 const props = {
   navigation: {
     navigate: mockNavigate,
+    isFocused: mockIsFocused,
+    popTo: mockPopTo,
+    addListener: (_event: string, callback: () => void) => {
+      mockBlur = callback;
+      return () => {};
+    },
     goBack: mockGoBack,
     replace: mockReplace,
     canGoBack: mockCanGoBack,
@@ -98,6 +118,9 @@ beforeEach(() => {
   mockRemove.mockReset();
   mockWritePending.mockReturnValue(false);
   mockCanGoBack.mockReturnValue(true);
+  mockIsFocused.mockReturnValue(true);
+  mockProgress.shouldRefresh = false;
+  mockRefreshProgress.mockReset();
   mockGetState.mockReturnValue({
     index: 1,
     routes: [
@@ -227,7 +250,7 @@ describe("BeerScreen beverage actions", () => {
   it("allows first-time logging after a confirmed empty result and waits for save confirmation", async () => {
     const screen = await renderBeer();
     expect(screen.getByText("0% ABV")).toBeTruthy();
-    expect(screen.queryByText("Saved to your Passport")).toBeNull();
+    expect(screen.queryByText("Added to your passport")).toBeNull();
 
     let resolveSave!: (row: UserBeer) => void;
     mockSave.mockImplementation(
@@ -243,21 +266,20 @@ describe("BeerScreen beverage actions", () => {
     expect(mockSave).toHaveBeenCalledWith({
       beerId: 17,
       liked: false,
-      collectionId: undefined,
     });
-    expect(screen.queryByText("Saved to your Passport")).toBeNull();
+    expect(screen.queryByText("Added to your passport")).toBeNull();
 
     await act(() => {
       mockUserBeerQuery.data = { id: 91, liked: false };
       resolveSave(mockUserBeerQuery.data);
     });
-    expect(screen.getByText("Saved to your Passport")).toBeTruthy();
-    expect(screen.getByText("Harbor Ale is now in Tried.")).toBeTruthy();
+    expect(screen.getByText("Added to your passport")).toBeTruthy();
+    expect(screen.getByText("Harbor Ale")).toBeTruthy();
+    expect(screen.queryByText("Collection progress")).toBeNull();
+    expect(mockRefreshProgress).not.toHaveBeenCalled();
     await userEvent
       .setup()
-      .press(
-        screen.getByRole("button", { name: "Continue discovering beers" }),
-      );
+      .press(screen.getByRole("button", { name: "Continue exploring" }));
     expect(mockGoBack).toHaveBeenCalledTimes(1);
   });
 
@@ -309,13 +331,107 @@ describe("BeerScreen beverage actions", () => {
     expect(
       screen.getByText("Couldn’t mark this beer as tried. Try again."),
     ).toBeTruthy();
-    expect(screen.queryByText("Saved to your Passport")).toBeNull();
+    expect(screen.queryByText("Added to your passport")).toBeNull();
     expect(
       screen.getByRole("button", {
         name: "Mark beer as tried",
         disabled: false,
       }),
     ).toBeTruthy();
+  });
+
+  it("keeps the confirmation visible when progress refresh fails and opens the Passport tab", async () => {
+    mockProgress.shouldRefresh = true;
+    mockSave.mockResolvedValue({ id: 91, liked: false });
+    let resolveProgress!: (progress: SavedCollectionProgress) => void;
+    mockRefreshProgress.mockImplementation(
+      () =>
+        new Promise((resolve) => {
+          resolveProgress = resolve;
+        }),
+    );
+    const screen = await renderBeer();
+    const user = userEvent.setup();
+    await user.press(
+      screen.getByRole("button", { name: "Mark beer as tried" }),
+    );
+    expect(mockSave).toHaveBeenCalledWith({
+      beerId: 17,
+      liked: false,
+      refreshOwnBadges: true,
+    });
+    expect(screen.getByText("Added to your passport")).toBeTruthy();
+    expect(screen.getByText("Checking collection progress…")).toBeTruthy();
+
+    await act(() => resolveProgress({ state: "unavailable" }));
+    expect(screen.getByText("Added to your passport")).toBeTruthy();
+    expect(
+      screen.getByText("Collection progress is temporarily unavailable."),
+    ).toBeTruthy();
+
+    await user.press(
+      screen.getByRole("button", { name: "View your Passport" }),
+    );
+    expect(mockPopTo).toHaveBeenCalledWith("BottomTabNavigator", {
+      screen: "YourBeers",
+    });
+    expect(mockNavigate).not.toHaveBeenCalled();
+  });
+
+  it("does not present a reward after the initiating detail loses focus", async () => {
+    let resolveSave!: (row: UserBeer) => void;
+    mockSave.mockImplementation(
+      () =>
+        new Promise((resolve) => {
+          resolveSave = resolve;
+        }),
+    );
+    const screen = await renderBeer();
+    await userEvent
+      .setup()
+      .press(screen.getByRole("button", { name: "Mark beer as tried" }));
+    await act(() => {
+      mockBlur();
+      resolveSave({ id: 91, liked: false });
+    });
+    expect(screen.queryByText("Added to your passport")).toBeNull();
+  });
+
+  it("returns to an existing Passport route when it was the source", async () => {
+    mockGetState.mockReturnValue({
+      index: 1,
+      routes: [{ name: "YourBeers" }, beerRoute],
+    });
+    mockSave.mockResolvedValue({ id: 91, liked: false });
+    const screen = await renderBeer();
+    const user = userEvent.setup();
+    await user.press(
+      screen.getByRole("button", { name: "Mark beer as tried" }),
+    );
+    await user.press(
+      screen.getByRole("button", { name: "View your Passport" }),
+    );
+    expect(mockGoBack).toHaveBeenCalledTimes(1);
+    expect(mockPopTo).not.toHaveBeenCalled();
+  });
+
+  it("does not reward liking or unliking and does not reward an existing tried row", async () => {
+    const screen = await renderBeer();
+    mockSave.mockResolvedValue({ id: 91, liked: true });
+    const user = userEvent.setup();
+    await user.press(screen.getByRole("button", { name: "Like beer" }));
+    expect(screen.queryByText("Added to your passport")).toBeNull();
+
+    mockUserBeerQuery.data = { id: 91, liked: true };
+    await screen.rerender(
+      <ThemeProvider appearance="light">
+        <BeerScreen {...props} />
+      </ThemeProvider>,
+    );
+    expect(screen.queryByText("Added to your passport")).toBeNull();
+    mockSave.mockResolvedValue({ id: 91, liked: false });
+    await user.press(screen.getByRole("button", { name: "Unlike beer" }));
+    expect(screen.queryByText("Added to your passport")).toBeNull();
   });
 
   it("keeps the tried state and shows a distinct error after a failed removal", async () => {

@@ -13,6 +13,7 @@
 import type { ApiClient } from "../../api/client";
 import { isApiErrorKind } from "../../api/errors";
 import { beerSchema, type BeerResponse } from "../../api/schemas/beer";
+import { collectionBeerSchema } from "../../api/schemas/collectionBeer";
 import {
   userBeerSchema,
   type UserBeerResponse,
@@ -24,14 +25,24 @@ export interface SetUserBeerInput {
   /**
    * Preserved from the legacy request shape. NOTE: the current backend
    * route ignores `collection_id` (its upsert takes beer_id + liked
-   * only); the field is still sent so the request matches what V1 sent,
-   * and the discrepancy is documented in `docs/api-and-data.md`.
+   * only). The adapter accepts the optional field for legacy callers.
+   * See `docs/api-and-data.md`.
    */
   collectionId?: number;
 }
 
 export function createBeersApi(client: ApiClient) {
   return {
+    getCollectionMemberships(
+      beerId: number,
+      options?: { signal?: AbortSignal },
+    ) {
+      return client.get(`/api/beers/${beerId}/collections/`, {
+        schema: collectionBeerSchema.array(),
+        signal: options?.signal,
+      });
+    },
+
     /**
      * GET /api/beers/:id?includeBrewery=true&includeStyle=true
      * The catalog beer detail the Beer screen renders. A missing beer is

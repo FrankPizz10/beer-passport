@@ -8,12 +8,12 @@ import { createCollectionsApi } from "./api";
 const collectionsApi = createCollectionsApi(api);
 const beersApi = createBeersApi(api);
 
-export function useCollections() {
+export function useCollections(enabled = true) {
   const uid = useAuthUid();
   return useQuery({
     queryKey: collectionKeys.list(),
     queryFn: ({ signal }) => collectionsApi.getCollections({ signal }),
-    enabled: uid !== null,
+    enabled: enabled && uid !== null,
   });
 }
 

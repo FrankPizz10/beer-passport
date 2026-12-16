@@ -1,22 +1,26 @@
+import type { NavigatorScreenParams } from "@react-navigation/native";
 import type { NativeStackScreenProps } from "@react-navigation/native-stack";
 
-export type RootStackParamList = {
+export type PrimaryTabs = {
   Home: undefined;
+  SearchBeers: undefined;
+  YourBeers: undefined;
+};
+
+export type RootStackParamList = PrimaryTabs & {
   Login: undefined;
   Category: { cat_id: number };
-  Beer: { beer_id: number };
+  Beer: { beer_id: number; collection_id?: number };
   Brewery: { brewery_id: number };
   CreateNewAccount: undefined;
   CompleteProfile: undefined;
-  YourBeers: undefined;
-  SearchBeers: undefined;
   YourBadges: undefined;
   AllCollections: undefined;
   Collection: { collection_id: number };
   Friends: undefined;
   AddFriends: undefined;
   FriendProfile: { friend_id: number };
-  BottomTabNavigator: undefined;
+  BottomTabNavigator: NavigatorScreenParams<PrimaryTabs> | undefined;
   Notifications: undefined;
   SearchUsers: undefined;
   Profile: undefined;

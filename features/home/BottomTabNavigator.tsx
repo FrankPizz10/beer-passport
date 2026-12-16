@@ -1,5 +1,5 @@
 import { createBottomTabNavigator } from "@react-navigation/bottom-tabs";
-import type { RootStackParamList } from "../../app/navigationTypes";
+import type { PrimaryTabs } from "../../app/navigationTypes";
 import HomeScreen from "./HomeScreen";
 import SearchBeers from "../search/SearchScreen";
 import { Ionicons } from "@expo/vector-icons";
@@ -8,10 +8,6 @@ import type { ReactNode } from "react";
 import { Text } from "react-native";
 import { useTheme } from "../../theme/ThemeProvider";
 
-type PrimaryTabs = Pick<
-  RootStackParamList,
-  "Home" | "SearchBeers" | "YourBeers"
->;
 const Tab = createBottomTabNavigator<PrimaryTabs>();
 
 const destinations = {
