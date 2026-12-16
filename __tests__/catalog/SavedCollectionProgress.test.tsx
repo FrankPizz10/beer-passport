@@ -1,5 +1,9 @@
 import { describe, expect, it, jest } from "@jest/globals";
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import {
+  QueryClient,
+  QueryClientProvider,
+  useQuery,
+} from "@tanstack/react-query";
 import { act, renderHook, waitFor } from "@testing-library/react-native";
 import type { PropsWithChildren } from "react";
 import type { UserBadgeResponse } from "../../api/schemas/userBadge";
@@ -139,19 +143,27 @@ describe("saved collection progress", () => {
       <QueryClientProvider client={client}>{children}</QueryClientProvider>
     );
     const { result, unmount } = await renderHook(
-      () => useSavedCollectionProgress(17, true),
+      () => {
+        const progress = useSavedCollectionProgress(17, true);
+        const observed = useQuery({ queryKey: key, queryFn: mockBadges });
+        return { progress, observed };
+      },
       { wrapper },
     );
-    await waitFor(() => expect(client.getQueryData(key)).toEqual([baseline]));
+    await waitFor(() => {
+      expect(result.current.observed.data).toEqual([baseline]);
+      expect(result.current.observed.isFetchedAfterMount).toBe(true);
+      expect(result.current.observed.isFetching).toBe(false);
+    });
     await act(async () => {
-      await expect(result.current.refresh()).resolves.toEqual({
+      await expect(result.current.progress.refresh()).resolves.toEqual({
         state: "ready",
         badge: earned,
         newlyEarned: true,
       });
     });
     await act(async () => {
-      await expect(result.current.refresh(4)).resolves.toEqual({
+      await expect(result.current.progress.refresh(4)).resolves.toEqual({
         state: "unavailable",
       });
     });

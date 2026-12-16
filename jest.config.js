@@ -13,4 +13,10 @@
 module.exports = {
   preset: "jest-expo",
   testMatch: ["**/__tests__/**/*.test.{ts,tsx}"],
+  // Render tests pay cold transform and first-render costs on CI
+  // runners; the 5s Jest default timed out HomeScreen's first test
+  // (PR #84) while the same suite passed locally in well under 1s
+  // per test. 30s bounds a genuinely hung test without flaking on
+  // runner load.
+  testTimeout: 30000,
 };

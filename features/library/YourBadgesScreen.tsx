@@ -17,7 +17,9 @@ import Badge from "../../components/Badge";
 const YourBadgesScreen = (props: YourBadgesProps) => {
   const navigation = useNavigation<(typeof props)["navigation"]>();
   const badgesQuery = useYourBadges();
-  const userBadges = badgesQuery.data;
+  const userBadges = badgesQuery.isSuccess
+    ? badgesQuery.data.filter((badge) => badge.earned)
+    : undefined;
 
   const handleBadgePress = (collectionId: number) => {
     navigation.navigate("Collection", {

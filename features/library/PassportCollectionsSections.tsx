@@ -22,8 +22,8 @@ export function PassportCollectionsSections({
   const personalCollections = (collections.data ?? []).filter(
     (collection) => !badgeByCollectionId.get(collection.id)?.earned,
   );
-  const inProgress = personalCollections.filter(
-    (collection) => (badgeByCollectionId.get(collection.id)?.progress ?? 0) > 0,
+  const inProgress = personalCollections.filter((collection) =>
+    badgeByCollectionId.has(collection.id),
   );
   // The server returns only started collections and earned badges. An absent
   // row is "not started" only after both requests have succeeded.
@@ -62,8 +62,9 @@ export function PassportCollectionsSections({
         ) : personalCollections.length === 0 ? (
           <Card color="surfaceMuted" elevation="none" radius="lg" padding="lg">
             <AppText variant="body" color="textSecondary">
-              You’ve completed every available collection. Your earned badges
-              are below.
+              {collections.data.length === 0
+                ? "There are no collections available yet."
+                : "You’ve completed every available collection. Your earned badges are below."}
             </AppText>
           </Card>
         ) : (
