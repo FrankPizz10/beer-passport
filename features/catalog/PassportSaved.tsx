@@ -40,10 +40,11 @@ export function PassportSaved({
       <ScrollView
         contentContainerStyle={[
           styles.content,
-          { paddingHorizontal: spacing.xl, gap: spacing.xxl },
+          { paddingHorizontal: spacing.xl },
         ]}
       >
-        <View style={styles.reward}>
+        <View style={styles.spaceAbove} />
+        <View style={[styles.reward, { marginBottom: spacing.xxl }]}>
           <View
             style={styles.illustration}
             accessibilityElementsHidden
@@ -131,6 +132,7 @@ export function PassportSaved({
             </AppText>
           </View>
         )}
+        <View style={[styles.spaceBelow, { marginTop: spacing.xxl }]} />
         <View style={styles.actions}>
           <Button
             label="View Passport"
@@ -187,7 +189,13 @@ function CollectionProgress({
         {!badge.earned && (
           <>
             <View
-              style={[styles.track, { backgroundColor: colors.borderMuted }]}
+              style={[
+                styles.track,
+                {
+                  backgroundColor: colors.background,
+                  borderColor: colors.borderMuted,
+                },
+              ]}
               importantForAccessibility="no"
             >
               <View
@@ -239,7 +247,15 @@ const styles = StyleSheet.create({
   title: { fontSize: 38, lineHeight: 43, maxWidth: 350 },
   card: { borderWidth: 1, flexDirection: "row", gap: 12 },
   cardCopy: { flex: 1, gap: 5 },
-  track: { height: 8, borderRadius: 4, marginTop: 4, overflow: "hidden" },
+  track: {
+    height: 8,
+    borderRadius: 4,
+    borderWidth: StyleSheet.hairlineWidth,
+    marginTop: 4,
+    overflow: "hidden",
+  },
   fill: { height: "100%", borderRadius: 4 },
-  actions: { marginTop: "auto", gap: 8 },
+  spaceAbove: { flexGrow: 1 },
+  spaceBelow: { flexGrow: 2 },
+  actions: { gap: 8 },
 });
