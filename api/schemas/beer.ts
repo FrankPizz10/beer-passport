@@ -21,6 +21,15 @@ export const brewerySchema = z.looseObject({
   name: z.string(),
 });
 
+/** Basic catalog row returned by GET /api/beers/basic. */
+export const basicBeerSchema = z.looseObject({
+  id: z.number(),
+  name: z.string(),
+  last_mod: z.number().optional(),
+});
+
+export type BasicBeerResponse = z.infer<typeof basicBeerSchema>;
+
 export const categorySchema = z.looseObject({
   id: z.number(),
   cat_name: z.string(),

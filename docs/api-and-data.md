@@ -191,8 +191,10 @@ means the call still goes through `api/legacyRequests.ts` or an inline
 
 Collection reads validate the fields used by the screens with loose Zod
 schemas. The collection beers endpoint returns membership rows containing
-`beer_id`; the app resolves those IDs through the typed beer detail endpoint.
-Discover’s Collections entry opens the complete available catalog. Selecting
+`beer_id`; CollectionScreen joins those IDs against one cached read of the
+basic beer catalog instead of requesting each beer detail separately. Opening
+a row still loads its typed beer detail. Discover’s Collections entry opens
+the complete available catalog, including completed collections. Selecting
 one opens its full beer membership and the matching server-computed progress
 row from `/api/userbadges/`. Passport combines the available catalog with that
 same progress response: `earned: true` is completed, a non-earned returned row
@@ -214,7 +216,7 @@ read failures leave the save confirmation visible.
 | GET `/api/userbeer/:beer_id`                             | BeerScreen                                                            | UserBeer row (404 if none)                               | **Client**                              |
 | POST `/api/userbeers/` `{beer_id, liked, collection_id}` | BeerScreen (Try/Like)                                                 | UserBeer row (upsert)                                    | **Client**                              |
 | DELETE `/api/userbeers/:beer_id`                         | BeerScreen (un-try)                                                   | Deleted row                                              | **Client**                              |
-| GET `/api/beers/basic`                                   | Requests.fetchAllBeers                                                | BasicBeer[]                                              | Legacy                                  |
+| GET `/api/beers/basic`                                   | CollectionScreen; Requests.fetchAllBeers                              | BasicBeer[]                                              | **Client** + Legacy                     |
 | GET `/api/beers/newest`                                  | Requests.fetchNewestBeer                                              | `{ lastMod }`                                            | Legacy                                  |
 | POST `/api/beers/cat` `{cat}`                            | CategoryController                                                    | Beer[]                                                   | Legacy                                  |
 | GET `/api/beers/:id/collections/`                        | BeerScreen                                                            | CollectionBeer[]                                         | **Client**                              |

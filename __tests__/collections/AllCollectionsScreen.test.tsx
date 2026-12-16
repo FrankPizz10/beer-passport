@@ -1,0 +1,113 @@
+import React from "react";
+import { beforeEach, expect, it, jest } from "@jest/globals";
+import { fireEvent, render, screen } from "@testing-library/react-native";
+import AllCollectionsScreen from "../../features/collections/AllCollectionsScreen";
+import type { AllCollectionsProps } from "../../app/navigationTypes";
+
+const mockNavigate = jest.fn();
+const mockCollections = {
+  data: [] as {
+    id: number;
+    name: string;
+    description: string;
+    difficulty?: number | null;
+  }[],
+  isPending: false,
+  isError: false,
+  refetch: jest.fn(),
+};
+const mockBadges = {
+  data: [] as {
+    id: string;
+    earned: boolean;
+    progress: number;
+    collection: { id: number; name: string };
+  }[],
+  isPending: false,
+  isError: false,
+  refetch: jest.fn(),
+};
+
+jest.mock("@react-navigation/native", () => ({
+  useNavigation: () => ({ navigate: mockNavigate }),
+  getFocusedRouteNameFromRoute: () => "SearchBeers",
+}));
+jest.mock("@expo/vector-icons", () => ({ Ionicons: () => null }));
+jest.mock("../../features/collections/hooks", () => ({
+  useCollections: () => mockCollections,
+}));
+jest.mock("../../features/library/useYourBadges", () => ({
+  useYourBadges: () => mockBadges,
+}));
+
+const props = {
+  route: { key: "AllCollections-1", name: "AllCollections", params: undefined },
+  navigation: {
+    getState: () => ({
+      routes: [
+        { key: "BottomTabNavigator-1", name: "BottomTabNavigator" },
+        { key: "AllCollections-1", name: "AllCollections" },
+      ],
+    }),
+    canGoBack: () => true,
+    goBack: jest.fn(),
+  },
+} as unknown as AllCollectionsProps;
+
+beforeEach(() => {
+  mockNavigate.mockClear();
+  mockCollections.data = [];
+  mockCollections.isPending = false;
+  mockCollections.isError = false;
+  mockBadges.data = [];
+  mockBadges.isPending = false;
+  mockBadges.isError = false;
+  mockBadges.refetch.mockClear();
+});
+
+it("keeps completed collections in the catalog and shows verified status", async () => {
+  mockCollections.data = [
+    {
+      id: 1,
+      name: "Harbor",
+      description: "A short collection.",
+      difficulty: 2,
+    },
+  ];
+  mockBadges.data = [
+    {
+      id: "badge-1",
+      earned: true,
+      progress: 1,
+      collection: { id: 1, name: "Harbor" },
+    },
+  ];
+
+  await render(<AllCollectionsScreen {...props} />);
+  fireEvent.press(screen.getByLabelText("Open Harbor collection, Complete"));
+
+  expect(screen.getByText("Complete")).toBeTruthy();
+  expect(mockNavigate).toHaveBeenCalledWith("Collection", {
+    collection_id: 1,
+  });
+});
+
+it("does not mark collections not started when badge reads fail", async () => {
+  mockCollections.data = [
+    { id: 2, name: "Coast", description: "Coastal ales." },
+  ];
+  mockBadges.isError = true;
+
+  await render(<AllCollectionsScreen {...props} />);
+
+  expect(screen.getByText("Progress unavailable")).toBeTruthy();
+  expect(screen.queryByText("Not started")).toBeNull();
+  fireEvent.press(screen.getByLabelText("Retry loading collection progress"));
+  expect(mockBadges.refetch).toHaveBeenCalled();
+});
+
+it("offers beer discovery when the catalog is empty", async () => {
+  await render(<AllCollectionsScreen {...props} />);
+  fireEvent.press(screen.getByLabelText("Discover beers"));
+  expect(mockNavigate).toHaveBeenCalledWith("SearchBeers");
+});

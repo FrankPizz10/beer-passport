@@ -1,0 +1,203 @@
+import React from "react";
+import { beforeEach, expect, it, jest } from "@jest/globals";
+import { fireEvent, render, screen } from "@testing-library/react-native";
+import CollectionScreen from "../../features/collections/CollectionScreen";
+import type { CollectionProps } from "../../app/navigationTypes";
+
+const mockNavigate = jest.fn();
+const mockCollection = {
+  data: {
+    id: 4,
+    name: "Harbor collection",
+    description: "A collection of coastal beers.",
+    difficulty: 2,
+  },
+  isPending: false,
+  isError: false,
+  refetch: jest.fn(),
+};
+const mockBeers = {
+  data: [
+    {
+      id: 9,
+      collection_id: 4,
+      beer_id: 17,
+      beer: { id: 17, name: "Harbor Ale" },
+    },
+  ] as
+    | {
+        id: number;
+        collection_id: number;
+        beer_id: number;
+        beer: { id: number; name: string } | null;
+      }[]
+    | undefined,
+  isPending: false,
+  isError: false,
+  refetch: jest.fn(),
+};
+const mockBadges = {
+  data: [
+    {
+      id: "badge-1",
+      earned: false,
+      progress: 0,
+      collection: { id: 4, name: "Harbor collection" },
+    },
+  ] as
+    | {
+        id: string;
+        earned: boolean;
+        progress: number;
+        collection: { id: number; name: string };
+      }[]
+    | undefined,
+  isPending: false,
+  isError: false,
+  refetch: jest.fn(),
+};
+const mockTriedBeers = [{ id: 17, name: "Harbor Ale" }];
+const mockTriedQuery = { isSuccess: true };
+const mockAuthContext = {
+  profile: { status: "loaded", profile: { id: 20 } },
+};
+
+jest.mock("@react-navigation/native", () => ({
+  useNavigation: () => ({ navigate: mockNavigate }),
+  getFocusedRouteNameFromRoute: () => undefined,
+}));
+jest.mock("@expo/vector-icons", () => ({
+  Ionicons: () => null,
+  MaterialCommunityIcons: () => null,
+}));
+jest.mock("../../auth/AuthContext", () => ({
+  useAuthContext: () => mockAuthContext,
+}));
+jest.mock("../../features/collections/hooks", () => ({
+  useCollection: () => mockCollection,
+  useCollectionBeers: () => mockBeers,
+}));
+jest.mock("../../features/library/useYourBadges", () => ({
+  useYourBadges: () => mockBadges,
+}));
+jest.mock("../../features/library/useYourBeers", () => ({
+  useYourBeers: () => ({
+    triedQuery: mockTriedQuery,
+    triedBeers: mockTriedBeers,
+  }),
+}));
+
+const props = {
+  route: {
+    key: "Collection-1",
+    name: "Collection",
+    params: { collection_id: 4 },
+  },
+  navigation: {
+    getState: () => ({
+      routes: [
+        { key: "AllCollections-1", name: "AllCollections" },
+        { key: "Collection-1", name: "Collection" },
+      ],
+    }),
+    canGoBack: () => true,
+    goBack: jest.fn(),
+  },
+} as unknown as CollectionProps;
+
+beforeEach(() => {
+  mockNavigate.mockClear();
+  mockBeers.data = [
+    {
+      id: 9,
+      collection_id: 4,
+      beer_id: 17,
+      beer: { id: 17, name: "Harbor Ale" },
+    },
+  ];
+  mockBeers.isPending = false;
+  mockBeers.isError = false;
+  mockBadges.data = [
+    {
+      id: "badge-1",
+      earned: false,
+      progress: 0,
+      collection: { id: 4, name: "Harbor collection" },
+    },
+  ];
+  mockBadges.isPending = false;
+  mockBadges.isError = false;
+  mockTriedQuery.isSuccess = true;
+});
+
+it("opens a collection beer with its collection_id and marks server-tried beers", async () => {
+  await render(<CollectionScreen {...props} />);
+  fireEvent.press(screen.getByLabelText("View Harbor Ale, tried"));
+
+  expect(screen.getByLabelText("Collection progress 0%")).toBeTruthy();
+  expect(mockNavigate).toHaveBeenCalledWith("Beer", {
+    beer_id: 17,
+    collection_id: 4,
+  });
+});
+
+it("updates the displayed state when refreshed server progress changes", async () => {
+  const view = await render(<CollectionScreen {...props} />);
+  expect(screen.getByText("0% complete")).toBeTruthy();
+
+  mockBadges.data = [
+    {
+      id: "badge-1",
+      earned: false,
+      progress: 0.5,
+      collection: { id: 4, name: "Harbor collection" },
+    },
+  ];
+  await view.rerender(<CollectionScreen {...props} />);
+  expect(screen.getByText("50% complete")).toBeTruthy();
+});
+
+it("keeps collection beer rows when badge progress is unavailable", async () => {
+  mockBadges.isError = true;
+  mockBadges.data = undefined;
+  await render(<CollectionScreen {...props} />);
+
+  expect(screen.getByText("Harbor Ale")).toBeTruthy();
+  expect(
+    screen.getByText(/progress and badge status couldn’t be loaded/i),
+  ).toBeTruthy();
+  expect(screen.queryByText("Not started")).toBeNull();
+});
+
+it("shows a recoverable membership error instead of an empty collection", async () => {
+  mockBeers.data = undefined;
+  mockBeers.isError = true;
+  await render(<CollectionScreen {...props} />);
+
+  expect(
+    screen.getByText("The beers in this collection couldn’t be loaded."),
+  ).toBeTruthy();
+  expect(screen.queryByText("No beers are listed here yet.")).toBeNull();
+});
+
+it("does not show a tried mark or open a missing catalog membership", async () => {
+  mockBeers.data = [{ id: 10, collection_id: 4, beer_id: 99, beer: null }];
+  const view = await render(<CollectionScreen {...props} />);
+
+  expect(screen.getByLabelText("Beer 99 details unavailable")).toBeTruthy();
+  expect(screen.queryByText("Tried")).toBeNull();
+  fireEvent.press(screen.getByLabelText("Beer 99 details unavailable"));
+  expect(mockNavigate).not.toHaveBeenCalled();
+
+  mockBeers.data = [
+    {
+      id: 9,
+      collection_id: 4,
+      beer_id: 17,
+      beer: { id: 17, name: "Harbor Ale" },
+    },
+  ];
+  mockTriedQuery.isSuccess = false;
+  await view.rerender(<CollectionScreen {...props} />);
+  expect(screen.queryByText("Tried")).toBeNull();
+});

@@ -86,7 +86,11 @@ const mockGoBack = jest.fn();
 const mockReplace = jest.fn();
 const mockCanGoBack = jest.fn(() => true);
 const mockGetState = jest.fn<() => { index: number; routes: unknown[] }>();
-const beerRoute = { key: "Beer-17", name: "Beer", params: { beer_id: 17 } };
+const beerRoute: {
+  key: string;
+  name: string;
+  params: { beer_id: number; collection_id?: number };
+} = { key: "Beer-17", name: "Beer", params: { beer_id: 17 } };
 const props = {
   navigation: {
     navigate: mockNavigate,
@@ -120,6 +124,7 @@ beforeEach(() => {
   mockCanGoBack.mockReturnValue(true);
   mockIsFocused.mockReturnValue(true);
   mockProgress.shouldRefresh = false;
+  beerRoute.params = { beer_id: 17 };
   mockRefreshProgress.mockReset();
   mockGetState.mockReturnValue({
     index: 1,
@@ -376,6 +381,29 @@ describe("BeerScreen beverage actions", () => {
       screen: "YourBeers",
     });
     expect(mockNavigate).not.toHaveBeenCalled();
+  });
+
+  it("preserves collection context through save and returns to the collection", async () => {
+    beerRoute.params = { beer_id: 17, collection_id: 4 };
+    mockGetState.mockReturnValue({
+      index: 1,
+      routes: [{ name: "Collection" }, beerRoute],
+    });
+    mockProgress.shouldRefresh = true;
+    mockSave.mockResolvedValue({ id: 91, liked: false });
+    mockRefreshProgress.mockResolvedValue({ state: "unavailable" });
+
+    const view = await renderBeer();
+    await userEvent
+      .setup()
+      .press(view.getByRole("button", { name: "Mark beer as tried" }));
+
+    expect(mockRefreshProgress).toHaveBeenCalledWith(4);
+    expect(view.getByText("Added to your passport")).toBeTruthy();
+    await userEvent
+      .setup()
+      .press(view.getByRole("button", { name: "Back to collection" }));
+    expect(mockGoBack).toHaveBeenCalledTimes(1);
   });
 
   it("does not present a reward after the initiating detail loses focus", async () => {

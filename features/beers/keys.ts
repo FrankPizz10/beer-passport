@@ -17,6 +17,7 @@ export const SIGNED_OUT_UID = "signed-out";
 
 export const beerKeys = {
   root: ["beers"] as const,
+  basicCatalog: () => ["beers", "basicCatalog"] as const,
   detail: (beerId: number) => ["beers", "detail", beerId] as const,
   /** Collection memberships of one beer (collection_beers rows). */
   collectionsForBeer: (beerId: number) =>

@@ -24,16 +24,21 @@ function beersFromRows(
 /** Server-backed activity for a profile. Results are scoped to both the
  * signed-in Firebase identity and the viewed profile, and disabled until
  * both are known. */
-export function useYourBeers(userId: number | undefined) {
+export function useYourBeers(
+  userId: number | undefined,
+  options: { tried?: boolean; liked?: boolean } = {},
+) {
   const uid = useAuthUid();
-  const enabled = uid !== null && userId !== undefined;
+  const identityKnown = uid !== null && userId !== undefined;
+  const triedEnabled = identityKnown && (options.tried ?? true);
+  const likedEnabled = identityKnown && (options.liked ?? true);
   const triedQuery = useQuery({
     queryKey: userKeys.triedBeers(uid ?? "signed-out", userId),
     queryFn: async ({ signal }) =>
       beersFromRows(
         await libraryApi.getUserBeers(userId!, "tried", { signal }),
       ),
-    enabled,
+    enabled: triedEnabled,
     refetchOnMount: false,
   });
   const likedQuery = useQuery({
@@ -42,7 +47,7 @@ export function useYourBeers(userId: number | undefined) {
       beersFromRows(
         await libraryApi.getUserBeers(userId!, "liked", { signal }),
       ),
-    enabled,
+    enabled: likedEnabled,
     refetchOnMount: false,
   });
   const refetchTried = triedQuery.refetch;
@@ -60,13 +65,17 @@ export function useYourBeers(userId: number | undefined) {
 
   useFocusEffect(
     useCallback(() => {
-      if (!enabled) return;
+      if (!triedEnabled && !likedEnabled) return;
       // The first enabled render already starts the query. Refetch only
       // after a result or error has been observed, avoiding cancellation
       // of that initial request while still refreshing on later focus.
-      if (triedQueryRef.current.isFetched) void refetchTriedRef.current();
-      if (likedQueryRef.current.isFetched) void refetchLikedRef.current();
-    }, [enabled]),
+      if (triedEnabled && triedQueryRef.current.isFetched) {
+        void refetchTriedRef.current();
+      }
+      if (likedEnabled && likedQueryRef.current.isFetched) {
+        void refetchLikedRef.current();
+      }
+    }, [likedEnabled, triedEnabled]),
   );
 
   return {

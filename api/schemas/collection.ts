@@ -4,7 +4,7 @@ import { z } from "zod";
 export const collectionSchema = z.looseObject({
   id: z.number(),
   name: z.string(),
-  difficulty: z.number(),
+  difficulty: z.number().nullable().optional(),
   description: z.string(),
 });
 

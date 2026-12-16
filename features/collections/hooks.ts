@@ -2,7 +2,7 @@ import { useQuery } from "@tanstack/react-query";
 import { api } from "../../api";
 import { useAuthUid } from "../../api/auth";
 import { createBeersApi } from "../beers/api";
-import { collectionKeys } from "../beers/keys";
+import { beerKeys, collectionKeys } from "../beers/keys";
 import { createCollectionsApi } from "./api";
 
 const collectionsApi = createCollectionsApi(api);
@@ -26,17 +26,32 @@ export function useCollection(id: number) {
   });
 }
 
-/** Resolve current membership link rows into their validated beer records. */
+/** Join membership links to the cached, validated basic catalog rows. */
 export function useCollectionBeers(id: number) {
   const uid = useAuthUid();
-  return useQuery({
+  const enabled = uid !== null;
+  const memberships = useQuery({
     queryKey: collectionKeys.beersInCollection(id),
-    queryFn: async ({ signal }) => {
-      const links = await collectionsApi.getBeerLinks(id, { signal });
-      return Promise.all(
-        links.map(({ beer_id }) => beersApi.getBeer(beer_id, { signal })),
-      );
-    },
-    enabled: uid !== null,
+    queryFn: ({ signal }) => collectionsApi.getBeerLinks(id, { signal }),
+    enabled,
   });
+  const catalog = useQuery({
+    queryKey: beerKeys.basicCatalog(),
+    queryFn: ({ signal }) => beersApi.getBasicCatalog({ signal }),
+    enabled,
+  });
+  const catalogById = new Map(
+    (catalog.data ?? []).map((beer) => [beer.id, beer]),
+  );
+  const data = memberships.data?.map((membership) => ({
+    ...membership,
+    beer: catalogById.get(membership.beer_id) ?? null,
+  }));
+
+  return {
+    data: memberships.isSuccess && catalog.isSuccess ? data : undefined,
+    isPending: memberships.isPending || catalog.isPending,
+    isError: memberships.isError || catalog.isError,
+    refetch: () => Promise.all([memberships.refetch(), catalog.refetch()]),
+  };
 }

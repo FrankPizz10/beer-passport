@@ -1,14 +1,28 @@
 import React from "react";
-import { ActivityIndicator, Pressable, ScrollView, View } from "react-native";
+import {
+  ActivityIndicator,
+  Platform,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  View,
+} from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
-import { useNavigation } from "@react-navigation/native";
+import {
+  getFocusedRouteNameFromRoute,
+  useNavigation,
+} from "@react-navigation/native";
+import { Ionicons, MaterialCommunityIcons } from "@expo/vector-icons";
 import type { CollectionProps } from "../../app/navigationTypes";
+import { useAuthContext } from "../../auth/AuthContext";
 import { AppText } from "../../components/AppText";
 import { Button } from "../../components/Button";
 import { Card } from "../../components/Card";
+import { ContextualBackButton } from "../../components/ContextualBackButton";
 import { useTheme } from "../../theme/ThemeProvider";
-import { useCollection, useCollectionBeers } from "./hooks";
+import { useYourBeers } from "../library/useYourBeers";
 import { useYourBadges } from "../library/useYourBadges";
+import { useCollection, useCollectionBeers } from "./hooks";
 
 const CollectionScreen = (props: CollectionProps) => {
   const navigation = useNavigation<(typeof props)["navigation"]>();
@@ -17,47 +31,70 @@ const CollectionScreen = (props: CollectionProps) => {
   const collection = useCollection(collectionId);
   const beers = useCollectionBeers(collectionId);
   const badges = useYourBadges();
+  const { profile } = useAuthContext();
+  const profileId =
+    profile.status === "loaded" ? profile.profile.id : undefined;
+  const { triedQuery, triedBeers } = useYourBeers(profileId, { liked: false });
+  const triedIds = new Set(triedBeers?.map((beer) => beer.id) ?? []);
   const collectionProgress = badges.data?.find(
     (badge) => badge.collection.id === collectionId,
   );
-  const progressPercent = collectionProgress
-    ? Math.round(Math.min(1, Math.max(0, collectionProgress.progress)) * 100)
+  const progressRatio = collectionProgress
+    ? Math.min(1, Math.max(0, collectionProgress.progress))
     : 0;
+  const progressPercent = Math.round(progressRatio * 100);
+
+  const routeIndex = props.navigation
+    .getState()
+    .routes.findIndex(({ key }) => key === props.route.key);
+  const previous = props.navigation.getState().routes[routeIndex - 1];
+  const previousScreen =
+    previous?.name === "BottomTabNavigator"
+      ? getFocusedRouteNameFromRoute(previous)
+      : previous?.name;
+  const backLabel =
+    previousScreen === "AllCollections"
+      ? "Back to collections"
+      : previousScreen === "YourBeers"
+        ? "Back to Passport"
+        : previousScreen === "SearchBeers"
+          ? "Back to Discover"
+          : previousScreen === "Collection"
+            ? "Back to collection"
+            : previousScreen === "FriendProfile"
+              ? "Back to profile"
+              : "Back to Home";
 
   return (
-    <SafeAreaView style={{ flex: 1, backgroundColor: theme.colors.background }}>
+    <SafeAreaView
+      style={[styles.safeArea, { backgroundColor: theme.colors.background }]}
+    >
+      <View style={styles.navigation}>
+        <ContextualBackButton
+          label={backLabel}
+          onPress={() => {
+            if (props.navigation.canGoBack()) props.navigation.goBack();
+            else navigation.navigate("BottomTabNavigator", { screen: "Home" });
+          }}
+        />
+      </View>
       <ScrollView
-        contentContainerStyle={{
-          paddingHorizontal: theme.spacing.xl,
-          paddingTop: theme.spacing.xl,
-          paddingBottom: theme.spacing.xxxxl,
-          gap: theme.spacing.lg,
-        }}
+        contentContainerStyle={styles.content}
         showsVerticalScrollIndicator={false}
       >
         {collection.isPending ? (
-          <Card
-            color="surface"
-            elevation="none"
-            radius="lg"
-            padding="xxl"
-            style={{ alignItems: "center", gap: theme.spacing.md }}
-          >
-            <ActivityIndicator
-              accessibilityLabel="Loading collection"
-              color={theme.colors.highlight}
-            />
-            <AppText variant="body" color="textSecondary">
-              Loading collection…
-            </AppText>
-          </Card>
+          <StateCard
+            title="Loading collection…"
+            loading
+            color={theme.colors.highlight}
+          />
         ) : collection.isError ? (
           <Card
             color="surface"
             elevation="none"
             radius="lg"
             padding="xxl"
-            style={{ gap: theme.spacing.md }}
+            style={styles.stateCard}
           >
             <AppText variant="title" color="title">
               This collection couldn’t be loaded.
@@ -74,27 +111,23 @@ const CollectionScreen = (props: CollectionProps) => {
           </Card>
         ) : collection.data ? (
           <>
-            <View style={{ gap: theme.spacing.sm }}>
-              <AppText
-                variant="bodySmall"
-                color="textSecondary"
-                weight="semibold"
-              >
-                COLLECTION
-              </AppText>
+            <View style={styles.heading}>
               <AppText
                 variant="display"
                 color="title"
                 accessibilityRole="header"
+                style={styles.serif}
               >
                 {collection.data.name}
               </AppText>
               <AppText variant="body" color="textSecondary">
                 {collection.data.description}
               </AppText>
-              <AppText variant="bodySmall" color="textSecondary">
-                Difficulty {collection.data.difficulty}
-              </AppText>
+              {collection.data.difficulty != null && (
+                <AppText variant="bodySmall" color="textSecondary">
+                  Difficulty {collection.data.difficulty}
+                </AppText>
+              )}
             </View>
 
             {badges.isPending ? (
@@ -103,15 +136,11 @@ const CollectionScreen = (props: CollectionProps) => {
                 elevation="none"
                 radius="lg"
                 padding="lg"
-                style={{
-                  alignItems: "center",
-                  flexDirection: "row",
-                  gap: theme.spacing.md,
-                }}
+                style={styles.progressCard}
               >
                 <ActivityIndicator color={theme.colors.highlight} />
                 <AppText variant="bodySmall" color="textSecondary">
-                  Loading your collection progress…
+                  Checking your collection progress…
                 </AppText>
               </Card>
             ) : badges.isError ? (
@@ -120,7 +149,7 @@ const CollectionScreen = (props: CollectionProps) => {
                 elevation="none"
                 radius="lg"
                 padding="lg"
-                style={{ gap: theme.spacing.md }}
+                style={styles.progressError}
               >
                 <AppText variant="body" color="textSecondary">
                   Your progress and badge status couldn’t be loaded. The beer
@@ -136,68 +165,94 @@ const CollectionScreen = (props: CollectionProps) => {
             ) : (
               <Card
                 color={
-                  collectionProgress?.earned ? "surfaceInverse" : "surfaceMuted"
+                  collectionProgress?.earned ? "surfaceInverse" : "surface"
                 }
                 elevation="none"
-                radius="lg"
+                radius="xl"
                 padding="lg"
-                style={{ gap: theme.spacing.sm }}
+                style={[
+                  styles.progressCard,
+                  !collectionProgress?.earned && {
+                    borderColor: theme.colors.borderMuted,
+                    borderWidth: StyleSheet.hairlineWidth,
+                  },
+                ]}
               >
-                <AppText
-                  variant="bodySmall"
-                  color={
-                    collectionProgress?.earned ? "textInverse" : "textSecondary"
+                <Ionicons
+                  name={
+                    collectionProgress?.earned ? "ribbon" : "albums-outline"
                   }
-                  weight="semibold"
-                >
-                  YOUR PROGRESS
-                </AppText>
-                <AppText
-                  variant="title"
-                  color={collectionProgress?.earned ? "textInverse" : "title"}
-                >
-                  {collectionProgress?.earned
-                    ? "Collection complete"
-                    : collectionProgress
-                      ? "In progress"
-                      : "Not started"}
-                </AppText>
-                <AppText
-                  variant="bodySmall"
-                  color={
-                    collectionProgress?.earned ? "textInverse" : "textSecondary"
-                  }
-                >
-                  {progressPercent}% complete
-                </AppText>
-                <View
-                  accessibilityLabel={
-                    "Collection progress " + progressPercent + "%"
-                  }
-                  style={{
-                    backgroundColor: collectionProgress?.earned
-                      ? theme.colors.textInverse
-                      : theme.colors.borderMuted,
-                    borderRadius: 5,
-                    height: 8,
-                    overflow: "hidden",
-                  }}
-                >
-                  <View
-                    style={{
-                      backgroundColor: collectionProgress?.earned
-                        ? theme.colors.accentEarned
-                        : theme.colors.highlight,
-                      height: "100%",
-                      width: progressPercent + "%",
-                    }}
-                  />
-                </View>
-                {collectionProgress?.earned && (
-                  <AppText variant="body" color="textInverse" weight="semibold">
-                    ✓ Badge earned
+                  size={25}
+                  color={theme.colors.accentEarnedLine}
+                  accessible={false}
+                />
+                <View style={styles.progressCopy}>
+                  <AppText
+                    variant="bodySmall"
+                    color={
+                      collectionProgress?.earned
+                        ? "textInverse"
+                        : "textSecondary"
+                    }
+                    weight="semibold"
+                  >
+                    Your progress
                   </AppText>
-                )}
+                  <AppText
+                    variant="title"
+                    color={collectionProgress?.earned ? "textInverse" : "title"}
+                  >
+                    {collectionProgress?.earned
+                      ? "Collection complete"
+                      : collectionProgress
+                        ? "In progress"
+                        : "Not started"}
+                  </AppText>
+                  <AppText
+                    variant="bodySmall"
+                    color={
+                      collectionProgress?.earned
+                        ? "textInverse"
+                        : "textSecondary"
+                    }
+                  >
+                    {collectionProgress?.earned
+                      ? "Badge earned"
+                      : progressPercent > 0
+                        ? `${progressPercent}% complete`
+                        : collectionProgress
+                          ? "0% complete"
+                          : "No progress yet"}
+                  </AppText>
+                  {!collectionProgress?.earned && (
+                    <View
+                      accessibilityRole="progressbar"
+                      accessibilityLabel={`Collection progress ${progressPercent}%`}
+                      accessibilityValue={{
+                        min: 0,
+                        max: 100,
+                        now: progressPercent,
+                      }}
+                      style={[
+                        styles.track,
+                        {
+                          backgroundColor: theme.colors.background,
+                          borderColor: theme.colors.borderMuted,
+                        },
+                      ]}
+                    >
+                      <View
+                        style={[
+                          styles.fill,
+                          {
+                            backgroundColor: theme.colors.accentEarnedLine,
+                            width: `${progressRatio * 100}%`,
+                          },
+                        ]}
+                      />
+                    </View>
+                  )}
+                </View>
               </Card>
             )}
 
@@ -207,7 +262,7 @@ const CollectionScreen = (props: CollectionProps) => {
                 elevation="none"
                 radius="lg"
                 padding="xxl"
-                style={{ alignItems: "center", gap: theme.spacing.md }}
+                style={styles.stateCard}
               >
                 <ActivityIndicator
                   accessibilityLabel="Loading collection beers"
@@ -223,7 +278,7 @@ const CollectionScreen = (props: CollectionProps) => {
                 elevation="none"
                 radius="lg"
                 padding="xxl"
-                style={{ gap: theme.spacing.md }}
+                style={styles.stateCard}
               >
                 <AppText variant="title" color="title">
                   The beers in this collection couldn’t be loaded.
@@ -239,13 +294,13 @@ const CollectionScreen = (props: CollectionProps) => {
                   onPress={() => void beers.refetch()}
                 />
               </Card>
-            ) : beers.data.length === 0 ? (
+            ) : beers.data?.length === 0 ? (
               <Card
                 color="surface"
                 elevation="none"
                 radius="lg"
                 padding="xxl"
-                style={{ gap: theme.spacing.md }}
+                style={styles.stateCard}
               >
                 <AppText variant="title" color="title">
                   No beers are listed here yet.
@@ -261,38 +316,24 @@ const CollectionScreen = (props: CollectionProps) => {
                 />
               </Card>
             ) : (
-              <View style={{ gap: theme.spacing.md }}>
-                {beers.data.map((beer) => (
-                  <Pressable
-                    key={beer.id}
-                    accessibilityRole="button"
-                    accessibilityLabel={"View " + beer.name}
+              <View style={styles.beerList}>
+                {beers.data?.map(({ beer_id: beerId, beer }) => (
+                  <CollectionBeerRow
+                    key={beerId}
+                    beerId={beerId}
+                    name={beer?.name ?? "Beer details unavailable"}
+                    tried={
+                      triedQuery.isSuccess &&
+                      beer !== null &&
+                      triedIds.has(beerId)
+                    }
                     onPress={() =>
                       navigation.navigate("Beer", {
-                        beer_id: beer.id,
+                        beer_id: beerId,
                         collection_id: collectionId,
                       })
                     }
-                  >
-                    <Card
-                      color="surface"
-                      elevation="none"
-                      radius="lg"
-                      padding="xl"
-                      style={{
-                        borderColor: theme.colors.borderMuted,
-                        borderWidth: theme.borderWidths.thin,
-                        gap: theme.spacing.xs,
-                      }}
-                    >
-                      <AppText variant="body" color="title" weight="semibold">
-                        {beer.name}
-                      </AppText>
-                      <AppText variant="bodySmall" color="textSecondary">
-                        {beer.brewery?.name ?? beer.style?.style_name ?? "Beer"}
-                      </AppText>
-                    </Card>
-                  </Pressable>
+                  />
                 ))}
               </View>
             )}
@@ -303,4 +344,147 @@ const CollectionScreen = (props: CollectionProps) => {
   );
 };
 
+function CollectionBeerRow({
+  beerId,
+  name,
+  tried,
+  onPress,
+}: {
+  beerId: number;
+  name: string;
+  tried: boolean;
+  onPress: () => void;
+}) {
+  const { colors } = useTheme();
+  const unavailable = name === "Beer details unavailable";
+  return (
+    <Pressable
+      accessibilityRole={unavailable ? undefined : "button"}
+      accessibilityLabel={
+        unavailable
+          ? `Beer ${beerId} details unavailable`
+          : tried
+            ? `View ${name}, tried`
+            : `View ${name}`
+      }
+      accessibilityState={unavailable ? { disabled: true } : undefined}
+      disabled={unavailable}
+      onPress={onPress}
+      style={({ pressed }) => [
+        styles.beerRow,
+        { borderBottomColor: colors.divider, opacity: pressed ? 0.78 : 1 },
+      ]}
+    >
+      <View
+        style={[styles.beerArtwork, { backgroundColor: colors.surfaceMuted }]}
+        accessibilityElementsHidden
+        importantForAccessibility="no-hide-descendants"
+      >
+        <MaterialCommunityIcons
+          name="glass-pint-outline"
+          size={31}
+          color={colors.accentEarnedLine}
+        />
+      </View>
+      <View style={styles.beerCopy}>
+        <AppText variant="body" color="title" weight="bold" numberOfLines={2}>
+          {name}
+        </AppText>
+        <AppText variant="bodySmall" color="textSecondary">
+          {unavailable
+            ? "This catalog entry can’t be opened right now."
+            : "Beer"}
+        </AppText>
+      </View>
+      {tried ? (
+        <View style={styles.triedLabel}>
+          <Ionicons
+            name="checkmark-circle"
+            size={18}
+            color={colors.accentEarnedLine}
+            accessible={false}
+          />
+          <AppText variant="bodySmall" color="textSecondary" weight="semibold">
+            Tried
+          </AppText>
+        </View>
+      ) : (
+        !unavailable && (
+          <Ionicons
+            name="chevron-forward"
+            size={19}
+            color={colors.textSecondary}
+            accessible={false}
+          />
+        )
+      )}
+    </Pressable>
+  );
+}
+
 export default CollectionScreen;
+
+function StateCard({
+  title,
+  loading,
+  color,
+}: {
+  title: string;
+  loading: boolean;
+  color: string;
+}) {
+  return (
+    <Card
+      color="surface"
+      elevation="none"
+      radius="lg"
+      padding="xxl"
+      style={styles.stateCard}
+    >
+      {loading && (
+        <ActivityIndicator accessibilityLabel={title} color={color} />
+      )}
+      <AppText variant="body" color="textSecondary">
+        {title}
+      </AppText>
+    </Card>
+  );
+}
+
+const styles = StyleSheet.create({
+  safeArea: { flex: 1 },
+  navigation: { paddingHorizontal: 20 },
+  content: { paddingHorizontal: 20, paddingTop: 8, paddingBottom: 36, gap: 20 },
+  serif: { fontFamily: Platform.select({ ios: "Georgia", android: "serif" }) },
+  heading: { gap: 8 },
+  stateCard: { alignItems: "flex-start", gap: 12 },
+  progressCard: { flexDirection: "row", alignItems: "flex-start", gap: 12 },
+  progressError: { gap: 12 },
+  progressCopy: { flex: 1, gap: 5 },
+  track: {
+    height: 8,
+    borderRadius: 5,
+    borderWidth: StyleSheet.hairlineWidth,
+    overflow: "hidden",
+    marginTop: 3,
+  },
+  fill: { height: "100%", borderRadius: 5 },
+  beerList: { gap: 2 },
+  beerRow: {
+    minHeight: 82,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 12,
+    paddingVertical: 9,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+  },
+  beerArtwork: {
+    width: 50,
+    height: 58,
+    borderRadius: 8,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  beerCopy: { flex: 1, gap: 1 },
+  triedLabel: { flexDirection: "row", alignItems: "center", gap: 4 },
+});
