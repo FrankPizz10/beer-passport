@@ -7,6 +7,7 @@ import type { YourBadgesProps } from "../../app/navigationTypes";
 jest.mock("@react-navigation/native", () => ({
   useNavigation: () => ({ navigate: jest.fn() }),
 }));
+jest.mock("@expo/vector-icons", () => ({ Ionicons: () => null }));
 jest.mock("../../features/library/useYourBadges", () => ({
   useYourBadges: () => ({
     isSuccess: true,
@@ -31,6 +32,6 @@ jest.mock("../../features/library/useYourBadges", () => ({
 
 it("shows only server-confirmed earned badges on the legacy route", async () => {
   await render(<YourBadgesScreen {...({} as YourBadgesProps)} />);
-  expect(screen.getByText("EARNED")).toBeTruthy();
-  expect(screen.queryByText("UNEARNED")).toBeNull();
+  expect(screen.getByText("Earned")).toBeTruthy();
+  expect(screen.queryByText("Unearned")).toBeNull();
 });

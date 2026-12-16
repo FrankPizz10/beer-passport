@@ -11,6 +11,7 @@ import { Ionicons } from "@expo/vector-icons";
 import { AppText } from "../../components/AppText";
 import { Button } from "../../components/Button";
 import { Card } from "../../components/Card";
+import { EarnedBadgeStamp } from "../../components/EarnedBadgeStamp";
 import { useTheme } from "../../theme/ThemeProvider";
 import { useCollections } from "../collections/hooks";
 import { useYourBadges } from "../library/useYourBadges";
@@ -214,34 +215,11 @@ export function HomePassportHighlights({
             contentContainerStyle={styles.stampRow}
           >
             {earned.map((badge) => (
-              <Pressable
+              <EarnedBadgeStamp
                 key={badge.id}
-                accessibilityRole="button"
-                accessibilityLabel={`View earned ${badge.collection.name} badge`}
+                name={badge.collection.name}
                 onPress={() => openCollection(badge.collection.id)}
-                style={({ pressed }) => [
-                  styles.stamp,
-                  {
-                    backgroundColor: colors.surface,
-                    borderColor: colors.accentEarnedLine,
-                    opacity: pressed ? 0.76 : 1,
-                  },
-                ]}
-              >
-                <Ionicons
-                  name="ribbon-outline"
-                  color={colors.accentEarnedLine}
-                  size={34}
-                />
-                <AppText
-                  variant="bodySmall"
-                  color="title"
-                  weight="semibold"
-                  align="center"
-                >
-                  {badge.collection.name}
-                </AppText>
-              </Pressable>
+              />
             ))}
           </ScrollView>
         )}
@@ -281,15 +259,4 @@ const styles = StyleSheet.create({
     borderRadius: 9,
   },
   stampRow: { gap: 10 },
-  stamp: {
-    width: 121,
-    minHeight: 126,
-    padding: 10,
-    justifyContent: "center",
-    alignItems: "center",
-    gap: 8,
-    borderWidth: 1,
-    borderStyle: "dashed",
-    borderRadius: 10,
-  },
 });
