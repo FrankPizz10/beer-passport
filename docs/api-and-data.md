@@ -200,6 +200,14 @@ is in progress, and a missing row is not started only after both reads succeed.
 The client never computes progress or awards badges. A failed badge read is an
 error state, not “not started.”
 
+After a confirmed Mark tried save, Beer detail matches the beer’s membership
+links against a fresh read of the same Passport badge query. The confirmation
+uses a verified originating collection first, then a verified new badge, then
+the in-progress collection closest to completion. Collection ID breaks ties.
+Newly earned copy requires a successful pre-save badge snapshot. The endpoint
+provides a progress ratio, so the confirmation displays a percentage. Progress
+read failures leave the save confirmation visible.
+
 | Method & path                                            | Used by                                                               | Returns                                                  | Layer                                   |
 | -------------------------------------------------------- | --------------------------------------------------------------------- | -------------------------------------------------------- | --------------------------------------- |
 | GET `/api/beers/:id?includeBrewery&includeStyle`         | BeerScreen                                                            | Beer row + brewery/style                                 | **Client**                              |
@@ -209,7 +217,7 @@ error state, not “not started.”
 | GET `/api/beers/basic`                                   | Requests.fetchAllBeers                                                | BasicBeer[]                                              | Legacy                                  |
 | GET `/api/beers/newest`                                  | Requests.fetchNewestBeer                                              | `{ lastMod }`                                            | Legacy                                  |
 | POST `/api/beers/cat` `{cat}`                            | CategoryController                                                    | Beer[]                                                   | Legacy                                  |
-| GET `/api/beers/:id/collections/`                        | Requests.fetchCollectionBeersByBeerId                                 | CollectionBeer[]                                         | Legacy                                  |
+| GET `/api/beers/:id/collections/`                        | BeerScreen                                                            | CollectionBeer[]                                         | **Client**                              |
 | GET `/api/collections`                                   | Discover catalog, Passport collection sections                        | Every available Collection[]                             | **Client**                              |
 | GET `/api/collections/:id`                               | CollectionScreen                                                      | Collection                                               | **Client**                              |
 | GET `/api/collections/:id/beers`                         | CollectionScreen                                                      | All CollectionBeer[] membership rows                     | **Client**                              |
@@ -269,12 +277,12 @@ are preserved legacy behavior until their owning work package fixes them.
 - **D4 — `upc` type drift.** `types/models.ts` declares `upc: number`;
   the current database schema stores it as a string (hub decision 002,
   fix F-2). The beer schema accepts both.
-- **D5 — `collection_id` is sent but ignored.** The legacy Try/Like
-  request (and now the client, preserving the shape) sends
-  `collection_id`, but the current `POST /api/userbeers/` route's upsert
+- **D5 — The server ignores `collection_id`.** The legacy Try/Like
+  request sent `collection_id`, but the current `POST /api/userbeers/` route's upsert
   takes only `beer_id` + `liked`. If per-collection attribution is
-  expected, that is a backend change; the frontend keeps sending the
-  legacy shape meanwhile.
+  expected, that is a backend change; the frontend still accepts the
+  optional field for compatibility. Beer detail omits it and uses the
+  originating collection only as a presentation preference.
 - **Collections and Passport status source.** The Prisma model stores
   `collections`, `collection_beers`, and durable `user_badges` rows with
   `earned`, `progress`, and `earned_at`. The server computes live per-user

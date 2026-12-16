@@ -16,12 +16,7 @@ import { getFocusedRouteNameFromRoute } from "@react-navigation/native";
 import { Ionicons, MaterialCommunityIcons } from "@expo/vector-icons";
 import { AppText } from "../../components/AppText";
 import { Button } from "../../components/Button";
-import { Card } from "../../components/Card";
 import { analytics } from "../../analytics";
-import {
-  fetchCollection,
-  fetchCollectionBeersByBeerId,
-} from "../../api/legacyRequests";
 import { isApiErrorKind } from "../../api/errors";
 import type { BeerProps, RootStackParamList } from "../../app/navigationTypes";
 import { useTheme } from "../../theme/ThemeProvider";
@@ -32,6 +27,11 @@ import {
   useUserBeer,
   useUserBeerWritePending,
 } from "../beers/hooks";
+import { PassportSaved } from "./PassportSaved";
+import {
+  useSavedCollectionProgress,
+  type SavedCollectionProgress,
+} from "./useSavedCollectionProgress";
 
 const lighthouseCoast = require("../../assets/beer-detail/lighthouse-coast-day.png");
 const standardPint = require("../../assets/beer-detail/standard-pint.png");
@@ -71,14 +71,25 @@ function BeerDetail({ navigation, route }: BeerProps) {
   const removeUserBeer = useRemoveUserBeer(beerId);
   const writePending = useUserBeerWritePending(beerId);
   const submitting = useRef(false);
+  const leavingConfirmation = useRef(false);
+  const focusVersion = useRef(0);
+  useEffect(
+    () =>
+      navigation.addListener("blur", () => {
+        focusVersion.current++;
+      }),
+    [navigation],
+  );
   const [pendingStatus, setPendingStatus] = useState<{
     tried: boolean;
     liked: boolean;
   }>();
   const [failedAction, setFailedAction] = useState<BeerAction>();
-  const [collectionId, setCollectionId] = useState<number>();
-  const [collectionNames, setCollectionNames] = useState<string[]>([]);
-  const [confirmedTried, setConfirmedTried] = useState(false);
+  const collection = useSavedCollectionProgress(beerId, !!beer);
+  const [saved, setSaved] = useState<{
+    beerName: string;
+    progress: SavedCollectionProgress;
+  }>();
 
   const statusKnown =
     userBeerQuery.isSuccess &&
@@ -112,6 +123,22 @@ function BeerDetail({ navigation, route }: BeerProps) {
     else navigation.replace("BottomTabNavigator");
   };
 
+  const leaveConfirmation = (action: () => void) => {
+    if (leavingConfirmation.current || !navigation.isFocused()) return;
+    leavingConfirmation.current = true;
+    action();
+  };
+
+  const viewPassport = () => {
+    if (previous?.name === "YourBeers" || previousTab === "YourBeers") {
+      leave();
+    } else if (routes.some(({ name }) => name === "BottomTabNavigator")) {
+      navigation.popTo("BottomTabNavigator", { screen: "YourBeers" });
+    } else {
+      navigation.replace("BottomTabNavigator", { screen: "YourBeers" });
+    }
+  };
+
   const customShare = async () => {
     const universalBeerUrl = `https://web.beer-passport.com/beers?id=${beer?.id}`;
     try {
@@ -126,24 +153,49 @@ function BeerDetail({ navigation, route }: BeerProps) {
   };
 
   const submit = async (action: BeerAction) => {
-    if (mutationsDisabled || submitting.current) return;
+    if (
+      mutationsDisabled ||
+      submitting.current ||
+      saved ||
+      !navigation.isFocused() ||
+      (action === "try" && tried) ||
+      (action === "remove" && !tried)
+    )
+      return;
 
     submitting.current = true;
+    const submittedFrom = focusVersion.current;
     // The hooks may update the cache optimistically. Keep the current labels
     // until this request settles.
     setPendingStatus({ tried, liked });
     setFailedAction(undefined);
+    const refreshProgress = action === "try" && collection.shouldRefresh;
     try {
       if (action === "remove") {
         await removeUserBeer.mutateAsync(beerId);
-        setConfirmedTried(false);
       } else {
         await setUserBeer.mutateAsync({
           beerId,
           liked: action === "like",
-          collectionId,
+          ...(refreshProgress && { refreshOwnBadges: true }),
         });
-        if (action === "try") setConfirmedTried(true);
+        const progressRefresh = refreshProgress
+          ? collection.refresh(route.params.collection_id)
+          : undefined;
+        if (
+          action === "try" &&
+          beer &&
+          navigation.isFocused() &&
+          submittedFrom === focusVersion.current
+        ) {
+          setSaved({
+            beerName: beer.name,
+            progress: { state: refreshProgress ? "loading" : "none" },
+          });
+          void progressRefresh?.then((progress) => {
+            setSaved({ beerName: beer.name, progress });
+          });
+        }
       }
     } catch {
       setFailedAction(action);
@@ -153,34 +205,20 @@ function BeerDetail({ navigation, route }: BeerProps) {
     }
   };
 
-  const hasBeer = !!beer;
-  useEffect(() => {
-    if (!hasBeer) return;
-    let active = true;
-    const loadCollections = async () => {
-      const memberships = await fetchCollectionBeersByBeerId(beerId).catch(
-        () => [],
-      );
-      if (!active || !Array.isArray(memberships)) return;
-      for (const membership of memberships) {
-        void fetchCollection(membership.collection_id)
-          .catch(() => undefined)
-          .then((collection) => {
-            if (!active || !collection) return;
-            setCollectionId(collection.id);
-            setCollectionNames((previous) =>
-              previous.includes(collection.name)
-                ? previous
-                : [...previous, collection.name],
-            );
-          });
-      }
-    };
-    void loadCollections();
-    return () => {
-      active = false;
-    };
-  }, [beerId, hasBeer]);
+  if (saved) {
+    return (
+      <PassportSaved
+        {...saved}
+        returnLabel={
+          returnLabel === "Back to Discover"
+            ? "Continue exploring"
+            : returnLabel
+        }
+        onReturn={() => leaveConfirmation(leave)}
+        onViewPassport={() => leaveConfirmation(viewPassport)}
+      />
+    );
+  }
 
   const loading = !beer && beerQuery.isPending && !beerQuery.isPaused;
   const recovery = beerQuery.isError || (!beer && !loading);
@@ -298,9 +336,9 @@ function BeerDetail({ navigation, route }: BeerProps) {
                   description={beer.descript}
                 />
               )}
-              {collectionNames.length > 0 && (
+              {collection.names.length > 0 && (
                 <AppText color="textSecondary" style={styles.collections}>
-                  In {collectionNames.join(", ")}
+                  In {collection.names.join(", ")}
                 </AppText>
               )}
             </View>
@@ -400,45 +438,6 @@ function BeerDetail({ navigation, route }: BeerProps) {
                 </View>
               )}
             </View>
-
-            {confirmedTried && tried && (
-              <View accessibilityRole="alert">
-                <Card
-                  color="surfaceMuted"
-                  elevation="none"
-                  radius="xl"
-                  padding="xl"
-                  style={styles.savedConfirmation}
-                >
-                  <View style={styles.savedHeading}>
-                    <Ionicons
-                      name="checkmark-circle"
-                      size={24}
-                      color={theme.colors.accentEarned}
-                    />
-                    <AppText variant="title" color="title">
-                      Saved to your Passport
-                    </AppText>
-                  </View>
-                  <AppText variant="body" color="textSecondary">
-                    {beer.name} is now in Tried.
-                  </AppText>
-                  <Button
-                    label="View Passport"
-                    accessibilityLabel="View your Passport"
-                    variant="highlight"
-                    onPress={() => navigation.navigate("YourBeers")}
-                    style={styles.passportButton}
-                  />
-                  <Button
-                    label="Continue discovering"
-                    accessibilityLabel="Continue discovering beers"
-                    variant="ghost"
-                    onPress={leave}
-                  />
-                </Card>
-              </View>
-            )}
           </View>
         )}
       </ScrollView>
@@ -654,7 +653,4 @@ const styles = StyleSheet.create({
   },
   recoveryMessage: { maxWidth: 280 },
   recoveryActions: { alignSelf: "stretch", gap: 12, marginTop: 24 },
-  savedConfirmation: { marginHorizontal: 18, marginTop: 18, gap: 12 },
-  savedHeading: { alignItems: "center", flexDirection: "row", gap: 10 },
-  passportButton: { marginTop: 4 },
 });

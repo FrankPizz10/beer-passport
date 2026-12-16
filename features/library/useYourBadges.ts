@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef } from "react";
 import { useFocusEffect } from "@react-navigation/native";
-import { useQuery } from "@tanstack/react-query";
+import { queryOptions, useQuery } from "@tanstack/react-query";
 import { api } from "../../api";
 import { useAuthUid } from "../../api/auth";
 import { userKeys } from "../beers/keys";
@@ -8,12 +8,18 @@ import { createLibraryApi } from "./api";
 
 const libraryApi = createLibraryApi(api);
 
+export function userBadgeQueryOptions(uid: string, userId?: number) {
+  return queryOptions({
+    queryKey: userKeys.badges(uid, userId),
+    queryFn: ({ signal }) => libraryApi.getUserBadges(userId, { signal }),
+  });
+}
+
 /** Server-computed badges for the signed-in user or an authorized profile. */
 export function useYourBadges(userId?: number) {
   const uid = useAuthUid();
   const query = useQuery({
-    queryKey: userKeys.badges(uid ?? "signed-out", userId),
-    queryFn: ({ signal }) => libraryApi.getUserBadges(userId, { signal }),
+    ...userBadgeQueryOptions(uid ?? "signed-out", userId),
     enabled: uid !== null,
     refetchOnMount: false,
   });
@@ -30,7 +36,7 @@ export function useYourBadges(userId?: number) {
       // racing that request with a focus refetch; subsequent focuses
       // still refresh data after either success or failure.
       if (uid !== null && queryRef.current.isFetched) {
-        void refetchRef.current();
+        void refetchRef.current({ cancelRefetch: false });
       }
     }, [uid]),
   );

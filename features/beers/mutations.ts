@@ -21,23 +21,41 @@
 import type { QueryClient } from "@tanstack/react-query";
 import type { BeersApi, SetUserBeerInput } from "./api";
 import type { UserBeerResponse } from "../../api/schemas/userBeer";
-import { collectionKeys, userKeys } from "./keys";
+import { userKeys } from "./keys";
 
 interface SetUserBeerContext {
   key: readonly unknown[];
   previous: UserBeerResponse | null | undefined;
 }
 
+interface SetUserBeerVariables extends SetUserBeerInput {
+  /** The save confirmation will fetch this exact query after the write. */
+  refreshOwnBadges?: boolean;
+}
+
 /** Caches derived from user_beers state; refetched after any log change. */
-function invalidateAfterLogChange(queryClient: QueryClient, uid: string): void {
-  // Every user-scoped entry (tried/liked lists, counts, badges) derives
-  // from user_beers rows, so the whole user prefix is invalidated. The
-  // userBeer detail itself is excluded by the setQueryData/invalidation
-  // order in practice: TanStack refetches it too, which is desired —
-  // the server row is authoritative.
-  void queryClient.invalidateQueries({ queryKey: userKeys.root(uid) });
-  // Collection progress/completion derives from the same rows.
-  void queryClient.invalidateQueries({ queryKey: collectionKeys.root });
+function invalidateAfterLogChange(
+  queryClient: QueryClient,
+  uid: string,
+  refreshOwnBadges = false,
+): void {
+  // Tried/liked rows, lists, counts and progress are user-scoped.
+  // Catalog collection details and membership do not change on a log write.
+  const ownBadgesKey = userKeys.badges(uid);
+  void queryClient.invalidateQueries({
+    queryKey: userKeys.root(uid),
+    predicate: ({ queryKey }) =>
+      !refreshOwnBadges ||
+      queryKey.length !== ownBadgesKey.length ||
+      !ownBadgesKey.every((part, index) => part === queryKey[index]),
+  });
+  if (refreshOwnBadges) {
+    void queryClient.invalidateQueries({
+      queryKey: ownBadgesKey,
+      exact: true,
+      refetchType: "none",
+    });
+  }
 }
 
 export function setUserBeerMutationOptions(
@@ -46,7 +64,7 @@ export function setUserBeerMutationOptions(
   uid: string,
 ) {
   return {
-    mutationFn: (input: SetUserBeerInput) => beersApi.setUserBeer(input),
+    mutationFn: (input: SetUserBeerVariables) => beersApi.setUserBeer(input),
     onMutate: async (input: SetUserBeerInput): Promise<SetUserBeerContext> => {
       const key = userKeys.userBeer(uid, input.beerId);
       await queryClient.cancelQueries({ queryKey: key });
@@ -79,8 +97,16 @@ export function setUserBeerMutationOptions(
         data,
       );
     },
-    onSettled: () => {
-      invalidateAfterLogChange(queryClient, uid);
+    onSettled: (
+      data: UserBeerResponse | undefined,
+      _error: unknown,
+      input: SetUserBeerVariables,
+    ) => {
+      invalidateAfterLogChange(
+        queryClient,
+        uid,
+        !!data && input.refreshOwnBadges,
+      );
     },
   };
 }

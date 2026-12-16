@@ -268,7 +268,10 @@ const CollectionScreen = (props: CollectionProps) => {
                     accessibilityRole="button"
                     accessibilityLabel={"View " + beer.name}
                     onPress={() =>
-                      navigation.navigate("Beer", { beer_id: beer.id })
+                      navigation.navigate("Beer", {
+                        beer_id: beer.id,
+                        collection_id: collectionId,
+                      })
                     }
                   >
                     <Card
