@@ -45,9 +45,6 @@ const YourBeersScreen = (props: YourBeersProps) => {
         showsVerticalScrollIndicator={false}
       >
         <View style={styles.heading}>
-          <AppText variant="bodySmall" color="textSecondary" weight="semibold">
-            YOUR COLLECTION
-          </AppText>
           <AppText
             variant="display"
             color="title"
@@ -56,54 +53,6 @@ const YourBeersScreen = (props: YourBeersProps) => {
           >
             My passport
           </AppText>
-          <AppText variant="body" color="textSecondary">
-            A little record of the beers you’ve discovered.
-          </AppText>
-        </View>
-
-        <View style={styles.summaryRow}>
-          <Card
-            color="surfaceInverse"
-            elevation="none"
-            radius="xl"
-            padding="xl"
-            style={styles.summaryCard}
-          >
-            <Ionicons
-              name="book-outline"
-              size={21}
-              color={theme.colors.accentEarned}
-            />
-            <AppText
-              variant="title"
-              color="textInverse"
-              style={styles.summaryValue}
-            >
-              {triedBeers?.length ?? "—"}
-            </AppText>
-            <AppText variant="bodySmall" color="textInverse">
-              tried
-            </AppText>
-          </Card>
-          <Card
-            color="surfaceMuted"
-            elevation="none"
-            radius="xl"
-            padding="xl"
-            style={styles.summaryCard}
-          >
-            <Ionicons
-              name="heart-outline"
-              size={21}
-              color={theme.colors.highlight}
-            />
-            <AppText variant="title" color="title" style={styles.summaryValue}>
-              {likedBeers?.length ?? "—"}
-            </AppText>
-            <AppText variant="bodySmall" color="textSecondary">
-              favorites
-            </AppText>
-          </Card>
         </View>
 
         <View
@@ -111,15 +60,19 @@ const YourBeersScreen = (props: YourBeersProps) => {
             styles.segment,
             { backgroundColor: theme.colors.surfaceMuted },
           ]}
+          accessibilityRole="tablist"
+          accessibilityLabel="Passport beer collections"
         >
           <SegmentButton
             label="Tried"
+            icon="book-outline"
             count={triedBeers?.length}
             selected={selection === "tried"}
             onPress={() => setSelection("tried")}
           />
           <SegmentButton
             label="Favorites"
+            icon="heart"
             count={likedBeers?.length}
             selected={selection === "liked"}
             onPress={() => setSelection("liked")}
@@ -244,11 +197,13 @@ const YourBeersScreen = (props: YourBeersProps) => {
 
 function SegmentButton({
   label,
+  icon,
   count,
   selected,
   onPress,
 }: {
   label: string;
+  icon: "book-outline" | "heart";
   count?: number;
   selected: boolean;
   onPress: () => void;
@@ -258,18 +213,30 @@ function SegmentButton({
     <Pressable
       accessibilityRole="tab"
       accessibilityState={{ selected }}
+      accessibilityLabel={count === undefined ? label : `${label}, ${count}`}
       onPress={onPress}
       style={({ pressed }) => [
         styles.segmentButton,
-        selected
-          ? { backgroundColor: theme.colors.surface, elevation: 1 }
-          : null,
+        {
+          backgroundColor: selected ? theme.colors.highlight : "transparent",
+          borderColor: selected
+            ? theme.colors.accentEarnedLine
+            : theme.colors.borderMuted,
+          elevation: selected ? 1 : 0,
+        },
         { opacity: pressed ? 0.78 : 1 },
       ]}
     >
+      <Ionicons
+        name={icon}
+        size={17}
+        color={
+          selected ? theme.colors.accentEarned : theme.colors.textSecondary
+        }
+      />
       <AppText
         variant="bodySmall"
-        color={selected ? "title" : "textSecondary"}
+        color={selected ? "highlightText" : "textSecondary"}
         weight="semibold"
       >
         {count === undefined ? label : label + " · " + count}
@@ -340,9 +307,6 @@ const styles = StyleSheet.create({
   content: { paddingHorizontal: 20, paddingTop: 18, paddingBottom: 36 },
   heading: { marginBottom: 20 },
   title: { marginTop: 4, marginBottom: 4 },
-  summaryRow: { flexDirection: "row", gap: 12, marginBottom: 20 },
-  summaryCard: { flex: 1, minHeight: 112 },
-  summaryValue: { marginTop: 8 },
   segment: {
     borderRadius: 14,
     flexDirection: "row",
@@ -356,6 +320,10 @@ const styles = StyleSheet.create({
     justifyContent: "center",
     minHeight: 44,
     paddingHorizontal: 10,
+    flexDirection: "row",
+    gap: 7,
+    borderWidth: 1,
+    borderColor: "transparent",
   },
   list: { gap: 10 },
   beerRow: {

@@ -4,6 +4,7 @@ import { Ionicons } from "@expo/vector-icons";
 import { AppText } from "../../components/AppText";
 import { Button } from "../../components/Button";
 import { Card } from "../../components/Card";
+import { EarnedBadgeStamp } from "../../components/EarnedBadgeStamp";
 import { useTheme } from "../../theme/ThemeProvider";
 import { useCollections } from "../collections/hooks";
 import { useYourBadges } from "./useYourBadges";
@@ -13,7 +14,6 @@ export function PassportCollectionsSections({
 }: {
   onCollectionPress: (collectionId: number) => void;
 }) {
-  const theme = useTheme();
   const collections = useCollections();
   const badges = useYourBadges();
   const badgeByCollectionId = new Map(
@@ -135,48 +135,13 @@ export function PassportCollectionsSections({
             </AppText>
           </Card>
         ) : (
-          <View style={styles.list}>
+          <View style={styles.badgeStamps}>
             {earnedBadges.map((badge) => (
-              <Pressable
+              <EarnedBadgeStamp
                 key={badge.id}
-                accessibilityRole="button"
-                accessibilityLabel={
-                  "View earned " + badge.collection.name + " badge"
-                }
+                name={badge.collection.name}
                 onPress={() => onCollectionPress(badge.collection.id)}
-                style={({ pressed }) => ({ opacity: pressed ? 0.78 : 1 })}
-              >
-                <Card
-                  color="surfaceInverse"
-                  elevation="none"
-                  radius="lg"
-                  padding="lg"
-                  style={styles.badgeRow}
-                >
-                  <Ionicons
-                    name="ribbon"
-                    size={23}
-                    color={theme.colors.accentEarned}
-                  />
-                  <View style={styles.copy}>
-                    <AppText
-                      variant="body"
-                      color="textInverse"
-                      weight="semibold"
-                    >
-                      {badge.collection.name}
-                    </AppText>
-                    <AppText variant="bodySmall" color="textInverse">
-                      Earned badge
-                    </AppText>
-                  </View>
-                  <Ionicons
-                    name="chevron-forward"
-                    size={19}
-                    color={theme.colors.textInverse}
-                  />
-                </Card>
-              </Pressable>
+              />
             ))}
           </View>
         )}
@@ -290,6 +255,10 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     gap: 12,
   },
-  badgeRow: { alignItems: "center", flexDirection: "row", gap: 12 },
+  badgeStamps: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    gap: 10,
+  },
   copy: { flex: 1, gap: 3 },
 });
