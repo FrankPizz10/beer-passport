@@ -12,7 +12,12 @@
  */
 import type { ApiClient } from "../../api/client";
 import { isApiErrorKind } from "../../api/errors";
-import { beerSchema, type BeerResponse } from "../../api/schemas/beer";
+import {
+  basicBeerSchema,
+  beerSchema,
+  type BasicBeerResponse,
+  type BeerResponse,
+} from "../../api/schemas/beer";
 import { collectionBeerSchema } from "../../api/schemas/collectionBeer";
 import {
   userBeerSchema,
@@ -33,6 +38,13 @@ export interface SetUserBeerInput {
 
 export function createBeersApi(client: ApiClient) {
   return {
+    getBasicCatalog(options?: { signal?: AbortSignal }) {
+      return client.get<BasicBeerResponse[]>("/api/beers/basic", {
+        schema: basicBeerSchema.array(),
+        signal: options?.signal,
+      });
+    },
+
     getCollectionMemberships(
       beerId: number,
       options?: { signal?: AbortSignal },

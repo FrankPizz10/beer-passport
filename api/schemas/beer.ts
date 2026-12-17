@@ -21,6 +21,22 @@ export const brewerySchema = z.looseObject({
   name: z.string(),
 });
 
+/** Basic catalog row returned by GET /api/beers/basic. */
+const lastModSchema = z.union([
+  z.number(),
+  // Prisma DateTime values are JSON-serialized as ISO strings. Legacy
+  // clients and fixtures may still return the numeric epoch representation.
+  z.iso.datetime().transform((value) => Date.parse(value)),
+]);
+
+export const basicBeerSchema = z.looseObject({
+  id: z.number(),
+  name: z.string(),
+  last_mod: lastModSchema.optional(),
+});
+
+export type BasicBeerResponse = z.infer<typeof basicBeerSchema>;
+
 export const categorySchema = z.looseObject({
   id: z.number(),
   cat_name: z.string(),

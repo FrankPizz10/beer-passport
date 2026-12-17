@@ -130,6 +130,17 @@ describe("useYourBeers", () => {
     expect(fetchedUrls).toContain("https://api.test/api/likedbeers/5");
   });
 
+  it("can load tried beers without making an unused favorites request", async () => {
+    const { result } = await renderHook(
+      () => useYourBeers(5, { liked: false }),
+      { wrapper },
+    );
+    await waitFor(() => expect(result.current.triedBeers).toHaveLength(1));
+
+    expect(fetchedUrls).toContain("https://api.test/api/triedbeers/5");
+    expect(fetchedUrls).not.toContain("https://api.test/api/likedbeers/5");
+  });
+
   it("refetches into an isolated cache entry when the profile changes", async () => {
     const { result, rerender } = await renderHook(
       ({ userId }: { userId: number }) => useYourBeers(userId),
