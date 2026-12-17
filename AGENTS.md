@@ -55,6 +55,27 @@ the hub rules and Frank's direct instructions win.
 - The app runs in a **development client** (`expo-dev-client`), not Expo Go.
   Build one with `npx expo run:ios` / `npx expo run:android` locally, or
   `eas build --profile development`. Day-to-day: `npx expo start`.
+- **iOS simulator / Maestro workflow:** run `npm run ios:simulator` from the
+  checkout and branch being verified; leave its terminal open. Confirm the
+  runner's printed checkout path, branch, and commit match the intended PR.
+  Metro on port 8081 must have that same checkout as its working directory.
+  If the runner identifies a stale listener, inspect its PID and cwd, stop
+  only that confirmed Metro process, then rerun the launcher. Never use
+  `killall node` or start Metro on a second port to bypass the guard.
+  Use the existing Maestro CLI (`maestro test .maestro/launch-ios.yaml`) or
+  Maestro MCP in this order: `list_devices`, `inspect_screen`, `run`, then
+  `take_screenshot`. Capture catalog and collection detail in Day and Night
+  appearance and restore the original appearance. Do not clear simulator app
+  state or keychain for routine verification.
+- **Local ignored configuration:** a fresh clone or Git worktree does not
+  inherit `.env`, `GoogleService-Info.plist`, or Firebase Emulator data. For
+  the local configured checkout, use
+  `/Users/fpizz/SoftwareProjects/BeerPassport/Frontend/beer-passport`. When a
+  PR worktree needs that setup, symlink only from an existing local file or
+  data directory and only when the destination does not exist; never overwrite
+  files, print values, or commit ignored config. Stop and ask Frank if the
+  source is missing. Keep `.firebase/auth-emulator-data/` local and never
+  reset it.
 - TypeScript is **strict** (`tsconfig.json`). Keep it that way.
 - **Configuration:** runtime config is read in exactly one place,
   `Constants/env.ts` (Expo `EXPO_PUBLIC_*` variables, Zod-validated at

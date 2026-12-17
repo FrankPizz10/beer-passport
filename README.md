@@ -117,12 +117,39 @@ If the Node version in `.nvmrc` is installed with nvm, the runner selects it
 automatically. If Xcode's cached Firebase packages are incomplete, the runner
 uses a fresh build cache; the first rebuild can take several minutes.
 
-The runner prints the checkout path and Git branch it is using. Git worktrees
-are separate working directories: changes made in one do not automatically
-appear in another. To run the code in your usual checkout, start the command
-from `/Users/fpizz/Documents/ChatGPT/BeerPassport/beer-passport`. If Codex
-worked in another worktree, review and merge its changes into the branch in
-your usual checkout before expecting them to appear there.
+The runner prints the checkout path and Git branch it is using. Start it from
+the checkout you want to validate. The configured local checkout is
+`/Users/fpizz/SoftwareProjects/BeerPassport/Frontend/beer-passport`; for a PR
+worktree, make sure that worktree is on the PR branch and at the intended
+commit. A separate clone or worktree does not inherit ignored files such as
+`.env`, `GoogleService-Info.plist`, or Firebase Emulator data.
+
+When a worktree needs the existing local setup, link only files that are
+missing, and never replace an existing file or link. From the worktree root:
+
+```bash
+LOCAL_CHECKOUT=/Users/fpizz/SoftwareProjects/BeerPassport/Frontend/beer-passport
+test -f "$LOCAL_CHECKOUT/.env" && test ! -e .env && test ! -L .env && ln -s "$LOCAL_CHECKOUT/.env" .env
+test -f "$LOCAL_CHECKOUT/GoogleService-Info.plist" && test ! -e GoogleService-Info.plist && test ! -L GoogleService-Info.plist && ln -s "$LOCAL_CHECKOUT/GoogleService-Info.plist" GoogleService-Info.plist
+test -d "$LOCAL_CHECKOUT/.firebase/auth-emulator-data" && test ! -e .firebase/auth-emulator-data && test ! -L .firebase/auth-emulator-data && mkdir -p .firebase && ln -s "$LOCAL_CHECKOUT/.firebase/auth-emulator-data" .firebase/auth-emulator-data
+```
+
+These links keep local configuration out of Git. Never print configuration
+values, commit `.env`, or copy local credentials into a template. If either
+source file is absent, stop and ask Frank to configure the local checkout.
+
+Port 8081 must serve Metro from the same checkout whose source is under test.
+The simulator runner checks this and refuses an unrelated listener. If it
+reports a conflict, inspect the listener's PID and working directory, stop
+only that confirmed stale Metro process, then rerun the launcher from the
+intended checkout. Do not start a second Metro on another port.
+
+For native verification, keep `npm run ios:simulator` running, then use the
+existing Maestro CLI (`maestro test .maestro/launch-ios.yaml`) or Maestro MCP:
+`list_devices` → `inspect_screen` → `run` → `take_screenshot`. Capture the
+catalog and a collection detail in both Day and Night appearance. Restore the
+simulator's original appearance after Night verification. Do not clear app
+state or keychain for routine checks.
 
 ### Local API + iPhone Simulator
 
