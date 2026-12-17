@@ -45,7 +45,7 @@ const props = {
   navigation: {
     getState: () => ({
       routes: [
-        { key: "navigation-fixture", name: "BottomTabNavigator" },
+        { key: "fixture", name: "BottomTabNavigator" },
         { key: "AllCollections-1", name: "AllCollections" },
       ],
     }),
