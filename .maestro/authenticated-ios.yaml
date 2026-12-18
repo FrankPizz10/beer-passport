@@ -1,0 +1,11 @@
+# Authenticated simulator smoke flow. Start the app with
+# `npm run ios:simulator:test` before running this flow.
+appId: com.beerpassport
+---
+- launchApp
+- extendedWaitUntil:
+    visible: "My stamps"
+    timeout: 60000
+- assertVisible: "Home"
+- assertVisible: "Passport"
+- assertVisible: "Your passport"

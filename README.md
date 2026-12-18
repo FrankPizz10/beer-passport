@@ -100,6 +100,7 @@ client once:
 ```bash
 npx expo run:ios        # local iOS build (macOS + Xcode)
 npm run ios:simulator  # build/install on an available iPhone simulator
+npm run ios:simulator:test # authenticated local UI testing
 npx expo run:android    # local Android build
 # or, via EAS (not currently restored):
 eas build --profile development
@@ -113,43 +114,29 @@ simulator to it and leaves that server running. If another checkout or an
 unrecognized process owns that port, the runner reports the conflict instead
 of starting another Metro on a different port.
 
+Both simulator launch commands run the same dependency preflight before
+starting Docker or Firebase. It checks `package.json`, `package-lock.json`,
+and installed top-level package versions; when only `node_modules` is stale,
+it reconciles from the existing lockfile without saving or regenerating it.
+It checks the generated iOS project signature, CocoaPods' `Manifest.lock`,
+`Podfile.lock`, and a fingerprint of local podspec sources and package metadata.
+When these inputs change or the sandbox is stale, `pod install --no-repo-update`
+resolves the dependencies in the normal Podfile context. Package or pod synchronization errors stop the
+launcher with diagnostics before emulator services start. The native build
+signature excludes JavaScript source files, so JavaScript-only edits reuse the
+existing native build; changes to native config, podspecs, Pods, or Swift
+package resolution invalidate the affected layer.
+
 If the Node version in `.nvmrc` is installed with nvm, the runner selects it
 automatically. If Xcode's cached Firebase packages are incomplete, the runner
 uses a fresh build cache; the first rebuild can take several minutes.
 
-The runner prints the checkout path and Git branch it is using. Start it from
-the checkout you want to validate. The configured local checkout is
-`/Users/fpizz/SoftwareProjects/BeerPassport/Frontend/beer-passport`; for a PR
-worktree, make sure that worktree is on the PR branch and at the intended
-commit. A separate clone or worktree does not inherit ignored files such as
-`.env`, `GoogleService-Info.plist`, or Firebase Emulator data.
-
-When a worktree needs the existing local setup, link only files that are
-missing, and never replace an existing file or link. From the worktree root:
-
-```bash
-LOCAL_CHECKOUT=/Users/fpizz/SoftwareProjects/BeerPassport/Frontend/beer-passport
-test -f "$LOCAL_CHECKOUT/.env" && test ! -e .env && test ! -L .env && ln -s "$LOCAL_CHECKOUT/.env" .env
-test -f "$LOCAL_CHECKOUT/GoogleService-Info.plist" && test ! -e GoogleService-Info.plist && test ! -L GoogleService-Info.plist && ln -s "$LOCAL_CHECKOUT/GoogleService-Info.plist" GoogleService-Info.plist
-test -d "$LOCAL_CHECKOUT/.firebase/auth-emulator-data" && test ! -e .firebase/auth-emulator-data && test ! -L .firebase/auth-emulator-data && mkdir -p .firebase && ln -s "$LOCAL_CHECKOUT/.firebase/auth-emulator-data" .firebase/auth-emulator-data
-```
-
-These links keep local configuration out of Git. Never print configuration
-values, commit `.env`, or copy local credentials into a template. If either
-source file is absent, stop and ask Frank to configure the local checkout.
-
-Port 8081 must serve Metro from the same checkout whose source is under test.
-The simulator runner checks this and refuses an unrelated listener. If it
-reports a conflict, inspect the listener's PID and working directory, stop
-only that confirmed stale Metro process, then rerun the launcher from the
-intended checkout. Do not start a second Metro on another port.
-
-For native verification, keep `npm run ios:simulator` running, then use the
-existing Maestro CLI (`maestro test .maestro/launch-ios.yaml`) or Maestro MCP:
-`list_devices` → `inspect_screen` → `run` → `take_screenshot`. Capture the
-catalog and a collection detail in both Day and Night appearance. Restore the
-simulator's original appearance after Night verification. Do not clear app
-state or keychain for routine checks.
+The runner prints the checkout path and Git branch it is using. Git worktrees
+are separate working directories: changes made in one do not automatically
+appear in another. To run the code in your usual checkout, start the command
+from `/Users/fpizz/Documents/ChatGPT/BeerPassport/beer-passport`. If Codex
+worked in another worktree, review and merge its changes into the branch in
+your usual checkout before expecting them to appear there.
 
 ### Local API + iPhone Simulator
 
@@ -189,6 +176,32 @@ Use any of these seeded accounts to sign in:
 | `riley@beerpassport.test` | `LocalBeerPassport123!` |
 
 These credentials work only with the local Auth Emulator.
+
+For authenticated UI work, use the deterministic test workflow and Maestro
+smoke flow. It automatically signs into a selected seeded account, replaces
+any stale restored account, and only reports readiness after the normal
+authenticated `/api/userbyuid` request loads the matching backend profile:
+
+```bash
+npm run ios:simulator:test
+maestro test .maestro/authenticated-ios.yaml
+# Select another seeded account:
+IOS_SIMULATOR_TEST_ACCOUNT=casey npm run ios:simulator:test
+```
+
+The default account is `alex`. The runner reuses healthy local Docker, Auth
+Emulator, simulator, and same-checkout Metro services. A running Metro server
+is reused only when it was started in test mode for the selected account;
+otherwise the runner stops with instructions to restart it using this command.
+The app waits for a fresh emulator sign-in and a matching authenticated backend
+profile before mounting Home queries or reporting readiness. Test mode requires development builds,
+the local API on port 3000, and Auth Emulator on port 9099, and is rejected for
+preview/production configuration. For login, provider, or authentication-flow
+testing use `npm run ios:simulator` and sign in through the UI.
+
+Worktrees can share ignored local settings through
+`.git/beerpassport-local.env` in the common Git directory when no checkout-local
+`.env` exists. Keep this file private and local; it is never committed.
 
 Run the app with:
 

@@ -9,8 +9,13 @@ import React, {
   useContext,
 } from "react";
 import { View, Text, TouchableOpacity, StyleSheet } from "react-native";
-import { User as FirebaseUser } from "firebase/auth";
 import {
+  signInWithEmailAndPassword,
+  signOut,
+  type User as FirebaseUser,
+} from "firebase/auth";
+import {
+  getAuthInstance,
   getFirebaseInitFailure,
   onFirebaseAuthStateChanged,
   retryFirebaseInitialization,
@@ -169,6 +174,8 @@ export const AuthProvider = ({ children }: AuthProviderProps) => {
     profileLoaderRef.current = new ProfileLoader(fetchProfile);
   }
   const unsubscribeRef = useRef<(() => void) | null>(null);
+  const simulatorAuthStartedRef = useRef(false);
+  const simulatorAuthBusyRef = useRef(false);
 
   // P0.6: a Firebase initialization failure (the session's
   // recoverableFailure state) is an operational event — it means this
@@ -233,6 +240,17 @@ export const AuthProvider = ({ children }: AuthProviderProps) => {
   // reducer, and the profile loader — never changing state that the
   // effect depends on (the pre-P0.4 effect re-subscribed whenever
   // unrelated context state changed).
+  const resolveAuthUser = useCallback((authUser: FirebaseUser | null) => {
+    setFirebaseUser(authUser);
+    currentUidRef.current = authUser?.uid ?? null;
+    dispatchSession({
+      type: "AUTH_STATE_RESOLVED",
+      uid: authUser?.uid ?? null,
+    });
+    if (authUser) profileLoaderRef.current?.loadFor(authUser.uid);
+    else profileLoaderRef.current?.reset();
+  }, []);
+
   const subscribeToAuth = useCallback(() => {
     if (unsubscribeRef.current) return;
     const failure = getFirebaseInitFailure();
@@ -244,22 +262,49 @@ export const AuthProvider = ({ children }: AuthProviderProps) => {
       return;
     }
     unsubscribeRef.current = onFirebaseAuthStateChanged((authUser) => {
-      setFirebaseUser(authUser);
-      currentUidRef.current = authUser?.uid ?? null;
-      dispatchSession({
-        type: "AUTH_STATE_RESOLVED",
-        uid: authUser?.uid ?? null,
-      });
-      // Profile loading is a separate concern layered on the session:
-      // it starts when an identity exists and resets when it goes
-      // away, but its outcome never feeds back into the session.
-      if (authUser) {
-        profileLoaderRef.current?.loadFor(authUser.uid);
-      } else {
-        profileLoaderRef.current?.reset();
+      const testAccount =
+        __DEV__ && config.isDevelopment && config.simulatorTestMode
+          ? config.simulatorTestAccount
+          : undefined;
+      if (testAccount) {
+        const email = `${testAccount}@beerpassport.test`;
+        if (simulatorAuthBusyRef.current) return;
+        // Always perform an explicit emulator sign-in. A persisted session can
+        // have a valid-looking email but an ID token issued before the seeded
+        // backend mapping was created (or before the emulator was reseeded).
+        // Reusing it also lets UID-scoped queries start before test auth is
+        // established.
+        if (!simulatorAuthStartedRef.current) {
+          simulatorAuthStartedRef.current = true;
+          simulatorAuthBusyRef.current = true;
+          const auth = getAuthInstance();
+          void (async () => {
+            try {
+              if (auth?.currentUser) await signOut(auth);
+              if (!auth) throw new Error("Firebase Auth is unavailable.");
+              const credential = await signInWithEmailAndPassword(
+                auth,
+                email,
+                "LocalBeerPassport123!",
+              );
+              simulatorAuthBusyRef.current = false;
+              resolveAuthUser(credential.user);
+            } catch {
+              simulatorAuthBusyRef.current = false;
+              dispatchSession({
+                type: "INITIALIZATION_FAILED",
+                message:
+                  "Local simulator sign-in failed. Check the Auth Emulator and seeded account.",
+              });
+            }
+          })();
+          return;
+        }
+        simulatorAuthStartedRef.current = true;
       }
+      resolveAuthUser(authUser);
     });
-  }, []);
+  }, [resolveAuthUser]);
 
   useEffect(() => {
     const loader = profileLoaderRef.current;
@@ -371,7 +416,42 @@ export const AuthProvider = ({ children }: AuthProviderProps) => {
           </TouchableOpacity>
         </View>
       )}
-      {children}
+      {__DEV__ &&
+      config.isDevelopment &&
+      config.simulatorTestMode &&
+      config.simulatorTestAccount ? (
+        profile.status === "loaded" && profile.uid === sessionUid ? (
+          children
+        ) : (
+          <View style={styles.failureContainer} testID="simulator-test-waiting">
+            <Text style={styles.failureTitle} maxFontSizeMultiplier={1.2}>
+              Preparing local test account
+            </Text>
+            <Text style={styles.failureMessage} maxFontSizeMultiplier={1.2}>
+              {profile.status === "error"
+                ? "Authenticated backend access failed. Check the local API, seeded account mapping, and simulator logs."
+                : profile.status === "missing"
+                  ? "The local test account has no backend profile. Seed the local API database, then retry."
+                  : "Waiting for authenticated backend access…"}
+            </Text>
+            {profile.status === "error" && (
+              <TouchableOpacity
+                style={styles.retryButton}
+                onPress={retryProfile}
+              >
+                <Text
+                  style={styles.retryButtonText}
+                  maxFontSizeMultiplier={1.2}
+                >
+                  Retry
+                </Text>
+              </TouchableOpacity>
+            )}
+          </View>
+        )
+      ) : (
+        children
+      )}
     </AuthContext.Provider>
   );
 };

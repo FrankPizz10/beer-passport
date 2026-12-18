@@ -3,6 +3,16 @@ set -euo pipefail
 
 # Make the checkout being served visible even when several worktrees exist.
 cd "$(dirname "$0")/.."
+SIMULATOR_TEST_MODE="${1:-}"
+SIMULATOR_TEST_ACCOUNT="${IOS_SIMULATOR_TEST_ACCOUNT:-alex}"
+if [[ "$SIMULATOR_TEST_MODE" != "" && "$SIMULATOR_TEST_MODE" != "test" ]]; then
+  echo "Unknown simulator launcher mode: $SIMULATOR_TEST_MODE" >&2
+  exit 2
+fi
+if [[ "$SIMULATOR_TEST_MODE" == "test" && ! "$SIMULATOR_TEST_ACCOUNT" =~ ^(alex|jamie|casey|riley)$ ]]; then
+  echo "IOS_SIMULATOR_TEST_ACCOUNT must be alex, jamie, casey, or riley." >&2
+  exit 2
+fi
 echo "BeerPassport checkout: $(pwd -P)"
 echo "Git branch: $(git branch --show-current 2>/dev/null || echo 'unknown')"
 
@@ -34,19 +44,23 @@ if [[ "$NODE_MAJOR" != "24" || "$NODE_MINOR" -lt 3 ]]; then
   exit 1
 fi
 
-if [[ ! -f .env ]]; then
-  echo "Missing .env. Create it from .env.example and add your local Firebase/API configuration." >&2
-  exit 1
+LOCAL_ENV_FILE="$PWD/.env"
+if [[ ! -f "$LOCAL_ENV_FILE" ]]; then
+  GIT_COMMON_DIR="$(git rev-parse --git-common-dir 2>/dev/null || true)"
+  if [[ -n "$GIT_COMMON_DIR" && "$GIT_COMMON_DIR" != /* ]]; then GIT_COMMON_DIR="$PWD/$GIT_COMMON_DIR"; fi
+  if [[ -n "$GIT_COMMON_DIR" && -f "$GIT_COMMON_DIR/beerpassport-local.env" ]]; then
+    LOCAL_ENV_FILE="$GIT_COMMON_DIR/beerpassport-local.env"
+    echo "Using ignored shared local config from the Git worktree common directory."
+  else
+    echo "Missing .env. Create it from .env.example and add your local Firebase/API configuration." >&2
+    exit 1
+  fi
 fi
 
 # Use the versions installed from the committed lockfile. Falling back to
 # globally installed CLIs can make simulator startup depend on machine state.
 FIREBASE_CLI="$PWD/node_modules/.bin/firebase"
 EXPO_CLI="$PWD/node_modules/.bin/expo"
-if [[ ! -x "$FIREBASE_CLI" || ! -x "$EXPO_CLI" ]]; then
-  echo "Project dependencies are missing. Run 'npm ci' with the pinned Node/npm versions, then retry." >&2
-  exit 1
-fi
 
 API_URL=""
 AUTH_EMULATOR_URL=""
@@ -57,14 +71,115 @@ while IFS='=' read -r key value; do
     EXPO_PUBLIC_API_URL) API_URL="$value" ;;
     EXPO_PUBLIC_FIREBASE_EMULATOR) AUTH_EMULATOR_URL="$value" ;;
     EXPO_PUBLIC_PROJECT_ID) FIREBASE_PROJECT_ID="$value" ;;
+    EXPO_PUBLIC_*)
+      value="${value#\"}"; value="${value%\"}"
+      value="${value#\'}"; value="${value%\'}"
+      export "$key=$value"
+      ;;
   esac
-done < .env
+done < "$LOCAL_ENV_FILE"
 API_URL="${API_URL#\"}"; API_URL="${API_URL%\"}"
 AUTH_EMULATOR_URL="${AUTH_EMULATOR_URL#\"}"; AUTH_EMULATOR_URL="${AUTH_EMULATOR_URL%\"}"
 FIREBASE_PROJECT_ID="${FIREBASE_PROJECT_ID#\"}"; FIREBASE_PROJECT_ID="${FIREBASE_PROJECT_ID%\"}"
+if [[ "$SIMULATOR_TEST_MODE" == "test" ]]; then
+  if [[ ! "$API_URL" =~ ^http://(localhost|127\.0\.0\.1):3000/?$ || ! "$AUTH_EMULATOR_URL" =~ ^http://(localhost|127\.0\.0\.1):9099/?$ || "$FIREBASE_PROJECT_ID" != "beerpassport-b31d8" ]]; then
+    echo "Authenticated simulator testing requires the local API at port 3000 and Auth Emulator at port 9099 for beerpassport-b31d8. Refusing test mode." >&2
+    exit 1
+  fi
+  export EXPO_PUBLIC_SIMULATOR_TEST_MODE=true
+  export EXPO_PUBLIC_SIMULATOR_TEST_ACCOUNT="$SIMULATOR_TEST_ACCOUNT"
+else
+  export EXPO_PUBLIC_SIMULATOR_TEST_MODE=false
+  unset EXPO_PUBLIC_SIMULATOR_TEST_ACCOUNT
+fi
 if [[ -z "$FIREBASE_PROJECT_ID" ]]; then
   FIREBASE_PROJECT_ID="$(node -p 'require("./.firebaserc").projects.default')"
 fi
+export EXPO_PUBLIC_API_URL="$API_URL"
+export EXPO_PUBLIC_FIREBASE_EMULATOR="$AUTH_EMULATOR_URL"
+export EXPO_PUBLIC_PROJECT_ID="$FIREBASE_PROJECT_ID"
+
+# Synchronize npm, generated native config, and CocoaPods before starting any
+# Docker or Firebase services. Standard and authenticated test launches share
+# this exact preflight and the lockfile remains the source of package versions.
+if ! bash scripts/ios-dependency-preflight.sh preflight; then
+  echo "iOS dependency preflight failed; no emulator services were started." >&2
+  exit 1
+fi
+if [[ ! -x "$FIREBASE_CLI" || ! -x "$EXPO_CLI" ]]; then
+  echo "Required local Expo/Firebase CLIs are still missing after dependency preflight. Check the npm lockfile and install diagnostics." >&2
+  exit 1
+fi
+
+# Keep SwiftPM binary artifacts out of TMPDIR, which macOS may purge while
+# leaving Xcode's package-resolution metadata behind.
+DERIVED_DATA_PATH="${BEERPASSPORT_DERIVED_DATA:-$HOME/Library/Developer/Xcode/DerivedData/BeerPassport-ios-simulator}"
+swift_package_artifacts_are_complete() {
+  local source_packages_path="$1/SourcePackages"
+  local artifact_plist
+
+  for artifact_plist in \
+    "$source_packages_path/artifacts/firebase-ios-sdk/FirebaseAnalytics/FirebaseAnalytics.xcframework/Info.plist" \
+    "$source_packages_path/artifacts/googleappmeasurement/GoogleAppMeasurement/GoogleAppMeasurement.xcframework/Info.plist"; do
+    if [[ ! -s "$artifact_plist" ]] || ! plutil -lint "$artifact_plist" >/dev/null 2>&1; then
+      return 1
+    fi
+  done
+  return 0
+}
+
+# Xcode may retain package metadata after macOS removes temporary binary
+# artifacts. Keep the original build cache, but validate the actual XCFramework
+# manifests before reusing the fallback cache.
+if [[ -d "$DERIVED_DATA_PATH/SourcePackages" ]] && ! swift_package_artifacts_are_complete "$DERIVED_DATA_PATH"; then
+  REPAIR_DATA_PATH="${DERIVED_DATA_PATH}-recovered"
+  if [[ -d "$REPAIR_DATA_PATH/SourcePackages" ]] && ! swift_package_artifacts_are_complete "$REPAIR_DATA_PATH"; then
+    echo "The fallback Swift package cache is incomplete; refreshing its package artifacts."
+    rm -rf "$REPAIR_DATA_PATH/SourcePackages"
+  fi
+  DERIVED_DATA_PATH="$REPAIR_DATA_PATH"
+  echo "Swift package artifacts are missing; using a fresh Xcode build cache at $DERIVED_DATA_PATH."
+fi
+
+WORKSPACE="$(find ios -maxdepth 1 -type d -name '*.xcworkspace' -print -quit)"
+if [[ ! -d "$WORKSPACE" ]]; then
+  echo "No generated Xcode workspace found under ios/." >&2
+  exit 1
+fi
+SCHEME="$(basename "$WORKSPACE" .xcworkspace)"
+
+resolve_swift_package_dependencies() {
+  xcodebuild \
+    -quiet \
+    -resolvePackageDependencies \
+    -workspace "$WORKSPACE" \
+    -scheme "$SCHEME" \
+    -derivedDataPath "$DERIVED_DATA_PATH"
+}
+
+SWIFT_PACKAGE_RESOLVED="$WORKSPACE/xcshareddata/swiftpm/Package.resolved"
+SWIFT_PROJECT_FILE="${WORKSPACE%.xcworkspace}.xcodeproj/project.pbxproj"
+swift_package_signature() {
+  local inputs=("$SWIFT_PROJECT_FILE")
+  [[ ! -f "$SWIFT_PACKAGE_RESOLVED" ]] || inputs+=("$SWIFT_PACKAGE_RESOLVED")
+  shasum -a 256 "${inputs[@]}" | shasum -a 256 | awk '{print $1}'
+}
+SWIFT_PACKAGE_SIGNATURE="$(swift_package_signature)"
+SWIFT_PACKAGE_SIGNATURE_FILE="$DERIVED_DATA_PATH/BeerPassport-swift-packages.signature"
+if [[ ! -f "$SWIFT_PACKAGE_SIGNATURE_FILE" || "$(<"$SWIFT_PACKAGE_SIGNATURE_FILE")" != "$SWIFT_PACKAGE_SIGNATURE" ]] || ! swift_package_artifacts_are_complete "$DERIVED_DATA_PATH"; then
+  echo "Swift package inputs changed or cached Firebase artifacts are incomplete; resolving dependencies..."
+  if [[ -d "$DERIVED_DATA_PATH/SourcePackages" ]] && ! swift_package_artifacts_are_complete "$DERIVED_DATA_PATH"; then
+    rm -rf "$DERIVED_DATA_PATH/SourcePackages"
+  fi
+  if ! resolve_swift_package_dependencies || ! swift_package_artifacts_are_complete "$DERIVED_DATA_PATH"; then
+    echo "Firebase Swift package artifacts are still incomplete after resolution. Check network access to the Swift package artifact hosts, then rerun npm run ios:simulator." >&2
+    exit 1
+  fi
+  printf '%s\n' "$(swift_package_signature)" > "$SWIFT_PACKAGE_SIGNATURE_FILE"
+else
+  echo "Swift package dependencies are unchanged; reusing resolved packages."
+fi
+
 
 if [[ "$API_URL" =~ ^http://(localhost|127\.0\.0\.1)(:[0-9]+)?(/.*)?$ ]]; then
   if ! curl --fail --silent --max-time 4 --output /dev/null "${API_URL%/}/"; then
@@ -256,80 +371,6 @@ fi
 
 SIMULATOR_NAME="${IOS_SIMULATOR_NAME:-iPhone 18 Pro Max}"
 SIMULATOR_EXPLICIT="${IOS_SIMULATOR_NAME:+true}"
-# Keep SwiftPM binary artifacts out of TMPDIR, which macOS may purge while
-# leaving Xcode's package-resolution metadata behind.
-DERIVED_DATA_PATH="${BEERPASSPORT_DERIVED_DATA:-$HOME/Library/Developer/Xcode/DerivedData/BeerPassport-ios-simulator}"
-swift_package_artifacts_are_complete() {
-  local source_packages_path="$1/SourcePackages"
-  local artifact_plist
-
-  for artifact_plist in \
-    "$source_packages_path/artifacts/firebase-ios-sdk/FirebaseAnalytics/FirebaseAnalytics.xcframework/Info.plist" \
-    "$source_packages_path/artifacts/googleappmeasurement/GoogleAppMeasurement/GoogleAppMeasurement.xcframework/Info.plist"; do
-    if [[ ! -s "$artifact_plist" ]] || ! plutil -lint "$artifact_plist" >/dev/null 2>&1; then
-      return 1
-    fi
-  done
-  return 0
-}
-
-# Xcode may retain package metadata after macOS removes temporary binary
-# artifacts. Keep the original build cache, but validate the actual XCFramework
-# manifests before reusing the fallback cache.
-if [[ -d "$DERIVED_DATA_PATH/SourcePackages" ]] && ! swift_package_artifacts_are_complete "$DERIVED_DATA_PATH"; then
-  REPAIR_DATA_PATH="${DERIVED_DATA_PATH}-recovered"
-  if [[ -d "$REPAIR_DATA_PATH/SourcePackages" ]] && ! swift_package_artifacts_are_complete "$REPAIR_DATA_PATH"; then
-    echo "The fallback Swift package cache is incomplete; refreshing its package artifacts."
-    rm -rf "$REPAIR_DATA_PATH/SourcePackages"
-  fi
-  DERIVED_DATA_PATH="$REPAIR_DATA_PATH"
-  echo "Swift package artifacts are missing; using a fresh Xcode build cache at $DERIVED_DATA_PATH."
-fi
-
-if ! compgen -G 'ios/*.xcworkspace' >/dev/null; then
-  "$EXPO_CLI" prebuild --platform ios
-fi
-
-WORKSPACE="$(find ios -maxdepth 1 -type d -name '*.xcworkspace' -print -quit)"
-if [[ ! -d "$WORKSPACE" ]]; then
-  echo "No generated Xcode workspace found under ios/." >&2
-  exit 1
-fi
-SCHEME="$(basename "$WORKSPACE" .xcworkspace)"
-
-# npm ci can move packages within node_modules, leaving CocoaPods' generated
-# source paths pointing at the previous installation.
-PODS_PROJECT="ios/Pods/Pods.xcodeproj/project.pbxproj"
-if [[ ! -f "$PODS_PROJECT" || ! -f node_modules/.package-lock.json || node_modules/.package-lock.json -nt "$PODS_PROJECT" || ios/Podfile -nt "$PODS_PROJECT" || ios/Podfile.lock -nt "$PODS_PROJECT" ]]; then
-  if ! command -v pod >/dev/null 2>&1; then
-    echo "CocoaPods is required to refresh the iOS dependencies. Install CocoaPods and retry." >&2
-    exit 1
-  fi
-  echo "Refreshing iOS Pods for the installed dependencies..."
-  (cd ios && pod install)
-fi
-
-resolve_swift_package_dependencies() {
-  xcodebuild \
-    -quiet \
-    -resolvePackageDependencies \
-    -workspace "$WORKSPACE" \
-    -scheme "$SCHEME" \
-    -derivedDataPath "$DERIVED_DATA_PATH"
-}
-
-PACKAGE_RESOLUTION_SUCCEEDED=true
-if ! resolve_swift_package_dependencies; then
-  PACKAGE_RESOLUTION_SUCCEEDED=false
-fi
-if [[ "$PACKAGE_RESOLUTION_SUCCEEDED" != true ]] || ! swift_package_artifacts_are_complete "$DERIVED_DATA_PATH"; then
-  echo "Swift package resolution left incomplete Firebase artifacts; retrying from a clean package cache."
-  rm -rf "$DERIVED_DATA_PATH/SourcePackages"
-  if ! resolve_swift_package_dependencies || ! swift_package_artifacts_are_complete "$DERIVED_DATA_PATH"; then
-    echo "Firebase Swift package artifacts are still incomplete after resolution. Check network access to the Swift package artifact hosts, then rerun npm run ios:simulator." >&2
-    exit 1
-  fi
-fi
 
 SIMULATOR_INFO="$(
   xcrun simctl list devices available --json |
@@ -367,27 +408,37 @@ else
 fi
 xcrun simctl bootstatus "$SIMULATOR_ID" -b
 
-XCODEBUILD_LOG="$(mktemp "${TMPDIR:-/tmp}/beerpassport-xcodebuild.XXXXXX")"
-if xcodebuild \
-  -quiet \
-  -workspace "$WORKSPACE" \
-  -scheme "$SCHEME" \
-  -configuration Debug \
-  -destination "platform=iOS Simulator,id=$SIMULATOR_ID" \
-  -derivedDataPath "$DERIVED_DATA_PATH" \
-  CODE_SIGNING_ALLOWED=YES \
-  CODE_SIGNING_REQUIRED=NO \
-  CODE_SIGN_IDENTITY=- \
-  build >"$XCODEBUILD_LOG" 2>&1; then
-  rm -f "$XCODEBUILD_LOG"
+APP_PATH="$DERIVED_DATA_PATH/Build/Products/Debug-iphonesimulator/${SCHEME}.app"
+NATIVE_SIGNATURE="$(bash scripts/ios-dependency-preflight.sh signature)"
+BUILD_SIGNATURE="$(printf '%s\n%s\n%s\n' "$NATIVE_SIGNATURE" "$SIMULATOR_ID" "$(xcodebuild -version)")"
+BUILD_SIGNATURE="$(printf '%s' "$BUILD_SIGNATURE" | shasum -a 256 | awk '{print $1}')"
+BUILD_SIGNATURE_FILE="$DERIVED_DATA_PATH/BeerPassport-ios-simulator.signature"
+if [[ ! -d "$APP_PATH" || ! -f "$BUILD_SIGNATURE_FILE" || "$(<"$BUILD_SIGNATURE_FILE")" != "$BUILD_SIGNATURE" ]]; then
+  XCODEBUILD_LOG="$(mktemp "${TMPDIR:-/tmp}/beerpassport-xcodebuild.XXXXXX")"
+  if xcodebuild \
+    -quiet \
+    -workspace "$WORKSPACE" \
+    -scheme "$SCHEME" \
+    -configuration Debug \
+    -destination "platform=iOS Simulator,id=$SIMULATOR_ID" \
+    -derivedDataPath "$DERIVED_DATA_PATH" \
+    CODE_SIGNING_ALLOWED=YES \
+    CODE_SIGNING_REQUIRED=NO \
+    CODE_SIGN_IDENTITY=- \
+    build >"$XCODEBUILD_LOG" 2>&1; then
+    rm -f "$XCODEBUILD_LOG"
+    printf '%s\n' "$BUILD_SIGNATURE" > "$BUILD_SIGNATURE_FILE"
+  else
+    XCODEBUILD_STATUS=$?
+    cat "$XCODEBUILD_LOG" >&2
+    rm -f "$XCODEBUILD_LOG"
+    echo "Native simulator build failed. Review the Xcode diagnostics and dependency preflight output." >&2
+    exit "$XCODEBUILD_STATUS"
+  fi
 else
-  XCODEBUILD_STATUS=$?
-  cat "$XCODEBUILD_LOG" >&2
-  rm -f "$XCODEBUILD_LOG"
-  exit "$XCODEBUILD_STATUS"
+  echo "Native inputs are unchanged; reusing the existing simulator build."
 fi
 
-APP_PATH="$DERIVED_DATA_PATH/Build/Products/Debug-iphonesimulator/${SCHEME}.app"
 if [[ ! -d "$APP_PATH" ]]; then
   echo "Built app not found: $APP_PATH" >&2
   exit 1
@@ -411,6 +462,19 @@ if [[ -n "$METRO_PIDS" ]]; then
     exit 1
   fi
   echo "Reusing Metro on port 8081 from this checkout (PID $METRO_PIDS). Its logs remain in its original terminal."
+  if [[ "$SIMULATOR_TEST_MODE" == "test" ]]; then
+    # Metro's Expo-public environment is captured when the server starts.
+    # Reusing a standard-mode process here would open Home with stale auth and
+    # make the test launcher appear successful despite test auth never running.
+    METRO_ENV="$(ps eww -p "$METRO_PIDS" -o command= 2>/dev/null || true)"
+    if [[ "$METRO_ENV" != *"EXPO_PUBLIC_SIMULATOR_TEST_MODE=true"* || "$METRO_ENV" != *"EXPO_PUBLIC_SIMULATOR_TEST_ACCOUNT=$SIMULATOR_TEST_ACCOUNT"* ]]; then
+      unset METRO_ENV
+      echo "The running Metro process was not started for simulator test account '$SIMULATOR_TEST_ACCOUNT'; its environment cannot be changed while running." >&2
+      echo "Stop that Metro process, then rerun npm run ios:simulator:test to start it with the selected local account." >&2
+      exit 1
+    fi
+    unset METRO_ENV
+  fi
   xcrun simctl openurl "$SIMULATOR_ID" 'exp+beerpassport://?__expo_url=http%3A%2F%2F127.0.0.1%3A8081'
   echo "Keep this terminal open for the local services; press Ctrl+C to stop services started here."
   while kill -0 "$METRO_PIDS" 2>/dev/null; do sleep 2; done

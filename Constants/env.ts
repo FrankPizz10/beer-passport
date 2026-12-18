@@ -93,6 +93,8 @@ const envSchema = z.object({
    * on/off flag, never a secret. See docs/analytics.md.
    */
   analyticsEnabled: z.enum(["true", "false"]).optional(),
+  simulatorTestAccount: z.enum(["alex", "jamie", "casey", "riley"]).optional(),
+  simulatorTestMode: z.enum(["true", "false"]).optional(),
 });
 
 type EnvInput = z.infer<typeof envSchema>;
@@ -114,6 +116,8 @@ const rawEnv = {
   crashTest: process.env.EXPO_PUBLIC_CRASH_TEST,
   googleWebClientId: process.env.EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID,
   analyticsEnabled: process.env.EXPO_PUBLIC_ANALYTICS_ENABLED,
+  simulatorTestAccount: process.env.EXPO_PUBLIC_SIMULATOR_TEST_ACCOUNT,
+  simulatorTestMode: process.env.EXPO_PUBLIC_SIMULATOR_TEST_MODE,
 };
 
 /** Maps each schema field back to the environment variable that feeds it. */
@@ -134,6 +138,8 @@ const variableNames: Record<keyof typeof rawEnv, string> = {
   crashTest: "EXPO_PUBLIC_CRASH_TEST",
   googleWebClientId: "EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID",
   analyticsEnabled: "EXPO_PUBLIC_ANALYTICS_ENABLED",
+  simulatorTestAccount: "EXPO_PUBLIC_SIMULATOR_TEST_ACCOUNT",
+  simulatorTestMode: "EXPO_PUBLIC_SIMULATOR_TEST_MODE",
 };
 
 function urlOrigin(value: string): string {
@@ -204,6 +210,33 @@ function checkGuards(env: EnvInput): string[] {
         `only be enabled in development builds. Remove EXPO_PUBLIC_CRASH_TEST ` +
         `from the ${env.appEnv} configuration.`,
     );
+  }
+
+  if (env.simulatorTestAccount && env.appEnv !== "development") {
+    problems.push(
+      "EXPO_PUBLIC_SIMULATOR_TEST_ACCOUNT may only be set in development builds.",
+    );
+  }
+  if (env.simulatorTestMode === "true" && env.appEnv !== "development") {
+    problems.push(
+      "EXPO_PUBLIC_SIMULATOR_TEST_MODE may only be enabled in development builds.",
+    );
+  }
+  if (env.simulatorTestMode === "true") {
+    if (!env.simulatorTestAccount) {
+      problems.push(
+        "EXPO_PUBLIC_SIMULATOR_TEST_ACCOUNT is required when simulator test mode is enabled.",
+      );
+    }
+    if (
+      !isLocalHost(env.apiUrl) ||
+      !env.firebaseEmulatorUrl ||
+      !isLocalHost(env.firebaseEmulatorUrl)
+    ) {
+      problems.push(
+        "Simulator test mode requires a local API and local Firebase Auth Emulator.",
+      );
+    }
   }
 
   return problems;
@@ -300,6 +333,8 @@ export const config = {
       : parsed.analyticsEnabled === "false"
         ? false
         : undefined,
+  simulatorTestAccount: parsed.simulatorTestAccount,
+  simulatorTestMode: parsed.simulatorTestMode === "true",
 } as const;
 
 export type AppConfig = typeof config;

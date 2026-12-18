@@ -117,6 +117,28 @@ const scenarios = [
     expectOutput: "EXPO_PUBLIC_FIREBASE_EMULATOR",
   },
   {
+    name: "production build cannot activate simulator test mode",
+    overrides: {
+      EXPO_PUBLIC_APP_ENV: "production",
+      EXPO_PUBLIC_API_URL: "https://api.beerpassport.example",
+      EXPO_PUBLIC_PRODUCTION_API_URL: undefined,
+      EXPO_PUBLIC_SIMULATOR_TEST_MODE: "true",
+      EXPO_PUBLIC_SIMULATOR_TEST_ACCOUNT: "alex",
+    },
+    expectOk: false,
+    expectOutput: "may only be enabled in development builds",
+  },
+  {
+    name: "simulator test mode refuses remote API or Auth",
+    overrides: {
+      EXPO_PUBLIC_SIMULATOR_TEST_MODE: "true",
+      EXPO_PUBLIC_SIMULATOR_TEST_ACCOUNT: "alex",
+      EXPO_PUBLIC_FIREBASE_EMULATOR: "http://localhost:9099",
+    },
+    expectOk: false,
+    expectOutput: "requires a local API",
+  },
+  {
     name: "Google web client ID is optional and exposed when set (P0.9)",
     overrides: {
       EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID:
