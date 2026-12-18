@@ -93,6 +93,9 @@ if [[ "$SIMULATOR_TEST_MODE" == "test" ]]; then
   fi
   export EXPO_PUBLIC_SIMULATOR_TEST_MODE=true
   export EXPO_PUBLIC_SIMULATOR_TEST_ACCOUNT="$SIMULATOR_TEST_ACCOUNT"
+else
+  export EXPO_PUBLIC_SIMULATOR_TEST_MODE=false
+  unset EXPO_PUBLIC_SIMULATOR_TEST_ACCOUNT
 fi
 if [[ -z "$FIREBASE_PROJECT_ID" ]]; then
   FIREBASE_PROJECT_ID="$(node -p 'require("./.firebaserc").projects.default')"
