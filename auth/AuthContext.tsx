@@ -269,7 +269,12 @@ export const AuthProvider = ({ children }: AuthProviderProps) => {
       if (testAccount) {
         const email = `${testAccount}@beerpassport.test`;
         if (simulatorAuthBusyRef.current) return;
-        if (authUser?.email !== email && !simulatorAuthStartedRef.current) {
+        // Always perform an explicit emulator sign-in. A persisted session can
+        // have a valid-looking email but an ID token issued before the seeded
+        // backend mapping was created (or before the emulator was reseeded).
+        // Reusing it also lets UID-scoped queries start before test auth is
+        // established.
+        if (!simulatorAuthStartedRef.current) {
           simulatorAuthStartedRef.current = true;
           simulatorAuthBusyRef.current = true;
           const auth = getAuthInstance();
@@ -412,9 +417,11 @@ export const AuthProvider = ({ children }: AuthProviderProps) => {
         </View>
       )}
       {__DEV__ &&
+        config.isDevelopment &&
         config.simulatorTestMode &&
         config.simulatorTestAccount &&
-        profile.status === "loaded" && (
+        profile.status === "loaded" &&
+        profile.uid === sessionUid && (
           <Text
             testID="simulator-test-ready"
             accessibilityLabel="Local test account authenticated"
@@ -423,7 +430,42 @@ export const AuthProvider = ({ children }: AuthProviderProps) => {
             Local test account authenticated
           </Text>
         )}
-      {children}
+      {__DEV__ &&
+      config.isDevelopment &&
+      config.simulatorTestMode &&
+      config.simulatorTestAccount ? (
+        profile.status === "loaded" && profile.uid === sessionUid ? (
+          children
+        ) : (
+          <View style={styles.failureContainer} testID="simulator-test-waiting">
+            <Text style={styles.failureTitle} maxFontSizeMultiplier={1.2}>
+              Preparing local test account
+            </Text>
+            <Text style={styles.failureMessage} maxFontSizeMultiplier={1.2}>
+              {profile.status === "error"
+                ? "Authenticated backend access failed. Check the local API, seeded account mapping, and simulator logs."
+                : profile.status === "missing"
+                  ? "The local test account has no backend profile. Seed the local API database, then retry."
+                  : "Waiting for authenticated backend access…"}
+            </Text>
+            {profile.status === "error" && (
+              <TouchableOpacity
+                style={styles.retryButton}
+                onPress={retryProfile}
+              >
+                <Text
+                  style={styles.retryButtonText}
+                  maxFontSizeMultiplier={1.2}
+                >
+                  Retry
+                </Text>
+              </TouchableOpacity>
+            )}
+          </View>
+        )
+      ) : (
+        children
+      )}
     </AuthContext.Provider>
   );
 };

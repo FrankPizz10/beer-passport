@@ -463,7 +463,17 @@ if [[ -n "$METRO_PIDS" ]]; then
   fi
   echo "Reusing Metro on port 8081 from this checkout (PID $METRO_PIDS). Its logs remain in its original terminal."
   if [[ "$SIMULATOR_TEST_MODE" == "test" ]]; then
-    echo "The running Metro process must have been started with simulator test mode enabled; restart it with npm run ios:simulator:test if this account does not authenticate." >&2
+    # Metro's Expo-public environment is captured when the server starts.
+    # Reusing a standard-mode process here would open Home with stale auth and
+    # make the test launcher appear successful despite test auth never running.
+    METRO_ENV="$(ps eww -p "$METRO_PIDS" -o command= 2>/dev/null || true)"
+    if [[ "$METRO_ENV" != *"EXPO_PUBLIC_SIMULATOR_TEST_MODE=true"* || "$METRO_ENV" != *"EXPO_PUBLIC_SIMULATOR_TEST_ACCOUNT=$SIMULATOR_TEST_ACCOUNT"* ]]; then
+      unset METRO_ENV
+      echo "The running Metro process was not started for simulator test account '$SIMULATOR_TEST_ACCOUNT'; its environment cannot be changed while running." >&2
+      echo "Stop that Metro process, then rerun npm run ios:simulator:test to start it with the selected local account." >&2
+      exit 1
+    fi
+    unset METRO_ENV
   fi
   xcrun simctl openurl "$SIMULATOR_ID" 'exp+beerpassport://?__expo_url=http%3A%2F%2F127.0.0.1%3A8081'
   echo "Keep this terminal open for the local services; press Ctrl+C to stop services started here."
