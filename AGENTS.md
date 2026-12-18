@@ -226,3 +226,91 @@ claiming it passed.
   never silently drop it.
 - Scope tightly: no unrelated refactors, no speculative dependencies, no
   backend contract changes from this repo.
+
+## Codex local execution permissions
+
+- Keep sandbox protection enabled for ordinary repository operations,
+  source edits, type checking, linting, and unit tests.
+- On Frank's local Mac, CoreSimulator and Maestro have been verified
+  to work outside the sandbox and fail inside it.
+- Request elevated execution upfront for:
+  - CoreSimulator commands (`xcrun simctl`).
+  - Maestro CLI commands.
+  - `npm run ios:simulator:test`.
+  - `npm run ios:simulator`.
+  - CocoaPods and Xcode operations required by simulator launchers.
+- Use the narrowest necessary execution approval. Never disable
+  sandbox protection globally or bypass approval requirements.
+- Do not retry known sandbox failures inside the sandbox.
+- Do not change filesystem permissions, use sudo, reinstall tooling,
+  or delete caches to resolve sandbox permission failures.
+- Set MAESTRO_DISABLE_UPDATE_CHECK=true when invoking Maestro.
+- Do not upgrade Maestro or other development tooling without approval.
+- Use the pinned Node 24 and npm 10 toolchain. If unavailable,
+  report the mismatch before running project checks.
+- Preserve the existing simulator preflight and recovery rules.
+- If elevated execution fails, report the actual diagnostics and stop.
+
+## Agent execution efficiency
+
+- Read relevant instructions and inspect only files needed for the task.
+- Avoid repeated environment diagnostics unless configuration has changed.
+- Reuse compatible running Metro, Docker, Firebase, and simulator services.
+- Run targeted checks during implementation, then all required
+  repository checks before pushing.
+- Avoid unrelated refactors, speculative changes, and redundant builds.
+- Do not delegate to subagents unless Frank explicitly authorizes it.
+- Keep progress updates and final reports concise.
+- Report changed files, verification results, and unresolved blockers.
+- Never proceed to unrelated tasks without authorization.
+- Preserve all existing branching, review, and merge requirements.
+
+## Codex local execution
+
+- Use the repository-pinned Node 24 and npm 10.
+- Keep sandbox protection enabled for ordinary repository operations.
+- Request elevated execution upfront for CoreSimulator, Maestro,
+  simulator launchers, and required Xcode/CocoaPods operations.
+- These operations have been verified to encounter sandbox
+  restrictions on Frank's Mac despite working outside the sandbox.
+- Never bypass approval requirements or disable sandboxing globally.
+- Do not troubleshoot known sandbox failures by changing filesystem
+  permissions, using sudo, reinstalling tools, or deleting caches.
+- Set MAESTRO_DISABLE_UPDATE_CHECK=true when invoking Maestro.
+- Do not upgrade development tooling without approval.
+
+## Automated simulator verification
+
+- Reuse healthy, compatible simulator, Metro, Docker, API,
+  and Firebase Auth Emulator processes whenever possible.
+- Inspect existing services before starting new ones.
+- The simulator launchers are long-running development processes,
+  not finite end-to-end tests.
+- Run the launcher in a separate persistent session when needed.
+- Wait for application readiness before invoking Maestro separately.
+- Do not interpret normal launcher persistence as a stalled test.
+- For authenticated UI verification, use the existing
+  .maestro/authenticated-ios.yaml flow.
+- The app must be launched in simulator test mode.
+- Check for conflicting Maestro sessions before running a flow.
+- Use a 90-second timeout for the standard authenticated flow.
+  Allow longer bounded timeouts for more complex flows when justified.
+- Evaluate Maestro's exit status and assertions independently
+  of the launcher.
+- Verify rendering, authenticated navigation, and UI hierarchy access.
+- Do not rebuild the native app unnecessarily.
+- Do not restart healthy services unnecessarily.
+- Preserve existing dependency preflight and recovery rules.
+- Report actual errors and stop on unexpected blockers.
+
+## Agent execution efficiency
+
+- Inspect only files relevant to the current task.
+- Avoid repeated environment diagnostics unless conditions change.
+- Run targeted tests during implementation and all required
+  repository checks before pushing.
+- Avoid redundant builds, speculative changes, and unrelated refactors.
+- Do not use subagents unless Frank explicitly authorizes them.
+- Keep progress updates and final reports concise.
+- Report changed files, checks performed, and unresolved blockers.
+- Preserve all existing branching, review, and merge requirements.
