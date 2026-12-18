@@ -165,88 +165,6 @@ NODE
   fi
 }
 
-sync_local_podspecs() {
-  local lock_file="$IOS_DIR/Podfile.lock" pod_name source_path expected current podspec_output
-  if [[ ! -f "$lock_file" ]]; then return; fi
-  if ! command -v pod >/dev/null 2>&1; then
-    echo "CocoaPods is required to inspect iOS podspec state. Install CocoaPods, then rerun the simulator launcher." >&2
-    return 1
-  fi
-  local specs_file
-  specs_file="$(mktemp "${TMPDIR:-/tmp}/beerpassport-local-pods.XXXXXX")"
-  if ! ruby -ryaml -e '
-    lock = YAML.load_file(ARGV[0]);
-    (lock["EXTERNAL SOURCES"] || {}).each do |name, source|
-      path = source[:podspec] || source[":podspec"] || source[:path] || source[":path"]
-      checksum = (lock["SPEC CHECKSUMS"] || {})[name]
-      puts [name, path, checksum].join("\t") if path
-    end
-  ' "$lock_file" > "$specs_file"; then
-    rm -f "$specs_file"
-    echo "Could not inspect local pod sources in $lock_file." >&2
-    return 1
-  fi
-
-  while IFS=$'\t' read -r pod_name source_path expected; do
-    [[ -n "$pod_name" && -n "$source_path" && -n "$expected" ]] || continue
-    if [[ "$source_path" != /* ]]; then source_path="$IOS_DIR/$source_path"; fi
-    if [[ ! -f "$source_path" && -d "$source_path" ]]; then
-      if [[ -f "$source_path/$pod_name.podspec" ]]; then
-        source_path="$source_path/$pod_name.podspec"
-      fi
-    fi
-    if [[ ! -f "$source_path" || "$source_path" != *.podspec ]]; then
-      if [[ "$source_path" == *.podspec ]]; then
-        echo "Could not read the local podspec for $pod_name ($source_path). Review Podfile.lock and node_modules; no CocoaPods update was attempted." >&2
-        rm -f "$specs_file"
-        return 1
-      fi
-      # Some React Native facade pods have only a generated :path source and
-      # no package podspec. Their sandbox is still checked by Manifest.lock.
-      continue
-    fi
-    podspec_output="$(mktemp "${TMPDIR:-/tmp}/beerpassport-podspec-output.XXXXXX")"
-    if ! pod ipc spec "$source_path" >"$podspec_output" 2>&1; then
-      # Expo podspecs can call helpers supplied by the real Podfile and
-      # React Native integration (for example get_folly_config or
-      # add_dependency). `pod ipc spec` evaluates them outside that context.
-      # Their source and package metadata are inputs to pods_signature, so a
-      # change still forces `pod install`, where CocoaPods evaluates them in
-      # the real Podfile context.
-      if [[ "$source_path" == */node_modules/expo*/*.podspec ]] && grep -Eq "undefined method.*(get_folly_config|add_dependency).*for (module )?Pod" "$podspec_output"; then
-        echo "$pod_name podspec requires Expo/React Native Podfile helpers; CocoaPods will validate it during lockfile/sandbox synchronization."
-        rm -f "$podspec_output"
-        continue
-      fi
-      echo "CocoaPods could not read the local podspec for $pod_name ($source_path). No pod update was attempted." >&2
-      cat "$podspec_output" >&2
-      rm -f "$podspec_output"
-      rm -f "$specs_file"
-      return 1
-    fi
-    current="$(shasum -a 1 "$podspec_output" | awk '{print $1}')"
-    rm -f "$podspec_output"
-    local stored_snapshot="$IOS_DIR/Pods/Local Podspecs/$pod_name.podspec.json"
-    local snapshot_checksum=""
-    if [[ -f "$stored_snapshot" ]]; then snapshot_checksum="$(shasum -a 1 "$stored_snapshot" | awk '{print $1}')"; fi
-    if [[ "$current" != "$expected" || ( -n "$snapshot_checksum" && "$current" != "$snapshot_checksum" ) ]]; then
-      if [[ "${PODSPEC_CHECK_ONLY:-false}" == true ]]; then
-        echo "Changed local podspec detected for $pod_name; targeted recovery is: pod update $pod_name --no-repo-update."
-        PODSPEC_UPDATED=true
-        continue
-      fi
-      echo "Local podspec changed for $pod_name (lock $expected, installed source $current${snapshot_checksum:+, Pods snapshot $snapshot_checksum}). Updating only this pod without refreshing spec repositories..."
-      if ! (cd "$IOS_DIR" && pod update "$pod_name" --no-repo-update); then
-        echo "CocoaPods could not update only $pod_name. Inspect the podspec diff and CocoaPods output, then retry; no blanket pod update was run." >&2
-        rm -f "$specs_file"
-        return 1
-      fi
-      PODSPEC_UPDATED=true
-    fi
-  done < "$specs_file"
-  rm -f "$specs_file"
-}
-
 preflight() {
   local prebuild_stamp="$IOS_DIR/.beerpassport-prebuild-signature"
   local pods_stamp="$IOS_DIR/.beerpassport-pods-signature"
@@ -280,9 +198,7 @@ preflight() {
   fi
   pods_signature="$(hash_inputs pods):$(pod --version)"
 
-  PODSPEC_UPDATED=false
-  sync_local_podspecs
-  if [[ "$PODSPEC_UPDATED" == true || ! -f "$pods_project" || "$manifest_matches" != true || ! -f "$pods_stamp" || "$(<"$pods_stamp")" != "$pods_signature" ]]; then
+  if [[ ! -f "$pods_project" || "$manifest_matches" != true || ! -f "$pods_stamp" || "$(<"$pods_stamp")" != "$pods_signature" ]]; then
     if ! command -v pod >/dev/null 2>&1; then
       echo "CocoaPods is required to synchronize ios/Pods. Install CocoaPods, then rerun the simulator launcher." >&2
       return 1
@@ -299,7 +215,7 @@ preflight() {
     pods_signature="$(hash_inputs pods):$(pod --version)"
     printf '%s\n' "$pods_signature" > "$pods_stamp"
   else
-    echo "CocoaPods sandbox and local podspecs match Podfile.lock."
+    echo "CocoaPods sandbox and native dependency inputs are unchanged."
   fi
 }
 
@@ -307,10 +223,5 @@ case "${1:-preflight}" in
   preflight) preflight ;;
   signature) hash_inputs native ;;
   npm-check) preflight_npm ;;
-  podspec-check)
-    PODSPEC_CHECK_ONLY=true
-    PODSPEC_UPDATED=false
-    sync_local_podspecs
-    ;;
-  *) echo "Usage: $0 [preflight|npm-check|podspec-check|signature]" >&2; exit 2 ;;
+  *) echo "Usage: $0 [preflight|npm-check|signature]" >&2; exit 2 ;;
 esac

@@ -4,8 +4,8 @@ appId: com.beerpassport
 ---
 - launchApp
 - extendedWaitUntil:
-    visible:
-      id: simulator-test-ready
+    visible: "My stamps"
     timeout: 60000
 - assertVisible: "Home"
 - assertVisible: "Passport"
+- assertVisible: "Your passport"

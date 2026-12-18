@@ -417,20 +417,6 @@ export const AuthProvider = ({ children }: AuthProviderProps) => {
         </View>
       )}
       {__DEV__ &&
-        config.isDevelopment &&
-        config.simulatorTestMode &&
-        config.simulatorTestAccount &&
-        profile.status === "loaded" &&
-        profile.uid === sessionUid && (
-          <Text
-            testID="simulator-test-ready"
-            accessibilityLabel="Local test account authenticated"
-            style={styles.testReady}
-          >
-            Local test account authenticated
-          </Text>
-        )}
-      {__DEV__ &&
       config.isDevelopment &&
       config.simulatorTestMode &&
       config.simulatorTestAccount ? (
@@ -541,12 +527,6 @@ const styles = StyleSheet.create({
     color: "white",
     fontSize: 13,
     fontWeight: "bold",
-  },
-  testReady: {
-    position: "absolute",
-    width: 1,
-    height: 1,
-    opacity: 0,
   },
 });
 
