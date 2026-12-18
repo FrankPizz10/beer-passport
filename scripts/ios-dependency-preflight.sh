@@ -166,7 +166,7 @@ NODE
 }
 
 sync_local_podspecs() {
-  local lock_file="$IOS_DIR/Podfile.lock" pod_name source_path expected current
+  local lock_file="$IOS_DIR/Podfile.lock" pod_name source_path expected current podspec_output
   if [[ ! -f "$lock_file" ]]; then return; fi
   if ! command -v pod >/dev/null 2>&1; then
     echo "CocoaPods is required to inspect iOS podspec state. Install CocoaPods, then rerun the simulator launcher." >&2
@@ -205,11 +205,27 @@ sync_local_podspecs() {
       # no package podspec. Their sandbox is still checked by Manifest.lock.
       continue
     fi
-    if ! current="$(pod ipc spec "$source_path" | shasum -a 1 | awk '{print $1}')"; then
+    podspec_output="$(mktemp "${TMPDIR:-/tmp}/beerpassport-podspec-output.XXXXXX")"
+    if ! pod ipc spec "$source_path" >"$podspec_output" 2>&1; then
+      # Expo podspecs can call helpers supplied by the real Podfile and
+      # React Native integration (for example get_folly_config or
+      # add_dependency). `pod ipc spec` evaluates them outside that context.
+      # Their source and package metadata are inputs to pods_signature, so a
+      # change still forces `pod install`, where CocoaPods evaluates them in
+      # the real Podfile context.
+      if [[ "$source_path" == */node_modules/expo*/*.podspec ]] && grep -Eq "undefined method.*(get_folly_config|add_dependency).*for (module )?Pod" "$podspec_output"; then
+        echo "$pod_name podspec requires Expo/React Native Podfile helpers; CocoaPods will validate it during lockfile/sandbox synchronization."
+        rm -f "$podspec_output"
+        continue
+      fi
       echo "CocoaPods could not read the local podspec for $pod_name ($source_path). No pod update was attempted." >&2
+      cat "$podspec_output" >&2
+      rm -f "$podspec_output"
       rm -f "$specs_file"
       return 1
     fi
+    current="$(shasum -a 1 "$podspec_output" | awk '{print $1}')"
+    rm -f "$podspec_output"
     local stored_snapshot="$IOS_DIR/Pods/Local Podspecs/$pod_name.podspec.json"
     local snapshot_checksum=""
     if [[ -f "$stored_snapshot" ]]; then snapshot_checksum="$(shasum -a 1 "$stored_snapshot" | awk '{print $1}')"; fi
