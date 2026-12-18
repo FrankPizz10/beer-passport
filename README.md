@@ -114,6 +114,20 @@ simulator to it and leaves that server running. If another checkout or an
 unrecognized process owns that port, the runner reports the conflict instead
 of starting another Metro on a different port.
 
+Both simulator launch commands run the same dependency preflight before
+starting Docker or Firebase. It checks `package.json`, `package-lock.json`,
+and installed top-level package versions; when only `node_modules` is stale,
+it reconciles from the existing lockfile without saving or regenerating it.
+It checks the generated iOS project signature, CocoaPods' `Manifest.lock`,
+`Podfile.lock`, and local podspec checksums. A normal
+`pod install --no-repo-update` repairs a stale Pods sandbox. A targeted
+`pod update <pod> --no-repo-update` runs only when a local podspec's checksum
+differs from the locked value. Package or pod synchronization errors stop the
+launcher with diagnostics before emulator services start. The native build
+signature excludes JavaScript source files, so JavaScript-only edits reuse the
+existing native build; changes to native config, podspecs, Pods, or Swift
+package resolution invalidate the affected layer.
+
 If the Node version in `.nvmrc` is installed with nvm, the runner selects it
 automatically. If Xcode's cached Firebase packages are incomplete, the runner
 uses a fresh build cache; the first rebuild can take several minutes.

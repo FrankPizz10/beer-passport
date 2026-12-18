@@ -195,6 +195,16 @@ profile before asserting navigation. Select `alex`, `jamie`, `casey`, or
 manual login for authentication-related tasks. The test mode is development
 only and requires the local API and Auth Emulator.
 
+Both simulator launchers use `scripts/ios-dependency-preflight.sh` before
+starting Docker or Firebase. Preserve `package-lock.json` and `Podfile.lock`;
+never delete lockfiles, run `npm ci` as simulator recovery, or use an unscoped
+`pod update` as a recovery step. The preflight may reconcile stale installed npm packages from
+the existing lockfile, run `pod install --no-repo-update` when the Pods
+sandbox is stale, and update an individual pod only when its local podspec
+checksum differs from the lock. Native builds are keyed to native inputs so
+JavaScript-only edits reuse DerivedData. If synchronization fails, report its
+diagnostics and stop before starting services.
+
 ## Before pushing (run the checks)
 
 ```bash
