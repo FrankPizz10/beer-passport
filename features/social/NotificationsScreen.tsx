@@ -189,7 +189,7 @@ const NotificationsScreen = (props: NotificationsProps) => {
                   style={{
                     borderColor: notification.viewed
                       ? theme.colors.borderMuted
-                      : theme.colors.highlight,
+                      : theme.colors.title,
                     borderWidth: theme.borderWidths.thin,
                     flexDirection: "row",
                     alignItems: "center",
@@ -203,11 +203,11 @@ const NotificationsScreen = (props: NotificationsProps) => {
                       borderRadius: theme.radii.xxl,
                       backgroundColor: notification.viewed
                         ? "transparent"
-                        : theme.colors.highlight,
+                        : theme.colors.title,
                       borderWidth: notification.viewed
                         ? 0
                         : theme.borderWidths.thin,
-                      borderColor: theme.colors.highlight,
+                      borderColor: theme.colors.title,
                     }}
                   />
                   <AppText
