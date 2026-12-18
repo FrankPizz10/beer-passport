@@ -122,7 +122,9 @@ It checks the generated iOS project signature, CocoaPods' `Manifest.lock`,
 `Podfile.lock`, and local podspec checksums. A normal
 `pod install --no-repo-update` repairs a stale Pods sandbox. A targeted
 `pod update <pod> --no-repo-update` runs only when a local podspec's checksum
-differs from the locked value. Package or pod synchronization errors stop the
+differs from the locked value. Expo podspecs that require React Native Podfile
+helpers are checked during CocoaPods synchronization; source changes still
+invalidate the pod signature. Package or pod synchronization errors stop the
 launcher with diagnostics before emulator services start. The native build
 signature excludes JavaScript source files, so JavaScript-only edits reuse the
 existing native build; changes to native config, podspecs, Pods, or Swift

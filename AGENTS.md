@@ -185,9 +185,11 @@ never delete lockfiles, run `npm ci` as simulator recovery, or use an unscoped
 `pod update` as a recovery step. The preflight may reconcile stale installed npm packages from
 the existing lockfile, run `pod install --no-repo-update` when the Pods
 sandbox is stale, and update an individual pod only when its local podspec
-checksum differs from the lock. Native builds are keyed to native inputs so
-JavaScript-only edits reuse DerivedData. If synchronization fails, report its
-diagnostics and stop before starting services.
+checksum differs from the lock. Expo podspecs requiring React Native Podfile
+helpers are validated by CocoaPods during synchronization; their source changes
+still invalidate the pod signature. Native builds are keyed to native inputs
+so JavaScript-only edits reuse DerivedData. If synchronization fails, report
+its diagnostics and stop before starting services.
 
 ```bash
 npm ci
