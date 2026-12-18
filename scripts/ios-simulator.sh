@@ -3,6 +3,17 @@ set -euo pipefail
 
 # Make the checkout being served visible even when several worktrees exist.
 cd "$(dirname "$0")/.."
+STARTED_AT="$(date +%s)"
+SIMULATOR_TEST_MODE="${1:-}"
+SIMULATOR_TEST_ACCOUNT="${IOS_SIMULATOR_TEST_ACCOUNT:-alex}"
+if [[ "$SIMULATOR_TEST_MODE" != "" && "$SIMULATOR_TEST_MODE" != "test" ]]; then
+  echo "Unknown simulator launcher mode: $SIMULATOR_TEST_MODE" >&2
+  exit 2
+fi
+if [[ "$SIMULATOR_TEST_MODE" == "test" && ! "$SIMULATOR_TEST_ACCOUNT" =~ ^(alex|jamie|casey|riley)$ ]]; then
+  echo "IOS_SIMULATOR_TEST_ACCOUNT must be alex, jamie, casey, or riley." >&2
+  exit 2
+fi
 echo "BeerPassport checkout: $(pwd -P)"
 echo "Git branch: $(git branch --show-current 2>/dev/null || echo 'unknown')"
 
@@ -34,9 +45,17 @@ if [[ "$NODE_MAJOR" != "24" || "$NODE_MINOR" -lt 3 ]]; then
   exit 1
 fi
 
-if [[ ! -f .env ]]; then
-  echo "Missing .env. Create it from .env.example and add your local Firebase/API configuration." >&2
-  exit 1
+LOCAL_ENV_FILE="$PWD/.env"
+if [[ ! -f "$LOCAL_ENV_FILE" ]]; then
+  GIT_COMMON_DIR="$(git rev-parse --git-common-dir 2>/dev/null || true)"
+  if [[ -n "$GIT_COMMON_DIR" && "$GIT_COMMON_DIR" != /* ]]; then GIT_COMMON_DIR="$PWD/$GIT_COMMON_DIR"; fi
+  if [[ -n "$GIT_COMMON_DIR" && -f "$GIT_COMMON_DIR/beerpassport-local.env" ]]; then
+    LOCAL_ENV_FILE="$GIT_COMMON_DIR/beerpassport-local.env"
+    echo "Using ignored shared local config from the Git worktree common directory."
+  else
+    echo "Missing .env. Create it from .env.example and add your local Firebase/API configuration." >&2
+    exit 1
+  fi
 fi
 
 # Use the versions installed from the committed lockfile. Falling back to
@@ -57,14 +76,30 @@ while IFS='=' read -r key value; do
     EXPO_PUBLIC_API_URL) API_URL="$value" ;;
     EXPO_PUBLIC_FIREBASE_EMULATOR) AUTH_EMULATOR_URL="$value" ;;
     EXPO_PUBLIC_PROJECT_ID) FIREBASE_PROJECT_ID="$value" ;;
+    EXPO_PUBLIC_*)
+      value="${value#\"}"; value="${value%\"}"
+      value="${value#\'}"; value="${value%\'}"
+      export "$key=$value"
+      ;;
   esac
-done < .env
+done < "$LOCAL_ENV_FILE"
 API_URL="${API_URL#\"}"; API_URL="${API_URL%\"}"
 AUTH_EMULATOR_URL="${AUTH_EMULATOR_URL#\"}"; AUTH_EMULATOR_URL="${AUTH_EMULATOR_URL%\"}"
 FIREBASE_PROJECT_ID="${FIREBASE_PROJECT_ID#\"}"; FIREBASE_PROJECT_ID="${FIREBASE_PROJECT_ID%\"}"
+if [[ "$SIMULATOR_TEST_MODE" == "test" ]]; then
+  if [[ ! "$API_URL" =~ ^http://(localhost|127\.0\.0\.1):3000/?$ || ! "$AUTH_EMULATOR_URL" =~ ^http://(localhost|127\.0\.0\.1):9099/?$ || "$FIREBASE_PROJECT_ID" != "beerpassport-b31d8" ]]; then
+    echo "Authenticated simulator testing requires the local API at port 3000 and Auth Emulator at port 9099 for beerpassport-b31d8. Refusing test mode." >&2
+    exit 1
+  fi
+  export EXPO_PUBLIC_SIMULATOR_TEST_MODE=true
+  export EXPO_PUBLIC_SIMULATOR_TEST_ACCOUNT="$SIMULATOR_TEST_ACCOUNT"
+fi
 if [[ -z "$FIREBASE_PROJECT_ID" ]]; then
   FIREBASE_PROJECT_ID="$(node -p 'require("./.firebaserc").projects.default')"
 fi
+export EXPO_PUBLIC_API_URL="$API_URL"
+export EXPO_PUBLIC_FIREBASE_EMULATOR="$AUTH_EMULATOR_URL"
+export EXPO_PUBLIC_PROJECT_ID="$FIREBASE_PROJECT_ID"
 
 if [[ "$API_URL" =~ ^http://(localhost|127\.0\.0\.1)(:[0-9]+)?(/.*)?$ ]]; then
   if ! curl --fail --silent --max-time 4 --output /dev/null "${API_URL%/}/"; then
@@ -411,6 +446,9 @@ if [[ -n "$METRO_PIDS" ]]; then
     exit 1
   fi
   echo "Reusing Metro on port 8081 from this checkout (PID $METRO_PIDS). Its logs remain in its original terminal."
+  if [[ "$SIMULATOR_TEST_MODE" == "test" ]]; then
+    echo "The running Metro process must have been started with simulator test mode enabled; restart it with npm run ios:simulator:test if this account does not authenticate." >&2
+  fi
   xcrun simctl openurl "$SIMULATOR_ID" 'exp+beerpassport://?__expo_url=http%3A%2F%2F127.0.0.1%3A8081'
   echo "Keep this terminal open for the local services; press Ctrl+C to stop services started here."
   while kill -0 "$METRO_PIDS" 2>/dev/null; do sleep 2; done

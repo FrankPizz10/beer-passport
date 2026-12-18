@@ -9,8 +9,13 @@ import React, {
   useContext,
 } from "react";
 import { View, Text, TouchableOpacity, StyleSheet } from "react-native";
-import { User as FirebaseUser } from "firebase/auth";
 import {
+  signInWithEmailAndPassword,
+  signOut,
+  type User as FirebaseUser,
+} from "firebase/auth";
+import {
+  getAuthInstance,
   getFirebaseInitFailure,
   onFirebaseAuthStateChanged,
   retryFirebaseInitialization,
@@ -169,6 +174,8 @@ export const AuthProvider = ({ children }: AuthProviderProps) => {
     profileLoaderRef.current = new ProfileLoader(fetchProfile);
   }
   const unsubscribeRef = useRef<(() => void) | null>(null);
+  const simulatorAuthStartedRef = useRef(false);
+  const simulatorAuthBusyRef = useRef(false);
 
   // P0.6: a Firebase initialization failure (the session's
   // recoverableFailure state) is an operational event — it means this
@@ -233,6 +240,17 @@ export const AuthProvider = ({ children }: AuthProviderProps) => {
   // reducer, and the profile loader — never changing state that the
   // effect depends on (the pre-P0.4 effect re-subscribed whenever
   // unrelated context state changed).
+  const resolveAuthUser = useCallback((authUser: FirebaseUser | null) => {
+    setFirebaseUser(authUser);
+    currentUidRef.current = authUser?.uid ?? null;
+    dispatchSession({
+      type: "AUTH_STATE_RESOLVED",
+      uid: authUser?.uid ?? null,
+    });
+    if (authUser) profileLoaderRef.current?.loadFor(authUser.uid);
+    else profileLoaderRef.current?.reset();
+  }, []);
+
   const subscribeToAuth = useCallback(() => {
     if (unsubscribeRef.current) return;
     const failure = getFirebaseInitFailure();
@@ -244,22 +262,44 @@ export const AuthProvider = ({ children }: AuthProviderProps) => {
       return;
     }
     unsubscribeRef.current = onFirebaseAuthStateChanged((authUser) => {
-      setFirebaseUser(authUser);
-      currentUidRef.current = authUser?.uid ?? null;
-      dispatchSession({
-        type: "AUTH_STATE_RESOLVED",
-        uid: authUser?.uid ?? null,
-      });
-      // Profile loading is a separate concern layered on the session:
-      // it starts when an identity exists and resets when it goes
-      // away, but its outcome never feeds back into the session.
-      if (authUser) {
-        profileLoaderRef.current?.loadFor(authUser.uid);
-      } else {
-        profileLoaderRef.current?.reset();
+      const testAccount =
+        __DEV__ && config.isDevelopment && config.simulatorTestMode
+          ? config.simulatorTestAccount
+          : undefined;
+      if (testAccount) {
+        const email = `${testAccount}@beerpassport.test`;
+        if (simulatorAuthBusyRef.current) return;
+        if (authUser?.email !== email && !simulatorAuthStartedRef.current) {
+          simulatorAuthStartedRef.current = true;
+          simulatorAuthBusyRef.current = true;
+          const auth = getAuthInstance();
+          void (async () => {
+            try {
+              if (auth?.currentUser) await signOut(auth);
+              if (!auth) throw new Error("Firebase Auth is unavailable.");
+              const credential = await signInWithEmailAndPassword(
+                auth,
+                email,
+                "LocalBeerPassport123!",
+              );
+              simulatorAuthBusyRef.current = false;
+              resolveAuthUser(credential.user);
+            } catch {
+              simulatorAuthBusyRef.current = false;
+              dispatchSession({
+                type: "INITIALIZATION_FAILED",
+                message:
+                  "Local simulator sign-in failed. Check the Auth Emulator and seeded account.",
+              });
+            }
+          })();
+          return;
+        }
+        simulatorAuthStartedRef.current = true;
       }
+      resolveAuthUser(authUser);
     });
-  }, []);
+  }, [resolveAuthUser]);
 
   useEffect(() => {
     const loader = profileLoaderRef.current;
@@ -371,6 +411,18 @@ export const AuthProvider = ({ children }: AuthProviderProps) => {
           </TouchableOpacity>
         </View>
       )}
+      {__DEV__ &&
+        config.simulatorTestMode &&
+        config.simulatorTestAccount &&
+        profile.status === "loaded" && (
+          <Text
+            testID="simulator-test-ready"
+            accessibilityLabel="Local test account authenticated"
+            style={styles.testReady}
+          >
+            Local test account authenticated
+          </Text>
+        )}
       {children}
     </AuthContext.Provider>
   );
@@ -447,6 +499,12 @@ const styles = StyleSheet.create({
     color: "white",
     fontSize: 13,
     fontWeight: "bold",
+  },
+  testReady: {
+    position: "absolute",
+    width: 1,
+    height: 1,
+    opacity: 0,
   },
 });
 

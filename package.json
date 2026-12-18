@@ -64,6 +64,7 @@
     "android": "expo run:android",
     "ios": "expo run:ios",
     "ios:simulator": "bash scripts/ios-simulator.sh",
+    "ios:simulator:test": "EXPO_PUBLIC_SIMULATOR_TEST_MODE=true bash scripts/ios-simulator.sh test",
     "web": "expo start --web",
     "typecheck": "tsc --noEmit",
     "lint": "eslint . --max-warnings 0",

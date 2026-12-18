@@ -187,6 +187,14 @@ the hub rules and Frank's direct instructions win.
   there is no in-app consent prompt yet — that is Frank's decision
   before store submission, recorded in `docs/analytics.md`.
 
+For authenticated simulator UI testing, use `npm run ios:simulator:test` and
+the reusable `.maestro/authenticated-ios.yaml` flow by default. It signs in a
+seeded local Auth Emulator account and waits for the authenticated backend
+profile before asserting navigation. Select `alex`, `jamie`, `casey`, or
+`riley` with `IOS_SIMULATOR_TEST_ACCOUNT`. Use `npm run ios:simulator` and
+manual login for authentication-related tasks. The test mode is development
+only and requires the local API and Auth Emulator.
+
 ## Before pushing (run the checks)
 
 ```bash

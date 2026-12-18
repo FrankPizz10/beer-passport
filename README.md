@@ -100,6 +100,7 @@ client once:
 ```bash
 npx expo run:ios        # local iOS build (macOS + Xcode)
 npm run ios:simulator  # build/install on an available iPhone simulator
+npm run ios:simulator:test # authenticated local UI testing
 npx expo run:android    # local Android build
 # or, via EAS (not currently restored):
 eas build --profile development
@@ -189,6 +190,30 @@ Use any of these seeded accounts to sign in:
 | `riley@beerpassport.test` | `LocalBeerPassport123!` |
 
 These credentials work only with the local Auth Emulator.
+
+For authenticated UI work, use the deterministic test workflow and Maestro
+smoke flow. It automatically signs into a selected seeded account, replaces
+any stale restored account, and only reports readiness after the normal
+authenticated `/api/userbyuid` request loads the matching backend profile:
+
+```bash
+npm run ios:simulator:test
+maestro test .maestro/authenticated-ios.yaml
+# Select another seeded account:
+IOS_SIMULATOR_TEST_ACCOUNT=casey npm run ios:simulator:test
+```
+
+The default account is `alex`. The runner reuses healthy local Docker, Auth
+Emulator, simulator, and same-checkout Metro services. If Metro is already
+running, it must have been started in test mode for the selected account;
+otherwise restart it with this command. Test mode requires development builds,
+the local API on port 3000, and Auth Emulator on port 9099, and is rejected for
+preview/production configuration. For login, provider, or authentication-flow
+testing use `npm run ios:simulator` and sign in through the UI.
+
+Worktrees can share ignored local settings through
+`.git/beerpassport-local.env` in the common Git directory when no checkout-local
+`.env` exists. Keep this file private and local; it is never committed.
 
 Run the app with:
 
