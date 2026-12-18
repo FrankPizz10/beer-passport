@@ -110,7 +110,7 @@ remains a separate cleanup:
   `CategoryScreen.tsx`;
   `features/collections/AllCollectionsScreen.tsx` and `CollectionScreen.tsx`.
 - Social and user search: `features/social/FriendScreen.tsx`,
-  `NotificationsScreen.tsx`, and `OtherUserScreen.tsx`, plus
+  `OtherUserScreen.tsx`, plus
   `features/search/SearchUsersScreen.tsx` / `SearchUsersButton.tsx`.
 - Badges and shared legacy styles: `features/library/YourBadgesScreen.tsx`,
   `components/Badge.tsx`, and remaining `theme/styles.ts` consumers.
@@ -118,3 +118,17 @@ remains a separate cleanup:
 
 This scope preserves existing routes and data behavior. It adds no collection
 completion, badge award, feed, or analytics behavior.
+
+### BP-106A — Heritage Updates
+
+Updates uses semantic Heritage Day/Night roles for its single title, consistent
+notification cards, and unread marker. Loading, empty, and error states continue
+to use the shared primitives. Opening the screen marks unread items from the
+loaded list as viewed; Home's unread-count query is invalidated only after the
+server confirms the update. Badge, friend, and collection notices open their
+corresponding destination screens. Unknown notification kinds remain inert.
+
+The current `/api/notifications` response contract contains no profile or
+collection target IDs. The client therefore never derives IDs from message
+text; direct-to-profile or direct-to-collection navigation requires a verified
+server target contract in a later change.
