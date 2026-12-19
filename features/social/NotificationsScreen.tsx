@@ -4,10 +4,7 @@ import { useFocusEffect, useNavigation } from "@react-navigation/native";
 import { useQueryClient } from "@tanstack/react-query";
 import { useAuthUid } from "../../api/auth";
 import { SafeAreaView } from "react-native-safe-area-context";
-import {
-  fetchNotifications,
-  fetchUserByUserName,
-} from "../../api/legacyRequests";
+import { fetchNotifications } from "../../api/legacyRequests";
 import { AppText } from "../../components/AppText";
 import { Button } from "../../components/Button";
 import { Card } from "../../components/Card";
@@ -68,14 +65,14 @@ const NotificationsScreen = (props: NotificationsProps) => {
       (notification) => notification.id === notificationId,
     );
     if (notification?.type === NotificationType.NEW_FRIEND) {
-      const user = await fetchUserByUserName(
-        notification?.message.split(" ")[0]!,
-      );
-      navigation.navigate("FriendProfile", {
-        friend_id: user.id,
-      });
+      navigation.navigate("Friends");
     } else if (notification?.type === NotificationType.BADGE_EARNED) {
       navigation.navigate("YourBadges");
+    } else if (
+      (notification as { type: string } | undefined)?.type ===
+      "COLLECTION_COMPLETED"
+    ) {
+      navigation.navigate("AllCollections");
     }
   };
 
@@ -100,14 +97,6 @@ const NotificationsScreen = (props: NotificationsProps) => {
         >
           Updates
         </AppText>
-        <AppText
-          variant="body"
-          color="textPrimary"
-          style={{ marginBottom: theme.spacing.xl }}
-        >
-          Your notifications
-        </AppText>
-
         {notificationState.status === "loading" ? (
           <Card
             color="surface"
@@ -184,25 +173,48 @@ const NotificationsScreen = (props: NotificationsProps) => {
             />
           </>
         ) : (
-          <View style={{ gap: theme.spacing.lg }}>
+          <View style={{ gap: theme.spacing.md }}>
             {notificationState.notifications.map((notification) => (
               <Pressable
                 key={notification.id}
                 accessibilityRole="button"
-                accessibilityLabel={notification.message}
+                accessibilityLabel={`${notification.message}${notification.viewed ? "" : ", unread"}`}
                 onPress={() => handleNotificationPress(notification.id)}
               >
                 <Card
                   color="surface"
                   elevation="none"
-                  radius="lg"
-                  padding="xl"
+                  radius="md"
+                  padding="lg"
                   style={{
-                    borderColor: theme.colors.borderMuted,
+                    borderColor: notification.viewed
+                      ? theme.colors.borderMuted
+                      : theme.colors.title,
                     borderWidth: theme.borderWidths.thin,
+                    flexDirection: "row",
+                    alignItems: "center",
+                    gap: theme.spacing.md,
                   }}
                 >
-                  <AppText variant="body" color="textPrimary">
+                  <View
+                    style={{
+                      width: 8,
+                      height: 8,
+                      borderRadius: theme.radii.xxl,
+                      backgroundColor: notification.viewed
+                        ? "transparent"
+                        : theme.colors.title,
+                      borderWidth: notification.viewed
+                        ? 0
+                        : theme.borderWidths.thin,
+                      borderColor: theme.colors.title,
+                    }}
+                  />
+                  <AppText
+                    variant="body"
+                    color="textPrimary"
+                    style={{ flex: 1 }}
+                  >
                     {notification.message}
                   </AppText>
                 </Card>
