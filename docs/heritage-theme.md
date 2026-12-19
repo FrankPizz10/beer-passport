@@ -103,8 +103,8 @@ automatically adapt to Heritage Night. Their shared color aliases now use the
 Heritage Day palette; migrating each screen to semantic `useTheme()` roles
 remains a separate cleanup:
 
-- Account and auth: `features/account/AccountScreen.tsx`,
-  `ProfileScreen.tsx`, `DeleteAccountButton.tsx`; `features/auth/LoginScreen.tsx`,
+- Account and auth: `features/account/DeleteAccountButton.tsx`;
+  `features/auth/LoginScreen.tsx`,
   `CreateNewAccount.tsx`, and `CompleteProfile.tsx`.
 - Catalog and collections: `features/catalog/BreweryScreen.tsx` and
   `CategoryScreen.tsx`;
@@ -132,3 +132,11 @@ The current `/api/notifications` response contract contains no profile or
 collection target IDs. The client therefore never derives IDs from message
 text; direct-to-profile or direct-to-collection navigation requires a verified
 server target contract in a later change.
+
+### BP-106B — Profile and account
+
+`ProfileScreen` and `AccountScreen` use Heritage theme roles and shared
+primitives, with compact contextual Back navigation and grouped profile
+destinations. Sign-in settings, sign-out, and account deletion are distinct
+controls. Existing provider-aware logout, reauthentication, and deletion
+orchestration remain in place.

@@ -147,9 +147,17 @@ export default function RootNavigator() {
       <Stack.Screen name="Friends" component={FriendScreen} />
       <Stack.Screen name="SearchUsers" component={SearchUsersScreen} />
       <Stack.Screen name="FriendProfile" component={OtherUserScreen} />
-      <Stack.Screen name="Profile" component={ProfileScreen} />
+      <Stack.Screen
+        name="Profile"
+        component={ProfileScreen}
+        options={{ headerShown: false }}
+      />
       <Stack.Screen name="AllCollections" component={AllCollectionsScreen} />
-      <Stack.Screen name="Account" component={AccountScreen} />
+      <Stack.Screen
+        name="Account"
+        component={AccountScreen}
+        options={{ headerShown: false }}
+      />
       <Stack.Screen name="BottomTabNavigator" options={{ headerShown: false }}>
         {() => <BottomTabNavigator header={CustomHeader} />}
       </Stack.Screen>

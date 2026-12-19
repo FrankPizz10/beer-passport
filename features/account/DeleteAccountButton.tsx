@@ -13,6 +13,7 @@ import { useNavigation } from "@react-navigation/native";
 import { getAuthInstance } from "../../auth/firebase";
 import { createAccountDeletionFlow } from "../../auth/deletionClient";
 import type { DeletionState } from "../../auth/deletion";
+import { useTheme } from "../../theme/ThemeProvider";
 
 /**
  * Delete-account confirmation and progress UI (P0.4).
@@ -34,6 +35,7 @@ import type { DeletionState } from "../../auth/deletion";
  */
 const DeleteAccountButton = (props: CommonNavButtonProps) => {
   const navigation = useNavigation<(typeof props)["navigation"]>();
+  const theme = useTheme();
   const [flow] = useState(() => createAccountDeletionFlow());
   const [flowState, setFlowState] = useState<DeletionState>(() =>
     flow.getState(),
@@ -75,11 +77,14 @@ const DeleteAccountButton = (props: CommonNavButtonProps) => {
         flowState.status === "backendFailed" ||
         flowState.status === "backendAmbiguous") && (
         <TouchableOpacity
-          style={styles.button}
+          style={[styles.button, { backgroundColor: theme.colors.danger }]}
           onPress={handleDeleteAccount}
           disabled={busy}
         >
-          <Text style={styles.buttonText} maxFontSizeMultiplier={1.2}>
+          <Text
+            style={[styles.buttonText, { color: theme.colors.dangerText }]}
+            maxFontSizeMultiplier={1.2}
+          >
             {flowState.status === "backendFailed"
               ? "Retry Delete"
               : flowState.status === "backendAmbiguous"
@@ -91,13 +96,19 @@ const DeleteAccountButton = (props: CommonNavButtonProps) => {
 
       {busy && (
         <View style={styles.statusBox}>
-          <ActivityIndicator color="red" />
-          <Text style={styles.statusText} maxFontSizeMultiplier={1.2}>
+          <ActivityIndicator color={theme.colors.danger} />
+          <Text
+            style={[styles.statusText, { color: theme.colors.textPrimary }]}
+            maxFontSizeMultiplier={1.2}
+          >
             {flowState.status === "deletingBackend"
               ? "Deleting your account data…"
               : "Removing your sign-in…"}
           </Text>
-          <Text style={styles.statusText} maxFontSizeMultiplier={1.2}>
+          <Text
+            style={[styles.statusText, { color: theme.colors.textPrimary }]}
+            maxFontSizeMultiplier={1.2}
+          >
             Stay signed in as this account until deletion finishes — signing out
             or switching accounts will stop the deletion.
           </Text>
@@ -105,36 +116,57 @@ const DeleteAccountButton = (props: CommonNavButtonProps) => {
       )}
 
       {startError && (
-        <Text style={styles.errorText} maxFontSizeMultiplier={1.2}>
+        <Text
+          style={[styles.errorText, { color: theme.colors.danger }]}
+          maxFontSizeMultiplier={1.2}
+        >
           {startError}
         </Text>
       )}
 
       {flowState.status === "backendFailed" && (
-        <Text style={styles.errorText} maxFontSizeMultiplier={1.2}>
+        <Text
+          style={[styles.errorText, { color: theme.colors.danger }]}
+          maxFontSizeMultiplier={1.2}
+        >
           {flowState.message} Your sign-in was not removed.
         </Text>
       )}
 
       {flowState.status === "backendAmbiguous" && (
-        <Text style={styles.errorText} maxFontSizeMultiplier={1.2}>
+        <Text
+          style={[styles.errorText, { color: theme.colors.danger }]}
+          maxFontSizeMultiplier={1.2}
+        >
           {flowState.message}
         </Text>
       )}
 
       {flowState.status === "abortedSessionChanged" && (
-        <Text style={styles.errorText} maxFontSizeMultiplier={1.2}>
+        <Text
+          style={[styles.errorText, { color: theme.colors.danger }]}
+          maxFontSizeMultiplier={1.2}
+        >
           {flowState.message}
         </Text>
       )}
 
       {flowState.status === "stagePersistenceFailed" && (
         <View style={styles.statusBox}>
-          <Text style={styles.errorText} maxFontSizeMultiplier={1.2}>
+          <Text
+            style={[styles.errorText, { color: theme.colors.danger }]}
+            maxFontSizeMultiplier={1.2}
+          >
             {flowState.message}
           </Text>
-          <TouchableOpacity style={styles.button} onPress={() => flow.retry()}>
-            <Text style={styles.buttonText} maxFontSizeMultiplier={1.2}>
+          <TouchableOpacity
+            style={[styles.button, { backgroundColor: theme.colors.danger }]}
+            onPress={() => flow.retry()}
+          >
+            <Text
+              style={[styles.buttonText, { color: theme.colors.dangerText }]}
+              maxFontSizeMultiplier={1.2}
+            >
               Continue
             </Text>
           </TouchableOpacity>
@@ -145,17 +177,30 @@ const DeleteAccountButton = (props: CommonNavButtonProps) => {
         <View style={styles.statusBox}>
           {flowState.provider === null ? (
             <>
-              <Text style={styles.statusText} maxFontSizeMultiplier={1.2}>
+              <Text
+                style={[styles.statusText, { color: theme.colors.textPrimary }]}
+                maxFontSizeMultiplier={1.2}
+              >
                 For security, confirm your password to finish deleting your
                 account. Your account data has already been deleted.
               </Text>
               {flowState.message && (
-                <Text style={styles.errorText} maxFontSizeMultiplier={1.2}>
+                <Text
+                  style={[styles.errorText, { color: theme.colors.danger }]}
+                  maxFontSizeMultiplier={1.2}
+                >
                   {flowState.message}
                 </Text>
               )}
               <TextInput
-                style={styles.passwordInput}
+                style={[
+                  styles.passwordInput,
+                  {
+                    color: theme.colors.textPrimary,
+                    borderColor: theme.colors.inputBorder,
+                    backgroundColor: theme.colors.surface,
+                  },
+                ]}
                 placeholder="Password"
                 secureTextEntry
                 value={password}
@@ -163,34 +208,58 @@ const DeleteAccountButton = (props: CommonNavButtonProps) => {
                 autoCapitalize="none"
               />
               <TouchableOpacity
-                style={styles.button}
+                style={[
+                  styles.button,
+                  { backgroundColor: theme.colors.danger },
+                ]}
                 onPress={() => flow.reauthenticateAndResume(password)}
               >
-                <Text style={styles.buttonText} maxFontSizeMultiplier={1.2}>
+                <Text
+                  style={[
+                    styles.buttonText,
+                    { color: theme.colors.dangerText },
+                  ]}
+                  maxFontSizeMultiplier={1.2}
+                >
                   Re-authenticate and Delete
                 </Text>
               </TouchableOpacity>
             </>
           ) : (
             <>
-              <Text style={styles.statusText} maxFontSizeMultiplier={1.2}>
+              <Text
+                style={[styles.statusText, { color: theme.colors.textPrimary }]}
+                maxFontSizeMultiplier={1.2}
+              >
                 For security, confirm it is you with{" "}
                 {flowState.provider === "google.com" ? "Google" : "Apple"} to
                 finish deleting your account. Your account data has already been
                 deleted.
               </Text>
               {flowState.message && (
-                <Text style={styles.errorText} maxFontSizeMultiplier={1.2}>
+                <Text
+                  style={[styles.errorText, { color: theme.colors.danger }]}
+                  maxFontSizeMultiplier={1.2}
+                >
                   {flowState.message}
                 </Text>
               )}
               <TouchableOpacity
-                style={styles.button}
+                style={[
+                  styles.button,
+                  { backgroundColor: theme.colors.danger },
+                ]}
                 onPress={() =>
                   flow.reauthenticateWithProviderAndResume(flowState.provider!)
                 }
               >
-                <Text style={styles.buttonText} maxFontSizeMultiplier={1.2}>
+                <Text
+                  style={[
+                    styles.buttonText,
+                    { color: theme.colors.dangerText },
+                  ]}
+                  maxFontSizeMultiplier={1.2}
+                >
                   Confirm with{" "}
                   {flowState.provider === "google.com" ? "Google" : "Apple"} and
                   Delete
@@ -203,11 +272,20 @@ const DeleteAccountButton = (props: CommonNavButtonProps) => {
 
       {flowState.status === "partialFailure" && (
         <View style={styles.statusBox}>
-          <Text style={styles.errorText} maxFontSizeMultiplier={1.2}>
+          <Text
+            style={[styles.errorText, { color: theme.colors.danger }]}
+            maxFontSizeMultiplier={1.2}
+          >
             {flowState.message}
           </Text>
-          <TouchableOpacity style={styles.button} onPress={() => flow.retry()}>
-            <Text style={styles.buttonText} maxFontSizeMultiplier={1.2}>
+          <TouchableOpacity
+            style={[styles.button, { backgroundColor: theme.colors.danger }]}
+            onPress={() => flow.retry()}
+          >
+            <Text
+              style={[styles.buttonText, { color: theme.colors.dangerText }]}
+              maxFontSizeMultiplier={1.2}
+            >
               Retry
             </Text>
           </TouchableOpacity>
@@ -215,7 +293,10 @@ const DeleteAccountButton = (props: CommonNavButtonProps) => {
       )}
 
       {flowState.status === "failed" && (
-        <Text style={styles.errorText} maxFontSizeMultiplier={1.2}>
+        <Text
+          style={[styles.errorText, { color: theme.colors.danger }]}
+          maxFontSizeMultiplier={1.2}
+        >
           {flowState.message}
         </Text>
       )}
@@ -230,8 +311,6 @@ const styles = StyleSheet.create({
     justifyContent: "center",
   },
   button: {
-    backgroundColor: "red",
-    color: "white",
     height: 50,
     padding: 10,
     width: 300,
@@ -241,7 +320,6 @@ const styles = StyleSheet.create({
     marginTop: 10,
   },
   buttonText: {
-    color: "white",
     fontSize: Dimensions.get("window").width / 20,
     fontWeight: "bold",
   },
@@ -253,13 +331,11 @@ const styles = StyleSheet.create({
   },
   statusText: {
     fontSize: 16,
-    color: "black",
     textAlign: "center",
     marginTop: 8,
   },
   errorText: {
     fontSize: 16,
-    color: "red",
     textAlign: "center",
     marginTop: 10,
     width: 300,
@@ -267,12 +343,10 @@ const styles = StyleSheet.create({
   passwordInput: {
     height: 50,
     width: 300,
-    borderColor: "gray",
     borderWidth: 1,
     borderRadius: 5,
     paddingHorizontal: 10,
     marginTop: 10,
-    backgroundColor: "white",
   },
 });
 
