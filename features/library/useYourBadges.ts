@@ -16,11 +16,11 @@ export function userBadgeQueryOptions(uid: string, userId?: number) {
 }
 
 /** Server-computed badges for the signed-in user or an authorized profile. */
-export function useYourBadges(userId?: number) {
+export function useYourBadges(userId?: number, enabled = true) {
   const uid = useAuthUid();
   const query = useQuery({
     ...userBadgeQueryOptions(uid ?? "signed-out", userId),
-    enabled: uid !== null,
+    enabled: uid !== null && enabled,
     refetchOnMount: false,
   });
   const refetch = query.refetch;
