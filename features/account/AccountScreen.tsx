@@ -7,7 +7,14 @@ import {
   Dimensions,
   Modal,
   TextInput,
+  ScrollView,
 } from "react-native";
+import { SafeAreaView } from "react-native-safe-area-context";
+import { AppText } from "../../components/AppText";
+import { Button } from "../../components/Button";
+import { Card } from "../../components/Card";
+import { ContextualBackButton } from "../../components/ContextualBackButton";
+import { useTheme } from "../../theme/ThemeProvider";
 import {
   EmailAuthProvider,
   reauthenticateWithCredential,
@@ -18,7 +25,6 @@ import DeleteAccountButton from "./DeleteAccountButton";
 import { auth } from "../../auth/firebase";
 import { useNavigation } from "@react-navigation/native";
 import { AccountProps } from "../../app/navigationTypes";
-import { BackgroundColor, MainHighlightColor } from "../../theme/colors";
 import { ProfanityMatcher } from "../auth/CreateNewAccount";
 import { getErrorMessage } from "../../shared/utils";
 import { updateEmailInDB } from "../../api/legacyRequests";
@@ -27,6 +33,7 @@ import { providerSignInFlow } from "../../auth/providersClient";
 
 const AccountScreen = (props: AccountProps) => {
   const navigation = useNavigation<(typeof props)["navigation"]>();
+  const theme = useTheme();
   const [deleteAccount, setDeleteAccount] = useState(false);
   const [modalErrosMessage, setModalErrorMessage] = useState("");
   const [updateAccountInfo, setUpdateAccountInfo] = useState<{
@@ -232,68 +239,148 @@ const AccountScreen = (props: AccountProps) => {
   };
 
   return (
-    <View style={styles.root}>
-      <View style={styles.titleContainer}>
-        <Text style={styles.title} maxFontSizeMultiplier={1.2}>
-          Account Screen
-        </Text>
-      </View>
-      <View style={styles.buttonContainer}>
-        <TouchableOpacity onPress={handleLogout} style={styles.button}>
-          <Text style={styles.buttonText} maxFontSizeMultiplier={1.2}>
-            Sign out
-          </Text>
-        </TouchableOpacity>
-        {/* <TouchableOpacity onPress={() => setUpdateUsername(true)} style={styles.button}>
-          <Text style={styles.buttonText} maxFontSizeMultiplier={1.2}>
-            Update Username
-          </Text>
-        </TouchableOpacity> */}
-        <TouchableOpacity
-          onPress={() =>
-            setUpdateAccountInfo((prevAccountState) => ({
-              ...prevAccountState,
-              updateEmail: true,
-            }))
-          }
-          style={styles.button}
+    <SafeAreaView
+      style={[styles.root, { backgroundColor: theme.colors.background }]}
+      edges={["top"]}
+    >
+      <ScrollView
+        contentContainerStyle={styles.content}
+        keyboardShouldPersistTaps="handled"
+      >
+        <ContextualBackButton
+          label="Profile"
+          onPress={() => navigation.goBack()}
+        />
+        <AppText
+          variant="title"
+          color="title"
+          accessibilityRole="header"
+          style={styles.heading}
         >
-          <Text style={styles.buttonText} maxFontSizeMultiplier={1.2}>
-            Update Email
-          </Text>
-        </TouchableOpacity>
-        <TouchableOpacity
-          onPress={() =>
-            setUpdateAccountInfo((prevAccountState) => ({
-              ...prevAccountState,
-              updatePassword: true,
-            }))
-          }
-          style={styles.button}
+          Account settings
+        </AppText>
+        <AppText
+          variant="bodySmall"
+          color="textSecondary"
+          style={styles.subtitle}
         >
-          <Text style={styles.buttonText} maxFontSizeMultiplier={1.2}>
-            Update Password
-          </Text>
-        </TouchableOpacity>
-        {!deleteAccount && (
-          <TouchableOpacity
-            onPress={() => setDeleteAccount(!deleteAccount)}
-            style={styles.button}
-          >
-            <Text style={styles.buttonText} maxFontSizeMultiplier={1.2}>
-              Delete Account
-            </Text>
-          </TouchableOpacity>
-        )}
-        {deleteAccount && (
-          <View>
-            <Text style={styles.deleteAccountText} maxFontSizeMultiplier={1.2}>
-              Are you sure you want to delete your account?
-            </Text>
-            <DeleteAccountButton navigation={navigation} />
+          Manage your sign-in details and account access.
+        </AppText>
+        <AppText
+          variant="bodySmall"
+          color="textSecondary"
+          weight="bold"
+          style={styles.groupLabel}
+        >
+          SIGN-IN DETAILS
+        </AppText>
+        <Card style={styles.settingsCard}>
+          <View style={styles.settingRow}>
+            <View style={styles.settingCopy}>
+              <AppText weight="semibold">Email address</AppText>
+              <AppText variant="bodySmall" color="textSecondary">
+                Change the email used to sign in
+              </AppText>
+            </View>
+            <Button
+              label="Update"
+              variant="ghost"
+              accessibilityLabel="Update email address"
+              onPress={() =>
+                setUpdateAccountInfo((s) => ({ ...s, updateEmail: true }))
+              }
+            />
           </View>
-        )}
-      </View>
+          <View
+            style={[styles.divider, { backgroundColor: theme.colors.divider }]}
+          />
+          <View style={styles.settingRow}>
+            <View style={styles.settingCopy}>
+              <AppText weight="semibold">Password</AppText>
+              <AppText variant="bodySmall" color="textSecondary">
+                Update your account password
+              </AppText>
+            </View>
+            <Button
+              label="Update"
+              variant="ghost"
+              accessibilityLabel="Update password"
+              onPress={() =>
+                setUpdateAccountInfo((s) => ({ ...s, updatePassword: true }))
+              }
+            />
+          </View>
+        </Card>
+        <AppText
+          variant="bodySmall"
+          color="textSecondary"
+          weight="bold"
+          style={styles.groupLabel}
+        >
+          SESSION
+        </AppText>
+        <Card style={styles.settingsCard}>
+          <View style={styles.settingRow}>
+            <View style={styles.settingCopy}>
+              <AppText weight="semibold">Sign out</AppText>
+              <AppText variant="bodySmall" color="textSecondary">
+                Sign out of this device
+              </AppText>
+            </View>
+            <Button
+              label="Sign out"
+              variant="highlight"
+              accessibilityLabel="Sign out of account"
+              onPress={handleLogout}
+            />
+          </View>
+        </Card>
+        <AppText
+          variant="bodySmall"
+          color="textSecondary"
+          weight="bold"
+          style={styles.groupLabel}
+        >
+          DANGER ZONE
+        </AppText>
+        <Card style={styles.settingsCard}>
+          {!deleteAccount ? (
+            <View style={styles.settingRow}>
+              <View style={styles.settingCopy}>
+                <AppText weight="semibold" color="danger">
+                  Delete account
+                </AppText>
+                <AppText variant="bodySmall" color="textSecondary">
+                  Permanently remove your account and data
+                </AppText>
+              </View>
+              <Button
+                label="Delete"
+                variant="danger"
+                accessibilityLabel="Delete account"
+                onPress={() => setDeleteAccount(true)}
+              />
+            </View>
+          ) : (
+            <View style={styles.deletePanel}>
+              <AppText weight="bold" color="danger">
+                Delete your account?
+              </AppText>
+              <AppText variant="bodySmall" color="textSecondary">
+                This action is permanent. You will be asked to verify your
+                identity before deletion.
+              </AppText>
+              <DeleteAccountButton navigation={navigation} />
+              <Button
+                label="Cancel"
+                variant="ghost"
+                accessibilityLabel="Cancel account deletion"
+                onPress={() => setDeleteAccount(false)}
+              />
+            </View>
+          )}
+        </Card>
+      </ScrollView>
       <Modal
         animationType="none"
         transparent
@@ -306,14 +393,37 @@ const AccountScreen = (props: AccountProps) => {
         }
         id="EmailModal"
       >
-        <View style={styles.centeredView}>
-          <View style={styles.modalView}>
-            <TouchableOpacity style={styles.closeButton} onPress={closeModal}>
-              <Text style={styles.closeButtonText}>x</Text>
+        <View
+          style={[
+            styles.centeredView,
+            { backgroundColor: theme.colors.overlay },
+          ]}
+        >
+          <View
+            style={[
+              styles.modalView,
+              { backgroundColor: theme.colors.surface },
+            ]}
+          >
+            <TouchableOpacity
+              style={[
+                styles.closeButton,
+                { backgroundColor: theme.colors.highlight },
+              ]}
+              onPress={closeModal}
+            >
+              <Text
+                style={[
+                  styles.closeButtonText,
+                  { color: theme.colors.highlightText },
+                ]}
+              >
+                x
+              </Text>
             </TouchableOpacity>
             <TextInput
               placeholder="New Email"
-              placeholderTextColor="gray"
+              placeholderTextColor={theme.colors.inputPlaceholder}
               value={accountDetails.email}
               onChangeText={(text) =>
                 setAccountDetails((prevAccountDetails) => ({
@@ -321,12 +431,19 @@ const AccountScreen = (props: AccountProps) => {
                   email: text.replace(/\s/g, ""),
                 }))
               }
-              style={styles.modalInput}
+              style={[
+                styles.modalInput,
+                {
+                  color: theme.colors.textPrimary,
+                  borderColor: theme.colors.inputBorder,
+                  backgroundColor: theme.colors.surface,
+                },
+              ]}
               maxFontSizeMultiplier={1.2}
             />
             <TextInput
               placeholder="Current Password"
-              placeholderTextColor="gray"
+              placeholderTextColor={theme.colors.inputPlaceholder}
               value={accountDetails.password}
               onChangeText={(text) =>
                 setAccountDetails((prevAccountDetails) => ({
@@ -334,18 +451,42 @@ const AccountScreen = (props: AccountProps) => {
                   password: text,
                 }))
               }
-              style={styles.modalInput}
+              style={[
+                styles.modalInput,
+                {
+                  color: theme.colors.textPrimary,
+                  borderColor: theme.colors.inputBorder,
+                  backgroundColor: theme.colors.surface,
+                },
+              ]}
               secureTextEntry
               maxFontSizeMultiplier={1.2}
             />
             {modalErrosMessage.length > 0 && (
-              <Text style={styles.modalErrorMessage}>{modalErrosMessage}</Text>
+              <Text
+                style={[
+                  styles.modalErrorMessage,
+                  { color: theme.colors.danger },
+                ]}
+              >
+                {modalErrosMessage}
+              </Text>
             )}
             <TouchableOpacity
-              style={styles.modalButton}
+              style={[
+                styles.modalButton,
+                { backgroundColor: theme.colors.highlight },
+              ]}
               onPress={handleUpdateEmail}
             >
-              <Text style={styles.modalButtonText}>Update Email</Text>
+              <Text
+                style={[
+                  styles.modalButtonText,
+                  { color: theme.colors.highlightText },
+                ]}
+              >
+                Update Email
+              </Text>
             </TouchableOpacity>
           </View>
         </View>
@@ -362,14 +503,37 @@ const AccountScreen = (props: AccountProps) => {
         }
         id="UsernameModal"
       >
-        <View style={styles.centeredView}>
-          <View style={styles.modalView}>
-            <TouchableOpacity style={styles.closeButton} onPress={closeModal}>
-              <Text style={styles.closeButtonText}>x</Text>
+        <View
+          style={[
+            styles.centeredView,
+            { backgroundColor: theme.colors.overlay },
+          ]}
+        >
+          <View
+            style={[
+              styles.modalView,
+              { backgroundColor: theme.colors.surface },
+            ]}
+          >
+            <TouchableOpacity
+              style={[
+                styles.closeButton,
+                { backgroundColor: theme.colors.highlight },
+              ]}
+              onPress={closeModal}
+            >
+              <Text
+                style={[
+                  styles.closeButtonText,
+                  { color: theme.colors.highlightText },
+                ]}
+              >
+                x
+              </Text>
             </TouchableOpacity>
             <TextInput
               placeholder="Username"
-              placeholderTextColor="gray"
+              placeholderTextColor={theme.colors.inputPlaceholder}
               value={accountDetails.username}
               onChangeText={(text) =>
                 setAccountDetails((prevAccountDetails) => ({
@@ -377,17 +541,41 @@ const AccountScreen = (props: AccountProps) => {
                   username: text.replace(/\s/g, ""),
                 }))
               }
-              style={styles.modalInput}
+              style={[
+                styles.modalInput,
+                {
+                  color: theme.colors.textPrimary,
+                  borderColor: theme.colors.inputBorder,
+                  backgroundColor: theme.colors.surface,
+                },
+              ]}
               maxFontSizeMultiplier={1.2}
             />
             {modalErrosMessage.length > 0 && (
-              <Text style={styles.modalErrorMessage}>{modalErrosMessage}</Text>
+              <Text
+                style={[
+                  styles.modalErrorMessage,
+                  { color: theme.colors.danger },
+                ]}
+              >
+                {modalErrosMessage}
+              </Text>
             )}
             <TouchableOpacity
-              style={styles.modalButton}
+              style={[
+                styles.modalButton,
+                { backgroundColor: theme.colors.highlight },
+              ]}
               onPress={handleUpdateUsername}
             >
-              <Text style={styles.modalButtonText}>Update Username</Text>
+              <Text
+                style={[
+                  styles.modalButtonText,
+                  { color: theme.colors.highlightText },
+                ]}
+              >
+                Update Username
+              </Text>
             </TouchableOpacity>
           </View>
         </View>
@@ -404,14 +592,37 @@ const AccountScreen = (props: AccountProps) => {
         }
         id="PasswordModal"
       >
-        <View style={styles.centeredView}>
-          <View style={styles.modalView}>
-            <TouchableOpacity style={styles.closeButton} onPress={closeModal}>
-              <Text style={styles.closeButtonText}>x</Text>
+        <View
+          style={[
+            styles.centeredView,
+            { backgroundColor: theme.colors.overlay },
+          ]}
+        >
+          <View
+            style={[
+              styles.modalView,
+              { backgroundColor: theme.colors.surface },
+            ]}
+          >
+            <TouchableOpacity
+              style={[
+                styles.closeButton,
+                { backgroundColor: theme.colors.highlight },
+              ]}
+              onPress={closeModal}
+            >
+              <Text
+                style={[
+                  styles.closeButtonText,
+                  { color: theme.colors.highlightText },
+                ]}
+              >
+                x
+              </Text>
             </TouchableOpacity>
             <TextInput
               placeholder="Old Password"
-              placeholderTextColor="gray"
+              placeholderTextColor={theme.colors.inputPlaceholder}
               value={accountDetails.oldPassword}
               onChangeText={(text) =>
                 setAccountDetails((prevAccountDetails) => ({
@@ -419,13 +630,20 @@ const AccountScreen = (props: AccountProps) => {
                   oldPassword: text,
                 }))
               }
-              style={styles.modalInput}
+              style={[
+                styles.modalInput,
+                {
+                  color: theme.colors.textPrimary,
+                  borderColor: theme.colors.inputBorder,
+                  backgroundColor: theme.colors.surface,
+                },
+              ]}
               secureTextEntry
               maxFontSizeMultiplier={1.2}
             />
             <TextInput
               placeholder="New Password"
-              placeholderTextColor="gray"
+              placeholderTextColor={theme.colors.inputPlaceholder}
               value={accountDetails.password}
               onChangeText={(text) =>
                 setAccountDetails((prevAccountDetails) => ({
@@ -433,13 +651,20 @@ const AccountScreen = (props: AccountProps) => {
                   password: text,
                 }))
               }
-              style={styles.modalInput}
+              style={[
+                styles.modalInput,
+                {
+                  color: theme.colors.textPrimary,
+                  borderColor: theme.colors.inputBorder,
+                  backgroundColor: theme.colors.surface,
+                },
+              ]}
               secureTextEntry
               maxFontSizeMultiplier={1.2}
             />
             <TextInput
               placeholder="Confirm Password"
-              placeholderTextColor="gray"
+              placeholderTextColor={theme.colors.inputPlaceholder}
               value={accountDetails.confirmPassword}
               onChangeText={(text) =>
                 setAccountDetails((prevAccountDetails) => ({
@@ -447,18 +672,42 @@ const AccountScreen = (props: AccountProps) => {
                   confirmPassword: text,
                 }))
               }
-              style={styles.modalInput}
+              style={[
+                styles.modalInput,
+                {
+                  color: theme.colors.textPrimary,
+                  borderColor: theme.colors.inputBorder,
+                  backgroundColor: theme.colors.surface,
+                },
+              ]}
               secureTextEntry
               maxFontSizeMultiplier={1.2}
             />
             {modalErrosMessage.length > 0 && (
-              <Text style={styles.modalErrorMessage}>{modalErrosMessage}</Text>
+              <Text
+                style={[
+                  styles.modalErrorMessage,
+                  { color: theme.colors.danger },
+                ]}
+              >
+                {modalErrosMessage}
+              </Text>
             )}
             <TouchableOpacity
-              style={styles.modalButton}
+              style={[
+                styles.modalButton,
+                { backgroundColor: theme.colors.highlight },
+              ]}
               onPress={handleUpdatePassword}
             >
-              <Text style={styles.modalButtonText}>Update Password</Text>
+              <Text
+                style={[
+                  styles.modalButtonText,
+                  { color: theme.colors.highlightText },
+                ]}
+              >
+                Update Password
+              </Text>
             </TouchableOpacity>
           </View>
         </View>
@@ -470,86 +719,90 @@ const AccountScreen = (props: AccountProps) => {
         onRequestClose={() => closeModal()}
         id="SuccessModal"
       >
-        <View style={styles.centeredView}>
-          <View style={styles.modalView}>
-            <TouchableOpacity style={styles.closeButton} onPress={closeModal}>
-              <Text style={styles.closeButtonText}>x</Text>
+        <View
+          style={[
+            styles.centeredView,
+            { backgroundColor: theme.colors.overlay },
+          ]}
+        >
+          <View
+            style={[
+              styles.modalView,
+              { backgroundColor: theme.colors.surface },
+            ]}
+          >
+            <TouchableOpacity
+              style={[
+                styles.closeButton,
+                { backgroundColor: theme.colors.highlight },
+              ]}
+              onPress={closeModal}
+            >
+              <Text
+                style={[
+                  styles.closeButtonText,
+                  { color: theme.colors.highlightText },
+                ]}
+              >
+                x
+              </Text>
             </TouchableOpacity>
             {successDetails.emailUpdated && (
-              <Text style={styles.confirmationMessage}>Email Updated!</Text>
+              <Text
+                style={[
+                  styles.confirmationMessage,
+                  { color: theme.colors.textPrimary },
+                ]}
+              >
+                Email Updated!
+              </Text>
             )}
             {successDetails.passwordUpdated && (
-              <Text style={styles.confirmationMessage}>Password Updated!</Text>
+              <Text
+                style={[
+                  styles.confirmationMessage,
+                  { color: theme.colors.textPrimary },
+                ]}
+              >
+                Password Updated!
+              </Text>
             )}
           </View>
         </View>
       </Modal>
-    </View>
+    </SafeAreaView>
   );
 };
 
 export default AccountScreen;
 
 const styles = StyleSheet.create({
-  root: {
-    flex: 1,
-    backgroundColor: BackgroundColor,
+  root: { flex: 1 },
+  content: { paddingHorizontal: 20, paddingBottom: 40 },
+  heading: { marginTop: 12 },
+  subtitle: { marginTop: 4, marginBottom: 20 },
+  groupLabel: { marginBottom: 8, marginTop: 12, letterSpacing: 1 },
+  settingsCard: { width: "100%", marginBottom: 4 },
+  settingRow: {
+    minHeight: 64,
+    flexDirection: "row",
     alignItems: "center",
+    justifyContent: "space-between",
+    gap: 12,
   },
-  titleContainer: {
-    width: 400,
-    alignItems: "center",
-    marginTop: 15,
-    padding: 15,
-  },
-  title: {
-    fontSize: Dimensions.get("window").width / 10,
-    fontWeight: "bold",
-    textAlign: "center",
-    color: "black",
-  },
-  buttonContainer: {
-    alignItems: "center",
-    height: 200,
-    width: 400,
-    marginBottom: 20,
-  },
-  button: {
-    backgroundColor: MainHighlightColor,
-    color: "white",
-    height: 50,
-    padding: 10,
-    margin: 10,
-    width: 300,
-    borderRadius: 5,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  buttonText: {
-    color: "white",
-    fontSize: Dimensions.get("window").width / 20,
-    fontWeight: "bold",
-  },
-  deleteAccountText: {
-    fontSize: Dimensions.get("window").width / 20,
-    fontWeight: "bold",
-    textAlign: "center",
-    width: Dimensions.get("window").width - 80,
-    marginTop: 20,
-  },
+  settingCopy: { flex: 1, gap: 2 },
+  divider: { height: StyleSheet.hairlineWidth },
+  deletePanel: { gap: 12, alignItems: "flex-start" },
   centeredView: {
     flex: 1,
     justifyContent: "center",
     alignItems: "center",
-    backgroundColor: "rgba(0,0,0,0.5)",
   },
   modalView: {
     margin: 20,
-    backgroundColor: "white",
     borderRadius: 15,
     padding: 30,
     alignItems: "center",
-    shadowColor: "#000",
     shadowOffset: {
       width: 0,
       height: 2,
@@ -565,27 +818,22 @@ const styles = StyleSheet.create({
     width: Dimensions.get("window").width / 12,
     height: Dimensions.get("window").width / 12,
     borderRadius: 20,
-    backgroundColor: "gray",
     justifyContent: "center",
     alignItems: "center",
     zIndex: 1,
   },
   closeButtonText: {
     fontSize: Dimensions.get("window").width / 25,
-    color: "white",
   },
   modalInput: {
     width: Dimensions.get("window").width / 2,
     height: Dimensions.get("window").height / 20,
-    borderColor: "gray",
     borderWidth: 1,
     borderRadius: 5,
     paddingHorizontal: 10,
     margin: 10,
   },
   modalButton: {
-    backgroundColor: MainHighlightColor,
-    color: "white",
     padding: 10,
     margin: 10,
     borderRadius: 5,
@@ -594,12 +842,9 @@ const styles = StyleSheet.create({
   },
   modalButtonText: {
     fontSize: Dimensions.get("window").width / 22,
-    color: "white",
     fontWeight: "bold",
   },
-  modalErrorMessage: {
-    color: "red",
-  },
+  modalErrorMessage: {},
   confirmationMessage: {
     fontSize: Dimensions.get("window").width / 18,
     padding: 15,
