@@ -296,8 +296,9 @@ are preserved legacy behavior until their owning work package fixes them.
 - **D6 — Friend requests on private accounts are invisible in V1.**
   Since the server-side privacy work, `POST /api/friends/:user2` can
   return **202 with a follow-request row** instead of creating the pair.
-  Legacy `addFriend` discards the body and assumes success. Preserved
-  for now; the friends migration must surface the pending state.
+  The client now checks the HTTP status and exposes this result as pending;
+  it does not mark the relationship accepted or request protected profile
+  sections. The response body is not interpreted as an authorization grant.
 - **D7 — Overlapping read endpoints.** `/api/userbeers/:id` (list),
   `/api/triedbeers/:id`, and `/api/likedbeers/:id` overlap; the frontend
   uses all three in different places. No contract change proposed here.

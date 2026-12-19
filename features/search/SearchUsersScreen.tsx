@@ -1,102 +1,149 @@
-import React, { useEffect, useState } from "react";
-import {
-  StyleSheet,
-  View,
-  TextInput,
-  ScrollView,
-  TouchableWithoutFeedback,
-  Keyboard,
-  Dimensions,
-} from "react-native";
+import React, { useEffect, useMemo, useState } from "react";
+import { SafeAreaView, ScrollView, TextInput, View } from "react-native";
 import { useNavigation } from "@react-navigation/native";
-import { SearchUsersProps } from "../../app/navigationTypes";
-import { User } from "../../types/models";
-import { useSearchFilter } from "./useSearchFilter";
-import { fetchAllUsers } from "../../api/legacyRequests";
-import { BackgroundColor } from "../../theme/colors";
+import type { SearchUsersProps } from "../../app/navigationTypes";
+import { AppText } from "../../components/AppText";
+import { Button } from "../../components/Button";
+import { ContextualBackButton } from "../../components/ContextualBackButton";
 import { useAuthContext } from "../../auth/AuthContext";
-import SimpleCard from "../../components/SimpleCard";
+import { fetchAllUsers } from "../../api/legacyRequests";
+import type { User } from "../../types/models";
+import { useTheme } from "../../theme/ThemeProvider";
+import { SocialState, UserRow } from "../social/SocialPrimitives";
 
-const SearchUsersScreen = (props: SearchUsersProps) => {
+export default function SearchUsersScreen(props: SearchUsersProps) {
   const navigation = useNavigation<(typeof props)["navigation"]>();
+  const theme = useTheme();
   const { profile } = useAuthContext();
-  const [users, setUsers] = useState([] as User[]);
-  const [searchInput, setSearchInput] = useState("");
-
+  const [users, setUsers] = useState<User[]>([]);
+  const [term, setTerm] = useState("");
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState(false);
+  const load = async () => {
+    setLoading(true);
+    setError(false);
+    try {
+      setUsers(await fetchAllUsers());
+    } catch {
+      setError(true);
+    } finally {
+      setLoading(false);
+    }
+  };
   useEffect(() => {
-    const getAllUsers = async () => {
-      const users = await fetchAllUsers();
-      setUsers(users);
+    let active = true;
+    void fetchAllUsers()
+      .then((data) => {
+        if (active) setUsers(data);
+      })
+      .catch(() => {
+        if (active) setError(true);
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+    return () => {
+      active = false;
     };
-    getAllUsers();
   }, []);
-
-  const currentUserId =
+  const currentId =
     profile.status === "loaded" ? profile.profile.id : undefined;
-  const visibleUsers = users.filter((user) => user.id !== currentUserId);
-
-  const filteredUserList = useSearchFilter({
-    searchInput,
-    initialList: visibleUsers,
-    nameKey: "user_name",
-    defaultResults: [],
-  });
-
-  const handleUserPress = async (userId: number) => {
-    navigation.navigate("FriendProfile", {
-      friend_id: userId,
-    });
-  };
-
-  const dismissKeyboard = () => {
-    Keyboard.dismiss();
-  };
-
-  return (
-    <View style={styles.container}>
-      {/* Search Bar */}
-      <TouchableWithoutFeedback onPress={dismissKeyboard}>
-        <TextInput
-          style={styles.input}
-          value={searchInput}
-          onChangeText={(text) => setSearchInput(text)}
-          placeholder="Search for a user"
-          placeholderTextColor="gray"
-        />
-      </TouchableWithoutFeedback>
-      <ScrollView>
-        {filteredUserList?.map((user) => {
-          return (
-            <SimpleCard
-              key={user.id}
-              item={{
-                id: user.id,
-                name: user.user_name,
-              }}
-              handleCardPress={handleUserPress}
-            />
-          );
-        })}
-      </ScrollView>
-    </View>
+  const results = useMemo(
+    () =>
+      users.filter(
+        (user) =>
+          user.id !== currentId &&
+          user.user_name
+            .toLocaleLowerCase()
+            .includes(term.trim().toLocaleLowerCase()),
+      ),
+    [currentId, term, users],
   );
-};
-
-const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    backgroundColor: BackgroundColor,
-  },
-  input: {
-    height: Dimensions.get("window").height / 20,
-    fontSize: Dimensions.get("window").width / 25,
-    margin: 12,
-    borderWidth: 1,
-    borderStyle: "solid",
-    borderColor: "black",
-    padding: 10,
-    borderRadius: 5,
-  },
-});
-
-export default SearchUsersScreen;
+  return (
+    <SafeAreaView style={{ flex: 1, backgroundColor: theme.colors.background }}>
+      <View
+        style={{
+          flex: 1,
+          paddingHorizontal: theme.spacing.xl,
+          paddingTop: theme.spacing.md,
+          gap: theme.spacing.md,
+        }}
+      >
+        <ContextualBackButton
+          label="Friends"
+          onPress={() => navigation.goBack()}
+        />
+        <View style={{ gap: theme.spacing.xs }}>
+          <AppText variant="display" color="title" accessibilityRole="header">
+            Find friends
+          </AppText>
+          <AppText variant="bodySmall" color="textSecondary">
+            Search by username to view a public profile.
+          </AppText>
+        </View>
+        <TextInput
+          accessibilityLabel="Search usernames"
+          placeholder="Search usernames"
+          placeholderTextColor={theme.colors.textSecondary}
+          value={term}
+          onChangeText={setTerm}
+          autoCapitalize="none"
+          autoCorrect={false}
+          returnKeyType="search"
+          style={{
+            minHeight: 52,
+            borderWidth: theme.borderWidths.thin,
+            borderColor: theme.colors.borderMuted,
+            borderRadius: theme.radii.md,
+            paddingHorizontal: theme.spacing.md,
+            color: theme.colors.textPrimary,
+            backgroundColor: theme.colors.surface,
+          }}
+        />
+        {loading ? (
+          <SocialState title="Loading people" loading />
+        ) : error ? (
+          <SocialState
+            title="Search unavailable"
+            detail="People could not be loaded."
+            action={
+              <Button
+                label="Retry"
+                accessibilityLabel="Retry user search"
+                variant="highlight"
+                onPress={() => void load()}
+              />
+            }
+          />
+        ) : results.length === 0 ? (
+          <SocialState
+            title={term.trim() ? "No people found" : "No people to show"}
+            detail={
+              term.trim()
+                ? "Try another username."
+                : "Try searching again later."
+            }
+          />
+        ) : (
+          <ScrollView
+            contentContainerStyle={{
+              gap: theme.spacing.sm,
+              paddingBottom: theme.spacing.xxxl,
+            }}
+            keyboardShouldPersistTaps="handled"
+          >
+            {results.map((user) => (
+              <UserRow
+                key={user.id}
+                user={user}
+                onPress={() =>
+                  navigation.navigate("FriendProfile", { friend_id: user.id })
+                }
+              />
+            ))}
+          </ScrollView>
+        )}
+      </View>
+    </SafeAreaView>
+  );
+}

@@ -140,3 +140,13 @@ primitives, with compact contextual Back navigation and grouped profile
 destinations. Sign-in settings, sign-out, and account deletion are distinct
 controls. Existing provider-aware logout, reauthentication, and deletion
 orchestration remain in place.
+
+### BP-106C — Friends and public profiles
+
+Friends and user search use Heritage list rows with initials avatars and
+contextual Back navigation. Friends has a clear Find friends entry point;
+search filters the existing user directory by username. Public profile Tried,
+Favorites, and earned badge sections load only after friendship is confirmed.
+Private/forbidden, pending, loading, empty, and unavailable states are
+presented separately. A 202 response from the existing friend-add endpoint is
+shown as a pending request and never grants access to profile sections.
