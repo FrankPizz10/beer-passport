@@ -72,9 +72,13 @@ else add_check compose missing "Docker Compose plugin unavailable" "Enable Docke
 
 PG="$(docker ps --filter label=com.docker.compose.project=beerpassport-local --filter label=com.docker.compose.service=postgres --format '{{.ID}}' 2>/dev/null | head -1)"
 if [[ -n "$PG" ]]; then
-  PG_STATE="$(docker inspect --format '{{if .State.Health}}{{.State.Health.Status}}{{else}}{{.State.Status}}{{end}}' "$PG" 2>/dev/null || true)"
-  if [[ "$PG_STATE" == healthy || "$PG_STATE" == running ]]; then add_check postgres ok "local Postgres container $PG is $PG_STATE"
-  else add_check postgres unhealthy "local Postgres container state is ${PG_STATE:-unknown}" "Inspect the local Postgres container and its health check."; fi
+  PG_STATE="$(docker inspect --format '{{if .State.Health}}{{.State.Health.Status}}{{else}}no-healthcheck{{end}}' "$PG" 2>/dev/null || true)"
+  if [[ "$PG_STATE" == healthy ]]; then add_check postgres ok "local Postgres health check confirms readiness"
+  elif [[ "$PG_STATE" == unhealthy ]]; then add_check postgres unhealthy "local Postgres health check reports unhealthy" "Inspect the local Postgres container and its health check."
+  elif [[ "$PG_STATE" == no-healthcheck ]]; then
+    if docker exec "$PG" pg_isready -q >/dev/null 2>&1; then add_check postgres ok "local Postgres accepted a pg_isready check"
+    else add_check postgres unknown "Postgres container is running but readiness could not be confirmed" "Check local Postgres readiness and rerun."; fi
+  else add_check postgres unknown "Postgres readiness is ${PG_STATE:-unknown}" "Check local Postgres health and rerun."; fi
 elif [[ "$DOCKER_INFO" ]]; then add_check postgres unhealthy "local Postgres container not running" "Start the local backend stack when ready to test.";
 else add_check postgres unknown "Docker daemon unavailable; Postgres not inspected" "Restore Docker daemon access and rerun."; fi
 
