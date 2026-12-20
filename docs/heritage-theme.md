@@ -150,3 +150,19 @@ Favorites, and earned badge sections load only after friendship is confirmed.
 Private/forbidden, pending, loading, empty, and unavailable states are
 presented separately. A 202 response from the existing friend-add endpoint is
 shown as a pending request and never grants access to profile sections.
+
+### BP-106D — Authentication and onboarding
+
+Login, account creation, password recovery, and profile completion use a
+shared Heritage auth form layout. The masthead and screen titles use the
+display serif token; labels, copy, and controls use platform sans. Form
+surfaces, text, borders, errors, and actions resolve through semantic theme
+roles in both Day and Night appearances. Each field has a visible label and
+an accessibility label, email/password autofill hints, sensible keyboard
+types and return actions, and password visibility controls. Forms scroll when
+the keyboard or small viewport reduces available height. Validation and
+recoverable feedback stay visible in the form; pending actions expose busy
+and disabled accessibility states.
+
+These presentation changes preserve Firebase identity, provider account
+linking, verification, profile provisioning, and password reset behavior.

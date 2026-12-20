@@ -100,12 +100,12 @@ async function fillAndSubmit(
   screen: Awaited<ReturnType<typeof render>>,
   user: ReturnType<typeof userEvent.setup>,
 ) {
-  await user.type(screen.getByPlaceholderText("Email"), "new@example.com");
-  await user.type(screen.getByPlaceholderText("Age"), "30");
-  await user.type(screen.getByPlaceholderText("Username"), "newuser");
-  await user.type(screen.getByPlaceholderText("Password"), "hunter2!");
-  await user.type(screen.getByPlaceholderText("Confirm Password"), "hunter2!");
-  await user.press(screen.getByText("Register"));
+  await user.type(screen.getByLabelText("Email address"), "new@example.com");
+  await user.type(screen.getByLabelText("Age"), "30");
+  await user.type(screen.getByLabelText("Username"), "newuser");
+  await user.type(screen.getByLabelText("Password"), "hunter2!");
+  await user.type(screen.getByLabelText("Confirm password"), "hunter2!");
+  await user.press(screen.getByLabelText("Create account with email"));
 }
 
 beforeEach(() => {

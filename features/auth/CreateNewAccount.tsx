@@ -1,21 +1,10 @@
 import React, { useContext, useEffect, useState } from "react";
+import { View } from "react-native";
 import { CreateAccountProps } from "../../app/navigationTypes";
 import { useNavigation } from "@react-navigation/native";
 import { createUserWithEmailAndPassword } from "firebase/auth";
-import {
-  View,
-  Text,
-  TextInput,
-  StyleSheet,
-  KeyboardAvoidingView,
-  TouchableOpacity,
-  TouchableWithoutFeedback,
-  Keyboard,
-  Dimensions,
-} from "react-native";
 import { auth } from "../../auth/firebase";
 import { getErrorMessage } from "../../shared/utils";
-import { MainHighlightColor } from "../../theme/colors";
 import {
   RegExpMatcher,
   englishDataset,
@@ -31,6 +20,9 @@ import {
 } from "../../auth/providersClient";
 import type { SocialProviderId } from "../../auth/providers";
 import { analytics } from "../../analytics";
+import { AuthField, AuthPage, authStyles } from "./AuthForm";
+import { Button } from "../../components/Button";
+import { AppText } from "../../components/AppText";
 
 export const ProfanityMatcher = new RegExpMatcher({
   ...englishDataset.build(),
@@ -47,6 +39,7 @@ const CreateNewAccount = (props: CreateAccountProps) => {
     "email" | SocialProviderId | null
   >(null);
   const [appleAvailable, setAppleAvailable] = useState(false);
+  const [formError, setFormError] = useState("");
 
   const navigation = useNavigation<(typeof props)["navigation"]>();
 
@@ -70,44 +63,25 @@ const CreateNewAccount = (props: CreateAccountProps) => {
   }, []);
 
   const validateInputs = () => {
+    let message = "";
     if (email.length < 1) {
-      alert("Please enter an email");
-      return false;
+      message = "Please enter an email address.";
     }
     const ageInt = parseInt(age);
-    if (isNaN(ageInt)) {
-      alert("Enter a valid Age");
-      return false;
-    }
-    if (ageInt < 21) {
-      alert("Must be at least 21 years old");
-      return false;
-    }
-    if (username.length < 1) {
-      alert("Please enter a username");
-      return false;
-    }
-    if (username.length > 16) {
-      alert("Username cannot be longer than 16 characters");
-      return false;
-    }
-    if (ProfanityMatcher.hasMatch(username)) {
-      alert("Username contains profanity");
-      return false;
-    }
-    if (password.length < 1) {
-      alert("Please enter a password");
-      return false;
-    }
-    if (confirmPassword.length < 1) {
-      alert("Please confirm your password");
-      return false;
-    }
-    if (confirmPassword !== password) {
-      alert("Passwords do not match");
-      return false;
-    }
-    return true;
+    if (!message && (isNaN(ageInt) || ageInt < 21))
+      message = "You must be at least 21 years old.";
+    if (!message && username.length < 1) message = "Please enter a username.";
+    if (!message && username.length > 16)
+      message = "Username cannot be longer than 16 characters.";
+    if (!message && ProfanityMatcher.hasMatch(username))
+      message = "Username contains profanity.";
+    if (!message && password.length < 1) message = "Please enter a password.";
+    if (!message && confirmPassword.length < 1)
+      message = "Please confirm your password.";
+    if (!message && confirmPassword !== password)
+      message = "Passwords do not match.";
+    setFormError(message);
+    return message.length === 0;
   };
 
   const handleSignUp = async () => {
@@ -145,9 +119,9 @@ const CreateNewAccount = (props: CreateAccountProps) => {
         }
         if (existsRes?.exists) {
           if (existsRes.type === "email") {
-            alert("Email already exists");
+            setFormError("Email already exists.");
           } else {
-            alert("Username already exists");
+            setFormError("Username already exists.");
           }
           return;
         }
@@ -193,14 +167,14 @@ const CreateNewAccount = (props: CreateAccountProps) => {
         userName: username,
         age,
       });
-      alert(
+      setFormError(
         `${outcome.message} Your account was created — finish setting it up to continue.`,
       );
       navigation.replace("CompleteProfile");
     } catch (error: any) {
       const errorCode = error.code;
       console.log(error);
-      alert(getErrorMessage(errorCode, reachable));
+      setFormError(getErrorMessage(errorCode, reachable));
     } finally {
       setBusyMethod(null);
     }
@@ -240,12 +214,12 @@ const CreateNewAccount = (props: CreateAccountProps) => {
           // The email already has an account: the user signs in with
           // the existing method on the login screen, and the pending
           // credential links there.
-          alert(outcome.message);
+          setFormError(outcome.message);
           navigation.replace("Login");
           break;
         case "unavailable":
         case "error":
-          alert(outcome.message);
+          setFormError(outcome.message);
           break;
       }
     } finally {
@@ -253,148 +227,96 @@ const CreateNewAccount = (props: CreateAccountProps) => {
     }
   };
 
-  const dismissKeyboard = () => {
-    Keyboard.dismiss();
-  };
-
   return (
-    <TouchableWithoutFeedback onPress={dismissKeyboard}>
-      <KeyboardAvoidingView style={styles.container} behavior="padding">
-        <Text style={styles.title} maxFontSizeMultiplier={1.2}>
-          Create Account
-        </Text>
-        <View style={styles.inputContainer}>
-          <TextInput
-            placeholder="Email"
-            placeholderTextColor="gray"
-            value={email}
-            onChangeText={(text) => setEmail(text.replace(/\s/g, ""))}
-            style={styles.input}
-            maxFontSizeMultiplier={1.2}
-          />
-          <TextInput
-            placeholder="Age"
-            placeholderTextColor="gray"
-            keyboardType="numeric"
-            value={age}
-            onChangeText={(text) => setAge(text.replace(/\s/g, ""))}
-            style={styles.input}
-            maxFontSizeMultiplier={1.2}
-          />
-          <TextInput
-            placeholder="Username"
-            placeholderTextColor="gray"
-            value={username}
-            onChangeText={(text) => setUsername(text.replace(/\s/g, ""))}
-            style={styles.input}
-            maxFontSizeMultiplier={1.2}
-          />
-          <TextInput
-            placeholder="Password"
-            placeholderTextColor="gray"
-            value={password}
-            onChangeText={(text) => setPassword(text)}
-            style={styles.input}
-            secureTextEntry
-            maxFontSizeMultiplier={1.2}
-          />
-          <TextInput
-            placeholder="Confirm Password"
-            placeholderTextColor="gray"
-            value={confirmPassword}
-            onChangeText={(text) => setConfirmPassword(text)}
-            style={styles.input}
-            secureTextEntry
-            maxFontSizeMultiplier={1.2}
-          />
-        </View>
-        <TouchableOpacity
-          onPress={handleSignUp}
-          style={styles.button}
-          disabled={busyMethod !== null}
-        >
-          <Text style={styles.buttonText} maxFontSizeMultiplier={1.2}>
-            {busyMethod === "email" ? "Please wait…" : "Register"}
-          </Text>
-        </TouchableOpacity>
-        <TouchableOpacity
-          onPress={() => handleProviderSignIn("google.com")}
-          style={styles.button}
-          disabled={busyMethod !== null || !isGoogleSignInConfigured()}
-          accessibilityState={{
-            disabled: busyMethod !== null || !isGoogleSignInConfigured(),
-            busy: busyMethod === "google.com",
-          }}
-        >
-          <Text style={styles.buttonText} maxFontSizeMultiplier={1.2}>
-            {busyMethod === "google.com"
-              ? "Please wait…"
-              : "Sign up with Google"}
-          </Text>
-        </TouchableOpacity>
-        {appleAvailable && (
-          <TouchableOpacity
-            onPress={() => handleProviderSignIn("apple.com")}
-            style={styles.button}
+    <AuthPage title="Create your account">
+      <View style={authStyles.body}>
+        {formError ? (
+          <AppText color="danger" accessibilityRole="text">
+            {formError}
+          </AppText>
+        ) : null}
+        <AuthField
+          label="Email address"
+          value={email}
+          onChangeText={(text) => setEmail(text.replace(/\s/g, ""))}
+          keyboardType="email-address"
+          textContentType="emailAddress"
+          autoComplete="email"
+          returnKeyType="next"
+        />
+        <AuthField
+          label="Age"
+          value={age}
+          onChangeText={(text) => setAge(text.replace(/\s/g, ""))}
+          keyboardType="number-pad"
+          returnKeyType="next"
+        />
+        <AuthField
+          label="Username"
+          value={username}
+          onChangeText={(text) => setUsername(text.replace(/\s/g, ""))}
+          autoCapitalize="none"
+          returnKeyType="next"
+        />
+        <AuthField
+          label="Password"
+          value={password}
+          onChangeText={setPassword}
+          secureTextEntry
+          textContentType="newPassword"
+          autoComplete="new-password"
+          returnKeyType="next"
+        />
+        <AuthField
+          label="Confirm password"
+          value={confirmPassword}
+          onChangeText={setConfirmPassword}
+          secureTextEntry
+          textContentType="newPassword"
+          autoComplete="new-password"
+          returnKeyType="done"
+          onSubmitEditing={handleSignUp}
+        />
+        <View style={authStyles.actions}>
+          <Button
+            label={
+              busyMethod === "email" ? "Creating account…" : "Create account"
+            }
+            accessibilityLabel="Create account with email"
+            onPress={handleSignUp}
+            loading={busyMethod === "email"}
             disabled={busyMethod !== null}
-            accessibilityState={{
-              disabled: busyMethod !== null,
-              busy: busyMethod === "apple.com",
-            }}
-          >
-            <Text style={styles.buttonText} maxFontSizeMultiplier={1.2}>
-              {busyMethod === "apple.com"
-                ? "Please wait…"
-                : "Sign up with Apple"}
-            </Text>
-          </TouchableOpacity>
-        )}
-      </KeyboardAvoidingView>
-    </TouchableWithoutFeedback>
+          />
+          <Button
+            variant="highlight"
+            label={
+              busyMethod === "google.com"
+                ? "Connecting…"
+                : "Sign up with Google"
+            }
+            accessibilityLabel="Sign up with Google"
+            onPress={() => handleProviderSignIn("google.com")}
+            disabled={busyMethod !== null || !isGoogleSignInConfigured()}
+            loading={busyMethod === "google.com"}
+          />
+          {appleAvailable && (
+            <Button
+              variant="highlight"
+              label={
+                busyMethod === "apple.com"
+                  ? "Connecting…"
+                  : "Sign up with Apple"
+              }
+              accessibilityLabel="Sign up with Apple"
+              onPress={() => handleProviderSignIn("apple.com")}
+              disabled={busyMethod !== null}
+              loading={busyMethod === "apple.com"}
+            />
+          )}
+        </View>
+      </View>
+    </AuthPage>
   );
 };
 
 export default CreateNewAccount;
-
-const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  title: {
-    fontSize: Dimensions.get("window").width / 10,
-    fontWeight: "bold",
-    marginBottom: 20,
-  },
-  inputContainer: {
-    width: Dimensions.get("window").width - 80,
-    borderWidth: 1,
-    borderStyle: "solid",
-    borderColor: "black",
-    padding: 10,
-    marginBottom: 20,
-  },
-  input: {
-    height: Dimensions.get("window").height / 18,
-    margin: 12,
-    borderWidth: 1,
-    borderStyle: "solid",
-    borderColor: "black",
-    padding: 10,
-  },
-  button: {
-    backgroundColor: MainHighlightColor,
-    color: "white",
-    padding: 10,
-    margin: 10,
-    borderRadius: 5,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  buttonText: {
-    color: "white",
-    fontSize: Dimensions.get("window").width / 18,
-    fontWeight: "bold",
-  },
-});

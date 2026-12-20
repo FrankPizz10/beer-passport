@@ -109,17 +109,7 @@ function renderLogin() {
 }
 
 function loginButton(screen: Awaited<ReturnType<typeof renderLogin>>) {
-  const label = screen.getAllByText("Login").find((element) => {
-    const parent = element.parent as {
-      props?: Record<string, unknown>;
-    } | null;
-    return (
-      parent?.props?.accessible === true &&
-      typeof parent?.props?.onResponderRelease === "function"
-    );
-  });
-  if (!label) throw new Error("Login button not found");
-  return label;
+  return screen.getByLabelText("Sign in with email and password");
 }
 
 beforeEach(() => {
@@ -152,8 +142,8 @@ describe("LoginScreen analytics wiring", () => {
     const user = userEvent.setup();
     const screen = await renderLogin();
 
-    await user.type(screen.getByPlaceholderText("Email"), "a@example.com");
-    await user.type(screen.getByPlaceholderText("Password"), "hunter2!");
+    await user.type(screen.getByLabelText("Email address"), "a@example.com");
+    await user.type(screen.getByLabelText("Password"), "hunter2!");
     await user.press(loginButton(screen));
 
     expect(mockFirebaseAuth.signInWithEmailAndPassword).toHaveBeenCalledTimes(
@@ -184,8 +174,8 @@ describe("LoginScreen analytics wiring", () => {
     const user = userEvent.setup();
     const screen = await renderLogin();
 
-    await user.type(screen.getByPlaceholderText("Email"), "a@example.com");
-    await user.type(screen.getByPlaceholderText("Password"), "wrong!");
+    await user.type(screen.getByLabelText("Email address"), "a@example.com");
+    await user.type(screen.getByLabelText("Password"), "wrong!");
     await user.press(loginButton(screen));
 
     expect(mockFirebaseAuth.signInWithEmailAndPassword).toHaveBeenCalledTimes(

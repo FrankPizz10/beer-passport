@@ -1,16 +1,5 @@
 import React, { useContext, useEffect, useState } from "react";
-import {
-  StyleSheet,
-  TextInput,
-  Text,
-  View,
-  KeyboardAvoidingView,
-  TouchableOpacity,
-  TouchableWithoutFeedback,
-  Keyboard,
-  Dimensions,
-  Modal,
-} from "react-native";
+import { Modal, StyleSheet, View } from "react-native";
 import { auth } from "../../auth/firebase";
 import {
   signInWithEmailAndPassword,
@@ -18,7 +7,6 @@ import {
 } from "firebase/auth";
 import { useNavigation } from "@react-navigation/native";
 import { LoginProps } from "../../app/navigationTypes";
-import { BackgroundColor, MainHighlightColor } from "../../theme/colors";
 import { getErrorMessage } from "../../shared/utils";
 import { FirebaseError } from "firebase/app";
 import AuthContext from "../../auth/AuthContext";
@@ -29,6 +17,10 @@ import {
 } from "../../auth/providersClient";
 import type { SocialProviderId } from "../../auth/providers";
 import { analytics } from "../../analytics";
+import { AppText } from "../../components/AppText";
+import { Button } from "../../components/Button";
+import { useTheme } from "../../theme/ThemeProvider";
+import { AuthField, AuthPage, authStyles } from "./AuthForm";
 
 type BusyMethod = "email" | SocialProviderId;
 
@@ -42,10 +34,7 @@ const LoginScreen = (props: LoginProps) => {
   const [notice, setNotice] = useState("");
   const [appleAvailable, setAppleAvailable] = useState(false);
   const navigation = useNavigation<(typeof props)["navigation"]>();
-
-  const dismissKeyboard = () => {
-    Keyboard.dismiss();
-  };
+  const theme = useTheme();
 
   const handleSignUp = async () => {
     navigation.navigate("CreateNewAccount");
@@ -110,7 +99,7 @@ const LoginScreen = (props: LoginProps) => {
       // whichever screen the user lands on (P0.9 review finding 2).
     } catch (error: any) {
       const errorCode = error.code;
-      alert(getErrorMessage(errorCode, serverConnected));
+      setNotice(getErrorMessage(errorCode, serverConnected));
     } finally {
       setBusyMethod(null);
     }
@@ -153,7 +142,7 @@ const LoginScreen = (props: LoginProps) => {
           break;
         case "unavailable":
         case "error":
-          alert(outcome.message);
+          setNotice(outcome.message);
           break;
       }
     } finally {
@@ -193,307 +182,181 @@ const LoginScreen = (props: LoginProps) => {
   const anyBusy = busyMethod !== null;
 
   return (
-    <>
-      <TouchableWithoutFeedback onPress={dismissKeyboard}>
-        <KeyboardAvoidingView style={styles.root} behavior="padding">
-          <View style={styles.title}>
-            <Text style={styles.title} maxFontSizeMultiplier={1.2}>
-              Login
-            </Text>
-          </View>
-          {!serverConnected && (
-            <Text style={styles.connectionWarning} maxFontSizeMultiplier={1.2}>
-              Our servers are unreachable right now. You can still sign in; your
-              profile will load when they recover.
-            </Text>
+    <AuthPage title="Welcome back">
+      <View style={authStyles.body}>
+        {!serverConnected && (
+          <AppText
+            color="danger"
+            variant="bodySmall"
+            style={[
+              authStyles.notice,
+              { backgroundColor: theme.colors.surface },
+            ]}
+          >
+            Our servers are unreachable. You can still sign in; your profile
+            will load when they recover.
+          </AppText>
+        )}
+        <AuthField
+          label="Email address"
+          value={email}
+          onChangeText={setEmail}
+          error={emailError}
+          keyboardType="email-address"
+          textContentType="emailAddress"
+          autoComplete="email"
+          returnKeyType="next"
+        />
+        <AuthField
+          label="Password"
+          value={password}
+          onChangeText={setPassword}
+          secureTextEntry
+          textContentType="password"
+          autoComplete="current-password"
+          returnKeyType="go"
+          onSubmitEditing={handleLogin}
+        />
+        {notice.length > 0 && (
+          <AppText
+            color="danger"
+            variant="bodySmall"
+            style={[
+              authStyles.notice,
+              { backgroundColor: theme.colors.surface },
+            ]}
+          >
+            {notice}
+          </AppText>
+        )}
+        <View style={authStyles.actions}>
+          <Button
+            label={busyMethod === "email" ? "Signing in…" : "Sign in"}
+            accessibilityLabel="Sign in with email and password"
+            onPress={handleLogin}
+            loading={busyMethod === "email"}
+            disabled={anyBusy}
+          />
+          <Button
+            variant="ghost"
+            label="Forgot password?"
+            accessibilityLabel="Recover password"
+            onPress={() => setForgotPassword(true)}
+          />
+          <View
+            style={[styles.divider, { borderColor: theme.colors.divider }]}
+          />
+          <Button
+            variant="highlight"
+            label={
+              busyMethod === "google.com"
+                ? "Connecting…"
+                : "Continue with Google"
+            }
+            accessibilityLabel="Continue with Google"
+            onPress={() => handleProviderSignIn("google.com")}
+            disabled={anyBusy || !googleConfigured}
+            loading={busyMethod === "google.com"}
+          />
+          {!googleConfigured && (
+            <AppText
+              color="textSecondary"
+              variant="bodySmall"
+              testID="google-signin-config-hint"
+            >
+              Google sign-in is unavailable in this build.
+            </AppText>
           )}
-          <View style={styles.inputContainer}>
-            <TextInput
-              placeholder="Email"
-              placeholderTextColor="gray"
-              value={email}
-              onChangeText={(text) => setEmail(text)}
-              style={styles.input}
-              maxFontSizeMultiplier={1.2}
+          {appleAvailable && (
+            <Button
+              variant="highlight"
+              label={
+                busyMethod === "apple.com"
+                  ? "Connecting…"
+                  : "Continue with Apple"
+              }
+              accessibilityLabel="Continue with Apple"
+              onPress={() => handleProviderSignIn("apple.com")}
+              disabled={anyBusy}
+              loading={busyMethod === "apple.com"}
             />
-            <TextInput
-              placeholder="Password"
-              placeholderTextColor="gray"
-              value={password}
-              onChangeText={(text) => setPassword(text)}
-              style={styles.input}
-              maxFontSizeMultiplier={1.2}
-              secureTextEntry
-            />
-          </View>
-          {notice.length > 0 && (
-            <Text style={styles.notice} maxFontSizeMultiplier={1.2}>
-              {notice}
-            </Text>
           )}
-          <View style={styles.buttonContainer}>
-            <TouchableOpacity
-              onPress={handleLogin}
-              style={styles.button}
-              disabled={anyBusy}
-            >
-              <Text style={styles.buttonText} maxFontSizeMultiplier={1.2}>
-                {busyMethod === "email" ? "Please wait…" : "Login"}
-              </Text>
-            </TouchableOpacity>
-            <TouchableOpacity
-              onPress={() => handleProviderSignIn("google.com")}
-              style={styles.button}
-              disabled={anyBusy || !googleConfigured}
-              accessibilityState={{
-                disabled: anyBusy || !googleConfigured,
-                busy: busyMethod === "google.com",
-              }}
-            >
-              <Text style={styles.buttonText} maxFontSizeMultiplier={1.2}>
-                {busyMethod === "google.com"
-                  ? "Please wait…"
-                  : "Continue with Google"}
-              </Text>
-            </TouchableOpacity>
-            {!googleConfigured && (
-              <Text
-                style={styles.notice}
-                maxFontSizeMultiplier={1.2}
-                testID="google-signin-config-hint"
-              >
-                Google sign-in is unavailable in this build. Set
-                EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID in the local .env and restart
-                Metro.
-              </Text>
-            )}
-            {appleAvailable && (
-              <TouchableOpacity
-                onPress={() => handleProviderSignIn("apple.com")}
-                style={styles.button}
-                disabled={anyBusy}
-                accessibilityState={{
-                  disabled: anyBusy,
-                  busy: busyMethod === "apple.com",
-                }}
-              >
-                <Text style={styles.buttonText} maxFontSizeMultiplier={1.2}>
-                  {busyMethod === "apple.com"
-                    ? "Please wait…"
-                    : "Continue with Apple"}
-                </Text>
-              </TouchableOpacity>
-            )}
-            <TouchableOpacity
-              onPress={handleSignUp}
-              style={styles.button}
-              disabled={anyBusy}
-            >
-              <Text style={styles.buttonText} maxFontSizeMultiplier={1.2}>
-                Register
-              </Text>
-            </TouchableOpacity>
-            <TouchableOpacity onPress={() => setForgotPassword(true)}>
-              <Text maxFontSizeMultiplier={1.2} style={styles.forgotPassword}>
-                Forgot Password?
-              </Text>
-            </TouchableOpacity>
-          </View>
-        </KeyboardAvoidingView>
-      </TouchableWithoutFeedback>
+          <AppText align="center" color="textSecondary">
+            New to Beer Passport?
+          </AppText>
+          <Button
+            variant="ghost"
+            label="Create an account"
+            accessibilityLabel="Create an account"
+            onPress={handleSignUp}
+            disabled={anyBusy}
+          />
+        </View>
+      </View>
       <Modal
-        animationType="none"
+        animationType="fade"
         transparent
         visible={forgotPassword}
-        onRequestClose={() => setForgotPassword(false)}
+        onRequestClose={closeModal}
       >
-        {!resetEmailSent && (
-          <View style={styles.centeredView}>
-            <View style={styles.modalView}>
-              <TouchableOpacity style={styles.closeButton} onPress={closeModal}>
-                <Text style={styles.closeButtonText}>x</Text>
-              </TouchableOpacity>
-              <TextInput
-                placeholder="Email"
-                placeholderTextColor="gray"
-                value={email}
-                onChangeText={(text) => setEmail(text)}
-                style={styles.modalInput}
-                maxFontSizeMultiplier={1.2}
-              />
-              {emailError.length > 0 && (
-                <Text style={styles.modalErrorMessage}>{emailError}</Text>
-              )}
-              <TouchableOpacity
-                style={styles.modalButton}
-                onPress={handleResetPassword}
-              >
-                <Text style={styles.modalButtonText}>Reset Password</Text>
-              </TouchableOpacity>
-            </View>
+        <View style={[styles.scrim, { backgroundColor: theme.colors.overlay }]}>
+          <View
+            style={[
+              styles.modalView,
+              { backgroundColor: theme.colors.surface },
+            ]}
+          >
+            <AppText variant="title" color="title" accessibilityRole="header">
+              Reset your password
+            </AppText>
+            {resetEmailSent ? (
+              <AppText color="success">
+                If an account uses that email, a reset link is on its way.
+              </AppText>
+            ) : (
+              <>
+                <AuthField
+                  label="Email address"
+                  value={email}
+                  onChangeText={setEmail}
+                  error={emailError}
+                  keyboardType="email-address"
+                  textContentType="emailAddress"
+                  autoComplete="email"
+                  returnKeyType="send"
+                  onSubmitEditing={handleResetPassword}
+                />
+                <Button
+                  label="Send reset link"
+                  accessibilityLabel="Send password reset email"
+                  onPress={handleResetPassword}
+                />
+              </>
+            )}
+            <Button
+              variant="ghost"
+              label="Close"
+              accessibilityLabel="Close password recovery"
+              onPress={closeModal}
+            />
           </View>
-        )}
-        {resetEmailSent && (
-          <View style={styles.centeredView}>
-            <View style={styles.modalView}>
-              <TouchableOpacity style={styles.closeButton} onPress={closeModal}>
-                <Text style={styles.closeButtonText}>x</Text>
-              </TouchableOpacity>
-              <Text style={styles.confirmationMessage}>Email Sent!</Text>
-            </View>
-          </View>
-        )}
+        </View>
       </Modal>
-    </>
+    </AuthPage>
   );
 };
 
 export default LoginScreen;
 
 const styles = StyleSheet.create({
-  root: {
-    flex: 1,
-    backgroundColor: BackgroundColor,
-    alignItems: "center",
-    alignContent: "center",
-    justifyContent: "center",
-  },
-  container: {
-    flex: 1,
-    alignItems: "center",
-    justifyContent: "center",
-    borderColor: "white",
-    borderWidth: 6,
-  },
-  title: {
-    fontWeight: "bold",
-    justifyContent: "center",
-    alignItems: "center",
-    fontSize: Dimensions.get("window").width / 10,
-    padding: 10,
-    textAlign: "center",
-  },
-  inputContainer: {
-    borderWidth: 1,
-    borderStyle: "solid",
-    borderColor: "black",
-    padding: 10,
-    width: Dimensions.get("window").width - 80,
-  },
-  input: {
-    height: 40,
-    margin: 12,
-    borderWidth: 1,
-    borderStyle: "solid",
-    borderColor: "black",
-    padding: 10,
-  },
-  buttonContainer: {
-    marginTop: 25,
-  },
-  button: {
-    backgroundColor: MainHighlightColor,
-    color: "white",
-    padding: 10,
-    margin: 10,
-    borderRadius: 5,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  buttonText: {
-    color: "white",
-    fontSize: Dimensions.get("window").width / 18,
-    fontWeight: "bold",
-  },
-  failed: {
-    flex: 1,
-    backgroundColor: "white",
-    alignItems: "center",
-    alignContent: "center",
-    justifyContent: "center",
-  },
-  connectionWarning: {
-    color: "red",
-    fontSize: Dimensions.get("window").width / 24,
-    marginBottom: 10,
-    paddingHorizontal: 40,
-    textAlign: "center",
-  },
-  notice: {
-    fontSize: Dimensions.get("window").width / 24,
-    marginTop: 15,
-    paddingHorizontal: 40,
-    textAlign: "center",
-  },
-  forgotPassword: {
-    marginTop: 20,
-    fontSize: Dimensions.get("window").width / 22,
-  },
-  centeredView: {
-    flex: 1,
-    justifyContent: "center",
-    alignItems: "center",
-    backgroundColor: "rgba(0,0,0,0.5)",
-  },
+  divider: { borderTopWidth: StyleSheet.hairlineWidth, marginVertical: 6 },
+  scrim: { flex: 1, justifyContent: "center", padding: 24 },
   modalView: {
-    margin: 20,
-    backgroundColor: "white",
-    borderRadius: 15,
-    padding: 30,
-    alignItems: "center",
-    shadowColor: "#000",
-    shadowOffset: {
-      width: 0,
-      height: 2,
-    },
-    shadowOpacity: 0.25,
-    shadowRadius: 4,
-    elevation: 5,
-  },
-  closeButton: {
-    position: "absolute",
-    top: Dimensions.get("window").height / 100,
-    right: Dimensions.get("window").width / 50,
-    width: Dimensions.get("window").width / 12,
-    height: Dimensions.get("window").width / 12,
-    borderRadius: 20,
-    backgroundColor: "gray",
-    justifyContent: "center",
-    alignItems: "center",
-    zIndex: 1,
-  },
-  closeButtonText: {
-    fontSize: Dimensions.get("window").width / 25,
-    color: "white",
-  },
-  modalInput: {
-    width: Dimensions.get("window").width / 2,
-    height: Dimensions.get("window").height / 20,
-    borderColor: "gray",
-    borderWidth: 1,
-    borderRadius: 5,
-    paddingHorizontal: 10,
-    margin: 10,
-  },
-  modalButton: {
-    backgroundColor: MainHighlightColor,
-    color: "white",
-    padding: 10,
-    margin: 10,
-    borderRadius: 5,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  modalButtonText: {
-    fontSize: Dimensions.get("window").width / 22,
-    color: "white",
-    fontWeight: "bold",
-  },
-  modalErrorMessage: {
-    color: "red",
-  },
-  confirmationMessage: {
-    fontSize: Dimensions.get("window").width / 18,
-    padding: 15,
+    width: "100%",
+    maxWidth: 440,
+    alignSelf: "center",
+    padding: 24,
+    borderRadius: 12,
+    gap: 16,
   },
 });

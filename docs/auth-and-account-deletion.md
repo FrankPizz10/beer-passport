@@ -648,3 +648,12 @@ signup connectivity behavior (stale flag ignored, outage skips the
 pre-check and lands in recoverable completion, probe-false but
 API-reachable completes). No test touches a live account; deletion
 and provider sign-in are never exercised outside mocks.
+
+The auth surfaces share `features/auth/AuthForm.tsx`: a scrollable,
+keyboard-safe Heritage masthead and field treatment. Inputs retain explicit
+visible labels, platform autofill metadata, keyboard types, and password
+visibility controls. Validation feedback appears inline. `AuthPage` follows
+the device appearance through `ThemeProvider`; Day and Night both use semantic
+theme roles, and actions use the shared `Button` accessibility busy/disabled
+states. These UI changes do not alter the authentication or provisioning
+orchestrations described above.
