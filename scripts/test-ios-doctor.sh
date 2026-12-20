@@ -52,11 +52,27 @@ EOF
 cat > "$TMP/bin/curl" <<'EOF'
 #!/usr/bin/env bash
 [[ -z "${DOCTOR_CURL_LOG:-}" ]] || echo "$*" >> "$DOCTOR_CURL_LOG"
-if [[ "${DOCTOR_CASE:-}" == api-stopped && "$*" == *"127.0.0.1:3000"* ]]; then echo 000; exit 7; fi
-if [[ "${DOCTOR_CASE:-}" == api-unhealthy && "$*" == *"127.0.0.1:3000"* ]]; then echo 503; exit 0; fi
-if [[ "${DOCTOR_CASE:-}" == auth-stopped && "$*" == *"127.0.0.1:9099"* ]]; then echo 000; exit 7; fi
-if [[ "${DOCTOR_CASE:-}" == auth-unhealthy && "$*" == *"127.0.0.1:9099"* ]]; then echo 503; exit 0; fi
-if [[ "$*" == *"%{http_code}"* ]]; then echo 200; exit 0; fi
+if [[ "$*" == *"127.0.0.1:3000"* ]]; then
+  case "${DOCTOR_CASE:-}" in
+    api-stopped) echo "curl: (7) Failed to connect: Connection refused" >&2; echo __DOCTOR_HTTP__000; exit 7 ;;
+    api-denied) echo "curl: (7) Operation not permitted" >&2; echo __DOCTOR_HTTP__000; exit 7 ;;
+    api-timeout) echo "curl: (28) Operation timed out" >&2; echo __DOCTOR_HTTP__000; exit 28 ;;
+    api-ambiguous) echo "curl: (7) Could not resolve host" >&2; echo __DOCTOR_HTTP__000; exit 6 ;;
+    api-unhealthy) echo __DOCTOR_HTTP__503; exit 0 ;;
+    *) echo __DOCTOR_HTTP__200; exit 0 ;;
+  esac
+fi
+if [[ "$*" == *"127.0.0.1:9099"* ]]; then
+  case "${DOCTOR_CASE:-}" in
+    auth-stopped) echo "curl: (7) Failed to connect: Connection refused" >&2; echo __DOCTOR_HTTP__000; exit 7 ;;
+    auth-denied) echo "curl: (7) Permission denied" >&2; echo __DOCTOR_HTTP__000; exit 7 ;;
+    auth-timeout) echo "curl: (28) Operation timed out" >&2; echo __DOCTOR_HTTP__000; exit 28 ;;
+    auth-ambiguous) echo "curl: (7) Could not resolve host" >&2; echo __DOCTOR_HTTP__000; exit 6 ;;
+    auth-unhealthy) echo __DOCTOR_HTTP__503; exit 0 ;;
+    *) echo __DOCTOR_HTTP__200; exit 0 ;;
+  esac
+fi
+if [[ "$*" == *"%{http_code}"* ]]; then echo __DOCTOR_HTTP__200; exit 0; fi
 echo packager-status:running
 EOF
 cat > "$TMP/bin/lsof" <<EOF
@@ -94,7 +110,8 @@ export PATH="$TMP/bin:$PATH" NVM_DIR="$TMP/nvm" REAL_GIT REAL_FIND REAL_CMP
 export IOS_DOCTOR_CONFIG_FILE="$TMP/config" BEERPASSPORT_DERIVED_DATA="$TMP/derived" DOCTOR_CURL_LOG="$TMP/curl.log"
 
 NATIVE_SIGNATURE="$(bash scripts/ios-dependency-preflight.sh signature)"
-BUILD_SIGNATURE="$(printf '%s\n%s\n%s\n' "$NATIVE_SIGNATURE" SIM-123 $'Xcode 27.2\nBuild version 17C52' | shasum -a 256 | awk '{print $1}')"
+BUILD_SIGNATURE_INPUT="$(printf '%s\n%s\n%s\n' "$NATIVE_SIGNATURE" SIM-123 $'Xcode 27.2\nBuild version 17C52')"
+BUILD_SIGNATURE="$(printf '%s' "$BUILD_SIGNATURE_INPUT" | shasum -a 256 | awk '{print $1}')"
 printf '%s\n' "$BUILD_SIGNATURE" > "$TMP/derived/BeerPassport-ios-simulator.signature"
 
 run_case() {
@@ -112,7 +129,7 @@ run_case() {
 run_healthy() {
   local output="$TMP/healthy.json" status=0
   DOCTOR_CASE=healthy DOCTOR_NODE_VERSION=v24.3.0 bash scripts/ios-doctor.sh --json > "$output" || status=$?
-  [[ "$status" == 0 ]] || { cat "$output" >&2; echo "healthy fixture failed with exit $status" >&2; return 1; }
+  [[ "$status" != 0 ]] || { cat "$output" >&2; echo "unknown Metro mode incorrectly allowed safe reuse" >&2; return 1; }
   "$REAL_NODE" - "$output" <<'NODE'
 const fs = require("node:fs");
 const report = JSON.parse(fs.readFileSync(process.argv[2], "utf8"));
@@ -121,7 +138,9 @@ for (const name of required) {
   const check = report.checks.find((item) => item.name === name);
   if (!check || check.status !== "ok") throw new Error(`${name} should pass in healthy fixture, got ${check?.status ?? "missing"}`);
 }
-if (report.safeToReuse !== true) throw new Error("healthy fixture must report safeToReuse=true");
+if (report.environmentReady !== true) throw new Error("healthy environment fixture must report environmentReady=true");
+if (report.safeToReuse !== false) throw new Error("unknown Metro mode must prevent safeToReuse=true");
+if (report.authenticatedReuseReady !== false) throw new Error("unknown Metro mode must prevent authenticated reuse");
 if (report.checks.find((item) => item.name === "metro_mode")?.status !== "unknown") throw new Error("mode should remain unknown without safe evidence");
 NODE
 }
@@ -131,8 +150,14 @@ run_healthy
 run_case denied docker denied
 run_case stopped-docker docker stopped
 run_case api-stopped api stopped
+run_case api-denied api denied
+run_case api-timeout api timeout
+run_case api-ambiguous api unknown
 run_case api-unhealthy api unhealthy
 run_case auth-stopped auth_emulator stopped
+run_case auth-denied auth_emulator denied
+run_case auth-timeout auth_emulator timeout
+run_case auth-ambiguous auth_emulator unknown
 run_case auth-unhealthy auth_emulator unhealthy
 run_case postgres-stopped postgres stopped
 DOCTOR_PG_STATE=starting run_case postgres-unknown postgres unknown
@@ -152,4 +177,4 @@ IOS_DOCTOR_CONFIG_FILE="$TMP/external-config" run_case external-auth auth incomp
 if rg -q 'api\.beer-passport\.com|example\.com:9099' "$TMP/curl.log"; then echo "doctor contacted a non-local configured destination" >&2; exit 1; fi
 AFTER="$("$REAL_GIT" status --porcelain=v1)"
 [[ "$BEFORE" == "$AFTER" ]] || { echo "doctor changed repository state" >&2; exit 1; }
-echo "iOS doctor mock scenarios passed, including a fully healthy ready-to-reuse case."
+echo "iOS doctor mock scenarios passed, including a fully healthy environment with explicitly unverified Metro auth mode."

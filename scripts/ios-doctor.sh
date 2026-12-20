@@ -18,9 +18,13 @@ fi
 # invokes launcher/preflight paths, starts services, or changes a simulator.
 CHECKS='[]'
 FAILURES=0
+ENV_FAILURES=0
 add_check() {
-  local name="$1" status="$2" detail="$3" action="${4:-}" blocking="${5:-true}"
-  if [[ "$status" != ok && "$blocking" == true ]]; then FAILURES=$((FAILURES + 1)); fi
+  local name="$1" status="$2" detail="$3" action="${4:-}"
+  if [[ "$status" != ok ]]; then
+    FAILURES=$((FAILURES + 1))
+    [[ "$name" == metro_mode ]] || ENV_FAILURES=$((ENV_FAILURES + 1))
+  fi
   CHECKS="$(CHECKS="$CHECKS" NAME="$name" STATUS="$status" DETAIL="$detail" ACTION="$action" node -e 'const a=JSON.parse(process.env.CHECKS);a.push({name:process.env.NAME,status:process.env.STATUS,detail:process.env.DETAIL,...(process.env.ACTION?{action:process.env.ACTION}:{})});process.stdout.write(JSON.stringify(a))')"
 }
 classify_error() {
@@ -28,6 +32,23 @@ classify_error() {
   error="$(tr '[:upper:]' '[:lower:]' <<< "${1:-}")"
   if [[ "$error" == *"permission denied"* || "$error" == *"operation not permitted"* || "$error" == *"not authorized"* ]]; then echo denied
   elif [[ "$error" == *"cannot connect"* || "$error" == *"connection refused"* || "$error" == *"daemon is not running"* || "$error" == *"service is not running"* ]]; then echo stopped
+  else echo unknown; fi
+}
+probe_http() {
+  local url="$1" timeout="$2" output
+  output="$(curl --silent --show-error --max-time "$timeout" -o /dev/null -w $'\n__DOCTOR_HTTP__%{http_code}' "$url" 2>&1)"
+  PROBE_EXIT=$?
+  PROBE_STATUS="$(sed -n 's/^__DOCTOR_HTTP__//p' <<< "$output" | tail -1)"
+  PROBE_ERROR="$(sed '/^__DOCTOR_HTTP__/d' <<< "$output")"
+}
+classify_probe() {
+  local error
+  error="$(tr '[:upper:]' '[:lower:]' <<< "${PROBE_ERROR:-}")"
+  if [[ "$error" == *"permission denied"* || "$error" == *"operation not permitted"* ]]; then echo denied
+  elif [[ "$error" == *"connection refused"* ]]; then echo stopped
+  elif [[ "$PROBE_EXIT" == 28 || "$error" == *"timed out"* || "$error" == *"timeout was reached"* ]]; then echo timeout
+  elif [[ "$PROBE_EXIT" == 0 && "$PROBE_STATUS" =~ ^2[0-9][0-9]$ ]]; then echo ok
+  elif [[ "$PROBE_STATUS" =~ ^[1-5][0-9][0-9]$ ]]; then echo unhealthy
   else echo unknown; fi
 }
 
@@ -117,11 +138,16 @@ API_URL="$(awk -F= '/^EXPO_PUBLIC_API_URL=/{sub(/^[^=]*=/,"");gsub(/^['"'"']|['"
 if [[ "$API_URL" =~ ^http://(localhost|127\.0\.0\.1):3000/?$ ]]; then
   if ! command -v curl >/dev/null 2>&1; then add_check api missing "curl is not installed; local API health cannot be checked" "Install the project host command line tools."
   else
-  API_RESULT="$(curl --silent --max-time 3 -o /dev/null -w '%{http_code}' "${API_URL%/}/health" 2>&1)"; API_CURL_STATUS=$?
-  if [[ "$API_CURL_STATUS" == 0 && "$API_RESULT" =~ ^2 ]]; then add_check api ok "local API /health returned HTTP $API_RESULT"
-  elif [[ "$API_CURL_STATUS" != 0 && ( "$API_RESULT" == 000 || "$API_RESULT" == *"Connection refused"* ) ]]; then add_check api stopped "local API is not accepting connections" "Start the local API when ready to test."
-  elif [[ "$API_RESULT" =~ ^[45] ]]; then add_check api unhealthy "local API /health returned HTTP $API_RESULT" "Inspect the local API health."
-  else add_check api unknown "local API health could not be established" "Check the local API and rerun."; fi
+  probe_http "${API_URL%/}/health" 3
+  API_PROBE_STATE="$(classify_probe)"
+  case "$API_PROBE_STATE" in
+    ok) add_check api ok "local API /health returned HTTP $PROBE_STATUS" ;;
+    stopped) add_check api stopped "connection to the local API was refused" "Check local API state using scoped read-only diagnostics." ;;
+    denied) add_check api denied "permission denied while probing the local API" "Check local network permissions using scoped read-only diagnostics." ;;
+    timeout) add_check api timeout "local API probe timed out" "Check local API state and network access using scoped read-only diagnostics." ;;
+    unhealthy) add_check api unhealthy "local API /health returned HTTP $PROBE_STATUS" "Inspect the local API health." ;;
+    *) add_check api unknown "local API probe returned ambiguous evidence (HTTP ${PROBE_STATUS:-unknown})" "Check local API state using scoped read-only diagnostics." ;;
+  esac
   fi
 else add_check api unknown "API probe skipped because the configured destination is not an approved local development URL" "Configure the local API URL before testing."; fi
 
@@ -131,11 +157,16 @@ if [[ "$PROJECT" == beerpassport-b31d8 && "$AUTH" =~ ^http://(localhost|127\.0\.
   add_check auth ok "local Auth Emulator configuration is valid (values hidden)"
   if ! command -v curl >/dev/null 2>&1; then add_check auth_emulator missing "curl is not installed; local Auth Emulator availability cannot be checked" "Install the project host command line tools."
   else
-  AUTH_RESULT="$(curl --silent --max-time 2 -o /dev/null -w '%{http_code}' "${AUTH%/}/emulator/v1/projects/$PROJECT/config" 2>&1)"; AUTH_CURL_STATUS=$?
-  if [[ "$AUTH_CURL_STATUS" == 0 && "$AUTH_RESULT" =~ ^2 ]]; then add_check auth_emulator ok "local Auth Emulator config endpoint is responding"
-  elif [[ "$AUTH_CURL_STATUS" != 0 && ( "$AUTH_RESULT" == 000 || "$AUTH_RESULT" == *"Connection refused"* ) ]]; then add_check auth_emulator stopped "local Auth Emulator is not accepting connections" "Start the local Auth Emulator when ready to test."
-  elif [[ "$AUTH_RESULT" =~ ^[45] ]]; then add_check auth_emulator unhealthy "local Auth Emulator returned HTTP $AUTH_RESULT" "Inspect the local Auth Emulator."
-  else add_check auth_emulator unknown "local Auth Emulator availability could not be established" "Check the local Auth Emulator and rerun."; fi
+  probe_http "${AUTH%/}/emulator/v1/projects/$PROJECT/config" 2
+  AUTH_PROBE_STATE="$(classify_probe)"
+  case "$AUTH_PROBE_STATE" in
+    ok) add_check auth_emulator ok "local Auth Emulator config endpoint is responding" ;;
+    stopped) add_check auth_emulator stopped "connection to the local Auth Emulator was refused" "Check local Auth Emulator state using scoped read-only diagnostics." ;;
+    denied) add_check auth_emulator denied "permission denied while probing the local Auth Emulator" "Check local network permissions using scoped read-only diagnostics." ;;
+    timeout) add_check auth_emulator timeout "local Auth Emulator probe timed out" "Check local Auth Emulator state and network access using scoped read-only diagnostics." ;;
+    unhealthy) add_check auth_emulator unhealthy "local Auth Emulator config endpoint returned HTTP $PROBE_STATUS" "Inspect the local Auth Emulator." ;;
+    *) add_check auth_emulator unknown "local Auth Emulator probe returned ambiguous evidence (HTTP ${PROBE_STATUS:-unknown})" "Check local Auth Emulator state using scoped read-only diagnostics." ;;
+  esac
   fi
 elif [[ -n "$PROJECT" && -n "$AUTH" ]]; then
   add_check auth incompatible "Auth Emulator configuration is not the expected local development target (values hidden)" "Use local Auth Emulator settings from .env.example."
@@ -165,7 +196,7 @@ else
     elif [[ "$METRO_HEALTH" != packager-status:running ]]; then add_check metro unhealthy "listener is from this checkout but Metro status is unhealthy" "Inspect the existing Metro process before reuse."
     else
       add_check metro ok "healthy Metro from this checkout"
-      add_check metro_mode unknown "Metro auth mode cannot be established without reading its full process environment" "Confirm Metro mode before authenticated simulator reuse." false
+      add_check metro_mode unknown "Metro auth mode cannot be established without reading its full process environment" "Confirm Metro mode before authenticated simulator reuse."
     fi
   fi
 fi
@@ -224,7 +255,8 @@ else
   if [[ "$SIGNATURE_STATUS" != 0 || "$XCODE_STATUS" != 0 || -z "$NATIVE_SIGNATURE" || -z "$XCODE_VERSION" ]]; then
     add_check native_build unknown "native inputs or Xcode version could not be fingerprinted" "Check read-only native signature diagnostics."
   else
-    EXPECTED_BUILD_SIGNATURE="$(printf '%s\n%s\n%s\n' "$NATIVE_SIGNATURE" "$SIM_ID" "$XCODE_VERSION" | shasum -a 256 | awk '{print $1}')"
+    BUILD_SIGNATURE_INPUT="$(printf '%s\n%s\n%s\n' "$NATIVE_SIGNATURE" "$SIM_ID" "$XCODE_VERSION")"
+    EXPECTED_BUILD_SIGNATURE="$(printf '%s' "$BUILD_SIGNATURE_INPUT" | shasum -a 256 | awk '{print $1}')"
     SIGNATURE_FILE="$DERIVED_DATA_PATH/BeerPassport-ios-simulator.signature"
     if [[ ! -d "$APP_PATH" || ! -f "$SIGNATURE_FILE" ]]; then add_check native_build missing "no signed cached simulator build exists for the selected native inputs" "Build the development app using the approved simulator workflow when ready."
     elif [[ "$(<"$SIGNATURE_FILE")" == "$EXPECTED_BUILD_SIGNATURE" ]]; then add_check native_build ok "cached simulator build signature matches current native inputs, Xcode, and device"
@@ -233,7 +265,7 @@ else
 fi
 
 if [[ "$JSON" == true ]]; then
-  ROOT="$ROOT" BRANCH="$BRANCH" REV="$REV" BASE="$BASE" FAILURES="$FAILURES" CHECKS="$CHECKS" node -e 'console.log(JSON.stringify({checkout:process.env.ROOT,branch:process.env.BRANCH,revision:process.env.REV,expectedBase:process.env.BASE,checks:JSON.parse(process.env.CHECKS),safeToReuse:Number(process.env.FAILURES)===0},null,2))'
+  ROOT="$ROOT" BRANCH="$BRANCH" REV="$REV" BASE="$BASE" FAILURES="$FAILURES" ENV_FAILURES="$ENV_FAILURES" CHECKS="$CHECKS" node -e 'console.log(JSON.stringify({checkout:process.env.ROOT,branch:process.env.BRANCH,revision:process.env.REV,expectedBase:process.env.BASE,checks:JSON.parse(process.env.CHECKS),environmentReady:Number(process.env.ENV_FAILURES)===0,safeToReuse:Number(process.env.FAILURES)===0,authenticatedReuseReady:Number(process.env.FAILURES)===0&&JSON.parse(process.env.CHECKS).find(c=>c.name==="metro_mode")?.status==="ok"},null,2))'
 else
   CHECKS="$CHECKS" node -e 'for(const c of JSON.parse(process.env.CHECKS)) console.log(`${c.status.toUpperCase().padEnd(12)} ${c.name}: ${c.detail}${c.action?` — ${c.action}`:""}`)'
   echo "Checkout: $ROOT; branch: $BRANCH; revision: $REV; expected base: $BASE"
