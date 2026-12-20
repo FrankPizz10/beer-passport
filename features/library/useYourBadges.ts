@@ -35,10 +35,10 @@ export function useYourBadges(userId?: number, enabled = true) {
       // A newly enabled query already performs its first request. Avoid
       // racing that request with a focus refetch; subsequent focuses
       // still refresh data after either success or failure.
-      if (uid !== null && queryRef.current.isFetched) {
+      if (uid !== null && enabled && queryRef.current.isFetched) {
         void refetchRef.current({ cancelRefetch: false });
       }
-    }, [uid]),
+    }, [enabled, uid]),
   );
   return query;
 }

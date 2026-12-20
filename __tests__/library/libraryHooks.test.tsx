@@ -17,6 +17,7 @@ import {
 } from "@testing-library/react-native";
 import { useYourBeers } from "../../features/library/useYourBeers";
 import { useYourBadges } from "../../features/library/useYourBadges";
+import { userKeys } from "../../features/beers/keys";
 
 const queryClient = new QueryClient({
   defaultOptions: { queries: { retry: false, gcTime: Infinity } },
@@ -160,6 +161,17 @@ describe("useYourBadges", () => {
     const { result } = await renderHook(() => useYourBadges(5), { wrapper });
     await waitFor(() => expect(result.current.data).toHaveLength(1));
     expect(fetchedUrls).toContain("https://api.test/api/userbadges/5");
+  });
+
+  it("does not focus-refetch badges while the authorization gate is disabled", async () => {
+    queryClient.setQueryData(userKeys.badges("firebase-user", 5), [
+      badge("cached"),
+    ]);
+
+    await renderHook(() => useYourBadges(5, false), { wrapper });
+    await act(async () => Promise.resolve());
+
+    expect(fetchedUrls).not.toContain("https://api.test/api/userbadges/5");
   });
 });
 

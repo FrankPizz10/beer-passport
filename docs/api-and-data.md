@@ -304,8 +304,9 @@ are preserved legacy behavior until their owning work package fixes them.
   target account. A private target's empty friendship response therefore
   cannot distinguish no request from an outgoing pending request. The client
   keeps request/cancel outcomes in UID-scoped memory query state across
-  navigation. On a fresh process it shows an unknown state and lets the user
-  repeat the idempotent POST to confirm or create a request.
+  navigation, but that state is intentionally not persisted to device storage.
+  After an app restart, a private profile's request status is unknown again;
+  the user can repeat the idempotent POST to confirm or create a request.
   `DELETE /api/friends/:user2` removes a confirmed pair or cancels the caller's
   pending outgoing request, with its existing response unchanged.
 - **D7 — Overlapping read endpoints.** `/api/userbeers/:id` (list),
