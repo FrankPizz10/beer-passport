@@ -196,7 +196,16 @@ else
     elif [[ "$METRO_HEALTH" != packager-status:running ]]; then add_check metro unhealthy "listener is from this checkout but Metro status is unhealthy" "Inspect the existing Metro process before reuse."
     else
       add_check metro ok "healthy Metro from this checkout"
-      add_check metro_mode unknown "Metro auth mode cannot be established without reading its full process environment" "Confirm Metro mode before authenticated simulator reuse."
+      METRO_SESSION_FILE="${BEERPASSPORT_METRO_SESSION_FILE:-$ROOT/.expo/ios-simulator-metro.json}"
+      METRO_IDENTITY="$(ps -p "$METRO_PID" -o lstart= 2>/dev/null | sed 's/^[[:space:]]*//;s/[[:space:]]\+/ /g')"
+      METRO_RECORD="$(METRO_SESSION_FILE="$METRO_SESSION_FILE" node -e 'try{process.stdout.write(JSON.stringify(require(process.env.METRO_SESSION_FILE)))}catch{process.exit(1)}' 2>/dev/null || true)"
+      if [[ -n "$METRO_RECORD" ]] && METRO_RECORD="$METRO_RECORD" METRO_PID="$METRO_PID" METRO_IDENTITY="$METRO_IDENTITY" ROOT="$ROOT" node -e '
+        const r=JSON.parse(process.env.METRO_RECORD);
+        process.exit(r.pid===Number(process.env.METRO_PID)&&r.identity===process.env.METRO_IDENTITY&&r.checkout===process.env.ROOT&&/^[a-f0-9]{64}$/.test(r.configFingerprint)&&((r.mode==="normal"&&r.account==="")||(r.mode==="test"&&["alex","jamie","casey","riley"].includes(r.account)))?0:1);
+      '; then
+        METRO_MODE_LABEL="$(METRO_RECORD="$METRO_RECORD" node -e 'const r=JSON.parse(process.env.METRO_RECORD);process.stdout.write(r.mode+(r.account?" ("+r.account+")":""))')"
+        add_check metro_mode ok "launcher ownership record matches the live process; mode $METRO_MODE_LABEL"
+      else add_check metro_mode unknown "Metro mode/config ownership cannot be verified from a matching launcher record" "Stop Metro and relaunch with the intended simulator command."; fi
     fi
   fi
 fi

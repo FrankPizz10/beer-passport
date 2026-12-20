@@ -99,6 +99,20 @@ export EXPO_PUBLIC_API_URL="$API_URL"
 export EXPO_PUBLIC_FIREBASE_EMULATOR="$AUTH_EMULATOR_URL"
 export EXPO_PUBLIC_PROJECT_ID="$FIREBASE_PROJECT_ID"
 
+# Admit an existing Metro process before preflight, service startup, fixture
+# writes, simulator boot, or native build. Recheck at each later side-effect
+# boundary because a listener can appear or be replaced during startup.
+source scripts/metro-session.sh
+METRO_MODE=normal
+METRO_ACCOUNT=""
+if [[ "$SIMULATOR_TEST_MODE" == test ]]; then
+  METRO_MODE=test
+  METRO_ACCOUNT="$SIMULATOR_TEST_ACCOUNT"
+fi
+METRO_FINGERPRINT="$(metro_config_fingerprint)"
+METRO_ROOT="$(pwd -P)"
+metro_admit "$METRO_MODE" "$METRO_ACCOUNT" "$METRO_ROOT" "$METRO_FINGERPRINT"
+
 # Synchronize npm, generated native config, and CocoaPods before starting any
 # Docker or Firebase services. Standard and authenticated test launches share
 # this exact preflight and the lockfile remains the source of package versions.
@@ -342,6 +356,7 @@ fi
 # for the local project/database and is idempotent, so it is safe on each
 # simulator start. Never seed when pointing at a non-loopback API.
 if [[ "$API_URL" =~ ^http://(localhost|127\.0\.0\.1)(:[0-9]+)?(/.*)?$ ]]; then
+  metro_admit "$METRO_MODE" "$METRO_ACCOUNT" "$METRO_ROOT" "$METRO_FINGERPRINT"
   if [[ ! "$AUTH_EMULATOR_URL" =~ ^http://(localhost|127\.0\.0\.1):9099(/.*)?$ ]]; then
     echo "The local API requires the local Firebase Auth Emulator at port 9099. Set EXPO_PUBLIC_FIREBASE_EMULATOR=http://127.0.0.1:9099 in .env and retry." >&2
     exit 1
@@ -398,6 +413,8 @@ SIMULATOR_INFO="$(
 )"
 IFS=$'\t' read -r SIMULATOR_ID SIMULATOR_STATE SIMULATOR_NAME <<< "$SIMULATOR_INFO"
 
+metro_admit "$METRO_MODE" "$METRO_ACCOUNT" "$METRO_ROOT" "$METRO_FINGERPRINT"
+
 if [[ "$SIMULATOR_STATE" != "Booted" ]]; then
   xcrun simctl boot "$SIMULATOR_ID"
 fi
@@ -409,6 +426,7 @@ fi
 xcrun simctl bootstatus "$SIMULATOR_ID" -b
 
 APP_PATH="$DERIVED_DATA_PATH/Build/Products/Debug-iphonesimulator/${SCHEME}.app"
+metro_admit "$METRO_MODE" "$METRO_ACCOUNT" "$METRO_ROOT" "$METRO_FINGERPRINT"
 NATIVE_SIGNATURE="$(bash scripts/ios-dependency-preflight.sh signature)"
 BUILD_SIGNATURE="$(printf '%s\n%s\n%s\n' "$NATIVE_SIGNATURE" "$SIMULATOR_ID" "$(xcodebuild -version)")"
 BUILD_SIGNATURE="$(printf '%s' "$BUILD_SIGNATURE" | shasum -a 256 | awk '{print $1}')"
@@ -446,40 +464,32 @@ fi
 
 xcrun simctl install "$SIMULATOR_ID" "$APP_PATH"
 
-# A second Expo start can choose a different port and leave the simulator
-# attached to an older checkout. Reuse a healthy server only when its process
-# is running from this exact checkout; never stop an unrelated process.
-METRO_PIDS="$(lsof -nP -t -iTCP:8081 -sTCP:LISTEN 2>/dev/null || true)"
-if [[ -n "$METRO_PIDS" ]]; then
-  if [[ ! "$METRO_PIDS" =~ ^[0-9]+$ ]]; then
-    echo "Port 8081 has multiple listeners; stop them before starting the simulator." >&2
-    exit 1
-  fi
-  METRO_CWD="$(lsof -a -p "$METRO_PIDS" -d cwd -Fn 2>/dev/null | sed -n 's/^n//p')"
-  if [[ "$METRO_CWD" != "$(pwd -P)" ]] || [[ "$(curl --silent --max-time 2 http://127.0.0.1:8081/status || true)" != "packager-status:running" ]]; then
-    echo "Port 8081 is occupied by a process that is not a healthy Metro server for this checkout (PID $METRO_PIDS, directory ${METRO_CWD:-unknown})." >&2
-    echo "Stop that process, then run npm run ios:simulator again." >&2
-    exit 1
-  fi
-  echo "Reusing Metro on port 8081 from this checkout (PID $METRO_PIDS). Its logs remain in its original terminal."
-  if [[ "$SIMULATOR_TEST_MODE" == "test" ]]; then
-    # Metro's Expo-public environment is captured when the server starts.
-    # Reusing a standard-mode process here would open Home with stale auth and
-    # make the test launcher appear successful despite test auth never running.
-    METRO_ENV="$(ps eww -p "$METRO_PIDS" -o command= 2>/dev/null || true)"
-    if [[ "$METRO_ENV" != *"EXPO_PUBLIC_SIMULATOR_TEST_MODE=true"* || "$METRO_ENV" != *"EXPO_PUBLIC_SIMULATOR_TEST_ACCOUNT=$SIMULATOR_TEST_ACCOUNT"* ]]; then
-      unset METRO_ENV
-      echo "The running Metro process was not started for simulator test account '$SIMULATOR_TEST_ACCOUNT'; its environment cannot be changed while running." >&2
-      echo "Stop that Metro process, then rerun npm run ios:simulator:test to start it with the selected local account." >&2
-      exit 1
-    fi
-    unset METRO_ENV
-  fi
+if [[ -n "${METRO_ADMITTED_PID:-}" ]]; then
   xcrun simctl openurl "$SIMULATOR_ID" 'exp+beerpassport://?__expo_url=http%3A%2F%2F127.0.0.1%3A8081'
   echo "Keep this terminal open for the local services; press Ctrl+C to stop services started here."
-  while kill -0 "$METRO_PIDS" 2>/dev/null; do sleep 2; done
+  while kill -0 "$METRO_ADMITTED_PID" 2>/dev/null; do sleep 2; done
   echo "The reused Metro process stopped. Run npm run ios:simulator again."
 else
   echo "Starting Metro and opening BeerPassport on $SIMULATOR_NAME..."
-  "$EXPO_CLI" start --ios --dev-client --localhost --port 8081
+  "$EXPO_CLI" start --ios --dev-client --localhost --port 8081 &
+  METRO_LAUNCH_PID=$!
+  METRO_READY=false
+  for _ in {1..60}; do
+    if [[ "$(curl --silent --max-time 1 http://127.0.0.1:8081/status 2>/dev/null || true)" == packager-status:running ]]; then
+      METRO_PID="$(metro_listener_pid)"
+      if [[ "$METRO_PID" =~ ^[0-9]+$ ]]; then
+        metro_record "$METRO_PID" "$METRO_MODE" "$METRO_ACCOUNT" "$METRO_ROOT" "$METRO_FINGERPRINT"
+        METRO_READY=true
+        break
+      fi
+    fi
+    if ! kill -0 "$METRO_LAUNCH_PID" 2>/dev/null; then break; fi
+    sleep 1
+  done
+  if [[ "$METRO_READY" != true ]]; then
+    echo "Metro did not become ready with a recordable listener; no ownership metadata was written." >&2
+    exit 1
+  fi
+  xcrun simctl openurl "$SIMULATOR_ID" 'exp+beerpassport://?__expo_url=http%3A%2F%2F127.0.0.1%3A8081'
+  wait "$METRO_LAUNCH_PID"
 fi

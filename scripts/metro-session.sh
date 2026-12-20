@@ -1,0 +1,75 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+# Private, ignored metadata for Metro started by ios-simulator.sh. Values from
+# Expo's public configuration are represented only by a SHA-256 fingerprint.
+METRO_SESSION_FILE="${BEERPASSPORT_METRO_SESSION_FILE:-$PWD/.expo/ios-simulator-metro.json}"
+
+metro_config_fingerprint() {
+  node -e '
+    const { createHash } = require("node:crypto");
+    const values = Object.keys(process.env).filter((key) => key.startsWith("EXPO_PUBLIC_")).sort().map((key) => [key, process.env[key]]);
+    process.stdout.write(createHash("sha256").update(JSON.stringify(values)).digest("hex"));
+  '
+}
+
+metro_process_identity() {
+  ps -p "$1" -o lstart= 2>/dev/null | sed 's/^[[:space:]]*//;s/[[:space:]]\+/ /g'
+}
+
+metro_listener_pid() {
+  local output status
+  output="$(lsof -nP -t -iTCP:8081 -sTCP:LISTEN 2>&1)"; status=$?
+  if [[ "$status" != 0 && ( "$output" == *"Permission denied"* || "$output" == *"Operation not permitted"* ) ]]; then
+    echo denied; return 0
+  fi
+  if [[ "$output" =~ ^[0-9]+$ ]]; then echo "$output"; elif [[ -z "$output" ]]; then echo stopped; else echo unknown; fi
+}
+
+metro_admit() {
+  local mode="$1" account="$2" root="$3" fingerprint="$4"
+  local pid cwd status identity stored
+  unset METRO_ADMITTED_PID
+  pid="$(metro_listener_pid)"
+  case "$pid" in
+    stopped) return 0 ;;
+    denied) echo "Cannot inspect Metro ownership (permission denied); no simulator or seed work was started." >&2; return 1 ;;
+    unknown) echo "Port 8081 has multiple or unrecognized listeners; stop them before launching the simulator." >&2; return 1 ;;
+  esac
+  cwd="$(lsof -a -p "$pid" -d cwd -Fn 2>/dev/null | sed -n 's/^n//p' | head -1)"
+  status="$(curl --silent --max-time 2 http://127.0.0.1:8081/status 2>/dev/null || true)"
+  identity="$(metro_process_identity "$pid")"
+  if [[ "$cwd" != "$root" || "$status" != packager-status:running || -z "$identity" ]]; then
+    echo "Port 8081 is occupied by a foreign, stale, or unhealthy process (PID $pid, checkout ${cwd:-unknown}); it was left running." >&2
+    echo "Stop the unrelated Metro process, then rerun the simulator launcher." >&2
+    return 1
+  fi
+  if [[ ! -f "$METRO_SESSION_FILE" ]]; then
+    echo "Healthy Metro PID $pid belongs to this checkout but has no launcher ownership record; mode and configuration are unknown." >&2
+    echo "Stop that Metro process and relaunch with npm run ios:simulator or npm run ios:simulator:test." >&2
+    return 1
+  fi
+  stored="$(METRO_SESSION_FILE="$METRO_SESSION_FILE" node -e 'try{process.stdout.write(JSON.stringify(require(process.env.METRO_SESSION_FILE)))}catch{process.exit(1)}' 2>/dev/null || true)"
+  if [[ -z "$stored" ]] || ! METRO_RECORD="$stored" METRO_PID="$pid" METRO_IDENTITY="$identity" METRO_ROOT="$root" METRO_FINGERPRINT="$fingerprint" METRO_MODE="$mode" METRO_ACCOUNT="$account" node -e '
+    const r=JSON.parse(process.env.METRO_RECORD);
+    process.exit(r.pid===Number(process.env.METRO_PID)&&r.identity===process.env.METRO_IDENTITY&&r.checkout===process.env.METRO_ROOT&&r.configFingerprint===process.env.METRO_FINGERPRINT&&r.mode===process.env.METRO_MODE&&r.account===process.env.METRO_ACCOUNT?0:1);
+  '; then
+    echo "Metro PID $pid is owned by this checkout but its process identity, configuration, mode, or account does not match this launch." >&2
+    echo "Stop that Metro process and relaunch with the intended simulator mode/account." >&2
+    return 1
+  fi
+  echo "Reusing verified Metro on port 8081 (PID $pid, mode $mode${account:+, account $account}). Its logs remain in its original terminal."
+  METRO_ADMITTED_PID="$pid"
+}
+
+metro_record() {
+  local pid="$1" mode="$2" account="$3" root="$4" fingerprint="$5" identity temp
+  identity="$(metro_process_identity "$pid")"
+  [[ -n "$identity" ]] || { echo "Metro started but its process identity could not be recorded." >&2; return 1; }
+  mkdir -p "$(dirname "$METRO_SESSION_FILE")"
+  temp="${METRO_SESSION_FILE}.tmp.$$"
+  METRO_PID="$pid" METRO_MODE="$mode" METRO_ACCOUNT="$account" METRO_ROOT="$root" METRO_FINGERPRINT="$fingerprint" METRO_IDENTITY="$identity" node -e '
+    const fs=require("node:fs");const r={pid:Number(process.env.METRO_PID),identity:process.env.METRO_IDENTITY,checkout:process.env.METRO_ROOT,configFingerprint:process.env.METRO_FINGERPRINT,mode:process.env.METRO_MODE,account:process.env.METRO_ACCOUNT};fs.writeFileSync(process.argv[1],JSON.stringify(r)+"\n",{mode:0o600});
+  ' "$temp"
+  mv "$temp" "$METRO_SESSION_FILE"
+}

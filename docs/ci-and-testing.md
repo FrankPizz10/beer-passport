@@ -34,10 +34,26 @@ own:
 | Jest render      | `npm run test:jest`       | jest-expo + React Native Testing Library render tests                                                                            |
 | Monitoring       | `npm run test:monitoring` | P0.6 scrubbing, classification, recovery, boundaries, telemetry                                                                  |
 | Analytics        | `npm run test:analytics`  | P0.11 closed taxonomy, parameter scrubbing, disabled/no-op behavior, screen dedupe, enabled policy, native-transport degradation |
+| Metro ownership  | `npm run test:metro`      | iOS launcher Metro ownership, process identity, checkout, config fingerprint, mode/account, stale and foreign listeners          |
 
-The seven `scripts/test-*.mjs` suites are plain-node scenario suites.
-They are not Jest tests and are not being ported to Jest; the two
-systems coexist (see "Jest conventions").
+The `scripts/test-*.mjs` suites are plain-node scenario suites. The
+Metro ownership suite is a shell fixture test. These checks are not
+Jest tests and are not being ported to Jest; the two systems coexist
+(see "Jest conventions").
+
+## iOS simulator launcher reuse
+
+`npm run ios:simulator` and `npm run ios:simulator:test` admit an
+existing Metro listener before dependency synchronization, service
+startup, fixture seeding, simulator boot, or native build. Reuse
+requires a healthy listener with a matching checkout, PID start
+identity, launcher-owned SHA-256 config fingerprint, mode, and (for
+seeded test mode) account alias. The private record lives under the
+ignored `.expo/` directory. A foreign, stale, unrecorded, or mismatched
+listener is left running and blocks launch with a next action. The
+iOS doctor reports the recorded mode only when the record still matches
+the live process; it never reads the process environment. Matching warm
+launches keep Metro and retain the existing native build signature path.
 
 ## CI job map (`.github/workflows/ci.yml`)
 

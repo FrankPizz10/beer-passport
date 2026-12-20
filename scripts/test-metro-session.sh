@@ -1,0 +1,59 @@
+#!/usr/bin/env bash
+set -euo pipefail
+cd "$(dirname "$0")/.."
+TMP="$(mktemp -d)"
+trap 'rm -rf "$TMP"' EXIT
+mkdir -p "$TMP/bin" "$TMP/.expo"
+cat > "$TMP/bin/lsof" <<'EOF'
+#!/usr/bin/env bash
+case "${METRO_FIXTURE:-healthy}:$*" in
+  denied:*-t*) echo "Operation not permitted" >&2; exit 1 ;;
+  stopped:*-t*) exit 1 ;;
+  many:*-t*) echo $'4567\n4568'; exit 0 ;;
+  foreign:*cwd*) echo 'pcwd'; echo 'n/other/checkout'; exit 0 ;;
+  *-t*) echo 4567 ;;
+  *cwd*) echo 'pcwd'; echo "n${METRO_FIXTURE_ROOT:?}" ;;
+  *) exit 1 ;;
+esac
+EOF
+cat > "$TMP/bin/ps" <<'EOF'
+#!/usr/bin/env bash
+[[ "${METRO_FIXTURE:-healthy}" == stale ]] && exit 1
+echo 'Mon Jun 22 10:11:12 2026'
+EOF
+cat > "$TMP/bin/curl" <<'EOF'
+#!/usr/bin/env bash
+[[ "${METRO_FIXTURE:-healthy}" == unhealthy ]] && echo down || echo packager-status:running
+EOF
+chmod +x "$TMP/bin/"*
+export PATH="$TMP/bin:$PATH" METRO_SESSION_FILE="$TMP/.expo/ios-simulator-metro.json" METRO_FIXTURE_ROOT="$PWD"
+source scripts/metro-session.sh
+fingerprint="$(EXPO_PUBLIC_API_URL=http://localhost:3000 EXPO_PUBLIC_PROJECT_ID=beerpassport-b31d8 metro_config_fingerprint)"
+[[ "$fingerprint" =~ ^[a-f0-9]{64}$ ]]
+! grep -q 'localhost\|beerpassport-b31d8' <<< "$fingerprint"
+METRO_FIXTURE=healthy metro_record 4567 normal '' "$PWD" "$fingerprint"
+[[ "$(stat -f '%Lp' "$METRO_SESSION_FILE" 2>/dev/null || stat -c '%a' "$METRO_SESSION_FILE")" == 600 ]]
+METRO_FIXTURE=healthy metro_admit normal '' "$PWD" "$fingerprint"
+[[ "$METRO_ADMITTED_PID" == 4567 ]]
+
+expect_reject() {
+  local fixture="$1" mode="$2" account="$3" expected="$4"
+  local output="$TMP/$fixture-$mode.log" status=0
+  METRO_FIXTURE="$fixture" metro_admit "$mode" "$account" "$PWD" "$fingerprint" >"$output" 2>&1 || status=$?
+  [[ "$status" != 0 ]] || { echo "$fixture/$mode unexpectedly admitted" >&2; return 1; }
+  rg -q "$expected" "$output"
+}
+expect_reject healthy test alex 'mode, or account does not match'
+expect_reject healthy test jamie 'mode, or account does not match'
+METRO_FIXTURE=healthy metro_record 4567 test alex "$PWD" "$fingerprint"
+expect_reject healthy normal '' 'mode, or account does not match'
+expect_reject healthy test jamie 'mode, or account does not match'
+expect_reject foreign normal '' 'foreign, stale, or unhealthy'
+expect_reject stale normal '' 'foreign, stale, or unhealthy'
+expect_reject unhealthy normal '' 'foreign, stale, or unhealthy'
+expect_reject denied normal '' 'permission denied'
+expect_reject many normal '' 'multiple or unrecognized'
+rm "$METRO_SESSION_FILE"
+expect_reject healthy normal '' 'no launcher ownership record'
+METRO_FIXTURE=stopped metro_admit normal '' "$PWD" unused
+echo "Metro session ownership scenarios passed."
