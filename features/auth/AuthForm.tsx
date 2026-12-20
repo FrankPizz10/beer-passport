@@ -28,7 +28,7 @@ export function AuthPage({
     >
       <AppText
         variant="display"
-        color="brandInk"
+        color="title"
         align="center"
         accessibilityRole="header"
         style={styles.wordmark}
@@ -98,7 +98,7 @@ export function AuthField({
           autoCapitalize={props.autoCapitalize ?? "none"}
           autoCorrect={false}
           returnKeyType={props.returnKeyType ?? "next"}
-          selectionColor={theme.colors.brandInk}
+          selectionColor={theme.colors.title}
         />
         {secureTextEntry && (
           <Pressable

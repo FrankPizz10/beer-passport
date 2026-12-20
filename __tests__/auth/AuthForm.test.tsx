@@ -1,7 +1,9 @@
 import React from "react";
+import { StyleSheet } from "react-native";
 import { cleanup, render } from "@testing-library/react-native";
 import { afterEach, describe, expect, it } from "@jest/globals";
 import { ThemeProvider } from "../../theme/ThemeProvider";
+import { themes } from "../../theme/theme";
 import { AuthField, AuthPage } from "../../features/auth/AuthForm";
 
 afterEach(cleanup);
@@ -35,6 +37,9 @@ describe("Heritage auth form", () => {
       );
       expect(screen.getByLabelText("Show password")).toBeOnTheScreen();
       expect(screen.getByText("Welcome back")).toBeOnTheScreen();
+      expect(
+        StyleSheet.flatten(screen.getByText("Beer Passport").props.style).color,
+      ).toBe(themes[appearance].colors.title);
     },
   );
 });
