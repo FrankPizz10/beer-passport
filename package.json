@@ -79,7 +79,8 @@
     "test:gate": "node scripts/test-gate.mjs",
     "test:links": "node scripts/test-links.mjs",
     "test:monitoring": "node scripts/test-monitoring.mjs",
-    "test:analytics": "node scripts/test-analytics.mjs"
+    "test:analytics": "node scripts/test-analytics.mjs",
+    "ios:doctor": "bash scripts/ios-doctor.sh"
   },
   "private": true
 }
