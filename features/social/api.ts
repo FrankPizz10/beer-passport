@@ -3,8 +3,7 @@ import { api } from "../../api";
 import type { ApiError } from "../../api/errors";
 import { classifyFriendStatus, type FriendStatus } from "./relationship";
 
-// GET /api/friends/:user2 currently returns the relationship rows. The
-// server may also return a pending request record for private accounts.
+// GET /api/friends/:user2 returns confirmed friendship rows only.
 const friendStatusSchema = z.array(z.unknown());
 
 export { classifyFriendStatus, type FriendStatus } from "./relationship";

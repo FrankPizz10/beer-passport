@@ -296,9 +296,18 @@ are preserved legacy behavior until their owning work package fixes them.
 - **D6 — Friend requests on private accounts are invisible in V1.**
   Since the server-side privacy work, `POST /api/friends/:user2` can
   return **202 with a follow-request row** instead of creating the pair.
-  The client now checks the HTTP status and exposes this result as pending;
-  it does not mark the relationship accepted or request protected profile
-  sections. The response body is not interpreted as an authorization grant.
+  The client checks the HTTP status and exposes this result as pending; it
+  does not mark the relationship accepted or request protected profile
+  sections. `GET /api/friends/:user2` returns confirmed friendships only, and
+  there is no authenticated outgoing-pending-request read. The only request
+  read is `GET /api/friends/requests`, which lists incoming requests for the
+  target account. A private target's empty friendship response therefore
+  cannot distinguish no request from an outgoing pending request. The client
+  keeps request/cancel outcomes in UID-scoped memory query state across
+  navigation. On a fresh process it shows an unknown state and lets the user
+  repeat the idempotent POST to confirm or create a request.
+  `DELETE /api/friends/:user2` removes a confirmed pair or cancels the caller's
+  pending outgoing request, with its existing response unchanged.
 - **D7 — Overlapping read endpoints.** `/api/userbeers/:id` (list),
   `/api/triedbeers/:id`, and `/api/likedbeers/:id` overlap; the frontend
   uses all three in different places. No contract change proposed here.

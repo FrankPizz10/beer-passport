@@ -20,7 +20,8 @@ import {
   removeFriend,
 } from "../../api/legacyRequests";
 import { getFriendStatus } from "./api";
-import { canViewProfileSections } from "./relationship";
+import { canViewProfileSections, resolveFriendRelation } from "./relationship";
+import { useOutgoingRequestState } from "./relationshipHooks";
 import { isApiError } from "../../api/errors";
 import { useYourBeers } from "../library/useYourBeers";
 import { useYourBadges } from "../library/useYourBadges";
@@ -46,6 +47,7 @@ function FriendProfile(props: FriendProfileProps) {
     "private" | "unavailable" | null
   >(null);
   const [relation, setRelation] = useState<Relation>("unknown");
+  const outgoingRequest = useOutgoingRequestState(id);
   const profileSectionsAllowed = canViewProfileSections(relation);
   const [busy, setBusy] = useState(false);
   const [section, setSection] = useState<Section>("tried");
@@ -58,48 +60,58 @@ function FriendProfile(props: FriendProfileProps) {
 
   useEffect(() => {
     let active = true;
-    void fetchUserById(id)
-      .then((value) => {
-        if (active) setUser(value);
-      })
-      .catch((error) => {
-        if (active)
+    void Promise.allSettled([fetchUserById(id), getFriendStatus(id)]).then(
+      ([profileResult, friendResult]) => {
+        if (!active) return;
+        if (profileResult.status === "fulfilled") {
+          setUser(profileResult.value);
+        } else {
           setProfileError(
-            isApiError(error) && error.kind === "authorization"
+            isApiError(profileResult.reason) &&
+              profileResult.reason.kind === "authorization"
               ? "private"
               : "unavailable",
           );
-      })
-      .finally(() => {
-        if (active) setProfileLoading(false);
-      });
-    // Relationship status retains the server's existing /api/friends/:user2 contract.
-    void getFriendStatus(id)
-      .then((value) => {
-        if (active) setRelation(value);
-      })
-      .catch((error) => {
-        if (active)
+        }
+        if (friendResult.status === "rejected") {
           setRelation(
-            isApiError(error) && error.kind === "authorization"
+            isApiError(friendResult.reason) &&
+              friendResult.reason.kind === "authorization"
               ? "forbidden"
               : "error",
           );
-      });
+        } else if (friendResult.value === "forbidden") {
+          setRelation("forbidden");
+        } else if (profileResult.status === "fulfilled") {
+          setRelation(
+            resolveFriendRelation(
+              friendResult.value === "friend",
+              profileResult.value.private,
+              outgoingRequest.state,
+            ),
+          );
+        } else {
+          setRelation("error");
+        }
+        setProfileLoading(false);
+      },
+    );
     return () => {
       active = false;
     };
-  }, [id]);
+  }, [id, outgoingRequest.state]);
 
   const changeFriend = async () => {
     setBusy(true);
     setActionError(false);
     try {
-      if (relation === "friend") {
+      if (relation === "friend" || relation === "pending") {
         await removeFriend(id);
+        outgoingRequest.setState("none");
         setRelation("none");
       } else {
         const result = await addFriend(id);
+        if (result.pending) outgoingRequest.setState("pending");
         setRelation(result.pending ? "pending" : "friend");
         analytics.log("friend_request_sent");
       }
@@ -191,21 +203,38 @@ function FriendProfile(props: FriendProfileProps) {
                 />
               ) : relation === "pending" ? (
                 <Button
-                  label="Request pending"
-                  accessibilityLabel="Friend request pending"
+                  label="Cancel request"
+                  accessibilityLabel={`Cancel friend request to ${user.user_name}`}
                   variant="ghost"
-                  onPress={() => undefined}
-                  disabled
+                  onPress={() => void changeFriend()}
+                  disabled={busy}
                 />
               ) : relation === "forbidden" ? (
                 <AppText variant="bodySmall" color="textSecondary">
                   Access forbidden. You cannot view this profile.
                 </AppText>
               ) : relation === "unknown" ? (
-                <ActivityIndicator
-                  color={theme.colors.highlight}
-                  accessibilityLabel="Checking relationship"
-                />
+                user.private ? (
+                  <>
+                    <AppText variant="bodySmall" color="textSecondary">
+                      The server does not expose outgoing request status.
+                      Sending again safely checks or creates the pending
+                      request.
+                    </AppText>
+                    <Button
+                      label="Send or check request"
+                      accessibilityLabel={`Send or check friend request to ${user.user_name}`}
+                      variant="highlight"
+                      onPress={() => void changeFriend()}
+                      disabled={busy}
+                    />
+                  </>
+                ) : (
+                  <ActivityIndicator
+                    color={theme.colors.highlight}
+                    accessibilityLabel="Checking relationship"
+                  />
+                )
               ) : relation === "error" ? (
                 <>
                   <AppText variant="bodySmall" color="textSecondary">
@@ -218,7 +247,19 @@ function FriendProfile(props: FriendProfileProps) {
                     onPress={() => {
                       setRelation("unknown");
                       void getFriendStatus(id)
-                        .then(setRelation)
+                        .then((status) => {
+                          if (status === "forbidden") {
+                            setRelation(status);
+                          } else {
+                            setRelation(
+                              resolveFriendRelation(
+                                status === "friend",
+                                user.private,
+                                outgoingRequest.state,
+                              ),
+                            );
+                          }
+                        })
                         .catch(() => setRelation("error"));
                     }}
                   />

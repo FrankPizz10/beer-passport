@@ -19,3 +19,15 @@ export function classifyFriendStatus(result: unknown): FriendStatus {
 export function canViewProfileSections(status: string): boolean {
   return status === "friend";
 }
+
+export type OutgoingRequestState = "unknown" | "none" | "pending";
+
+export function resolveFriendRelation(
+  confirmedFriend: boolean,
+  targetIsPrivate: boolean,
+  outgoingRequest: OutgoingRequestState,
+): "friend" | "none" | "pending" | "unknown" {
+  if (confirmedFriend) return "friend";
+  if (!targetIsPrivate) return "none";
+  return outgoingRequest;
+}
