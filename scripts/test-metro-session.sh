@@ -41,7 +41,7 @@ expect_reject() {
   local output="$TMP/$fixture-$mode.log" status=0
   METRO_FIXTURE="$fixture" metro_admit "$mode" "$account" "$PWD" "$fingerprint" >"$output" 2>&1 || status=$?
   [[ "$status" != 0 ]] || { echo "$fixture/$mode unexpectedly admitted" >&2; return 1; }
-  rg -q "$expected" "$output"
+  grep -Eq "$expected" "$output"
 }
 expect_reject healthy test alex 'mode, or account does not match'
 expect_reject healthy test jamie 'mode, or account does not match'
