@@ -32,7 +32,7 @@ fingerprint="$(EXPO_PUBLIC_API_URL=http://localhost:3000 EXPO_PUBLIC_PROJECT_ID=
 [[ "$fingerprint" =~ ^[a-f0-9]{64}$ ]]
 ! grep -q 'localhost\|beerpassport-b31d8' <<< "$fingerprint"
 METRO_FIXTURE=healthy metro_record 4567 normal '' "$PWD" "$fingerprint"
-[[ "$(stat -f '%Lp' "$METRO_SESSION_FILE" 2>/dev/null || stat -c '%a' "$METRO_SESSION_FILE")" == 600 ]]
+[[ "$(node -e 'process.stdout.write((require("node:fs").statSync(process.argv[1]).mode & 0o777).toString(8))' "$METRO_SESSION_FILE")" == 600 ]]
 METRO_FIXTURE=healthy metro_admit normal '' "$PWD" "$fingerprint"
 [[ "$METRO_ADMITTED_PID" == 4567 ]]
 
