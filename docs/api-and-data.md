@@ -241,8 +241,8 @@ read failures leave the save confirmation visible.
 | GET `/api/v1/discovery/search?q=&page=&page_size=`       | SearchScreen                                                          | Ranked results + pagination                              | **Client**                              |
 | GET `/api/v1/discovery/browse`                           | SearchScreen                                                          | Named browse shelves                                     | **Client**                              |
 | GET `/api/users`                                         | Requests.fetchAllUsers                                                | User[]                                                   | Legacy                                  |
-| GET `/api/users/:id`                                     | Requests.fetchUserById                                                | User                                                     | Legacy                                  |
-| GET `/api/userbyname/:userName`                          | Requests.fetchUserByUserName                                          | User                                                     | Legacy                                  |
+| GET `/api/users/:id`                                     | OtherUserScreen                                                       | `{ user_name }`                                          | Legacy                                  |
+| GET `/api/userbyname/:userName`                          | OtherUserScreen                                                       | `{ id, user_name, private }`                             | Legacy                                  |
 | GET `/api/userbyuid`                                     | HomeScreen.getUser (screen data); AuthContext profile load            | User (current)                                           | Legacy (screen); Client (profile, P0.4) |
 | POST `/api/users/`                                       | CreateNewAccount                                                      | Created user                                             | Legacy                                  |
 | PATCH `/api/users/email` `{email}`                       | Requests.updateEmailInDB                                              | User                                                     | Legacy                                  |
@@ -343,6 +343,11 @@ are preserved legacy behavior until their owning work package fixes them.
   throw in its catch, so callers cannot distinguish failure from
   success. The client layer's typed errors replace this pattern as
   endpoints migrate.
+- **D13 — User-by-ID omits profile privacy.** `GET /api/users/:id` returns
+  only `user_name` on release/2.0. The authenticated
+  `GET /api/userbyname/:userName` returns `id`, `user_name`, and `private`.
+  OtherUserScreen resolves the ID through the existing username endpoint
+  before deriving relationship state or requesting protected profile sections.
 - **D12 — `GET /api/userbyuid` could not answer "no profile yet"
   (resolved in the P0.9 review, server-side).** The handler has a 404
   for a missing row, but the auth middleware rejected a verified

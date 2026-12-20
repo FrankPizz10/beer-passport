@@ -18,6 +18,7 @@ import {
 import { useYourBeers } from "../../features/library/useYourBeers";
 import { useYourBadges } from "../../features/library/useYourBadges";
 import { userKeys } from "../../features/beers/keys";
+import { getOtherUserProfile } from "../../features/social/api";
 
 const queryClient = new QueryClient({
   defaultOptions: { queries: { retry: false, gcTime: Infinity } },
@@ -173,6 +174,30 @@ describe("useYourBadges", () => {
 
     expect(fetchedUrls).not.toContain("https://api.test/api/userbadges/5");
   });
+});
+
+it("loads the privacy flag from the authenticated username profile endpoint", async () => {
+  globalThis.fetch = jest.fn((input: RequestInfo | URL) => {
+    const url = String(input);
+    fetchedUrls.push(url);
+    if (url.endsWith("/api/users/2")) {
+      return Promise.resolve(response({ user_name: "local_jamie" }));
+    }
+    if (url.endsWith("/api/userbyname/local_jamie")) {
+      return Promise.resolve(
+        response({ id: 2, user_name: "local_jamie", private: false }),
+      );
+    }
+    return Promise.resolve(response({ Error: "not found" }));
+  }) as typeof fetch;
+
+  await expect(getOtherUserProfile(2)).resolves.toEqual({
+    id: 2,
+    user_name: "local_jamie",
+    private: false,
+  });
+  expect(fetchedUrls).toContain("https://api.test/api/users/2");
+  expect(fetchedUrls).toContain("https://api.test/api/userbyname/local_jamie");
 });
 
 it("does not let late activity responses replace the newly viewed profile", async () => {

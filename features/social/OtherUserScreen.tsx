@@ -14,12 +14,8 @@ import { Card } from "../../components/Card";
 import { ContextualBackButton } from "../../components/ContextualBackButton";
 import { EarnedBadgeStamp } from "../../components/EarnedBadgeStamp";
 import { useTheme } from "../../theme/ThemeProvider";
-import {
-  addFriend,
-  fetchUserById,
-  removeFriend,
-} from "../../api/legacyRequests";
-import { getFriendStatus } from "./api";
+import { addFriend, removeFriend } from "../../api/legacyRequests";
+import { getFriendStatus, getOtherUserProfile } from "./api";
 import { canViewProfileSections, resolveFriendRelation } from "./relationship";
 import { useOutgoingRequestState } from "./relationshipHooks";
 import { isApiError } from "../../api/errors";
@@ -60,42 +56,43 @@ function FriendProfile(props: FriendProfileProps) {
 
   useEffect(() => {
     let active = true;
-    void Promise.allSettled([fetchUserById(id), getFriendStatus(id)]).then(
-      ([profileResult, friendResult]) => {
-        if (!active) return;
-        if (profileResult.status === "fulfilled") {
-          setUser(profileResult.value);
-        } else {
-          setProfileError(
-            isApiError(profileResult.reason) &&
-              profileResult.reason.kind === "authorization"
-              ? "private"
-              : "unavailable",
-          );
-        }
-        if (friendResult.status === "rejected") {
-          setRelation(
-            isApiError(friendResult.reason) &&
-              friendResult.reason.kind === "authorization"
-              ? "forbidden"
-              : "error",
-          );
-        } else if (friendResult.value === "forbidden") {
-          setRelation("forbidden");
-        } else if (profileResult.status === "fulfilled") {
-          setRelation(
-            resolveFriendRelation(
-              friendResult.value === "friend",
-              profileResult.value.private,
-              outgoingRequest.state,
-            ),
-          );
-        } else {
-          setRelation("error");
-        }
-        setProfileLoading(false);
-      },
-    );
+    void Promise.allSettled([
+      getOtherUserProfile(id),
+      getFriendStatus(id),
+    ]).then(([profileResult, friendResult]) => {
+      if (!active) return;
+      if (profileResult.status === "fulfilled") {
+        setUser(profileResult.value);
+      } else {
+        setProfileError(
+          isApiError(profileResult.reason) &&
+            profileResult.reason.kind === "authorization"
+            ? "private"
+            : "unavailable",
+        );
+      }
+      if (friendResult.status === "rejected") {
+        setRelation(
+          isApiError(friendResult.reason) &&
+            friendResult.reason.kind === "authorization"
+            ? "forbidden"
+            : "error",
+        );
+      } else if (friendResult.value === "forbidden") {
+        setRelation("forbidden");
+      } else if (profileResult.status === "fulfilled") {
+        setRelation(
+          resolveFriendRelation(
+            friendResult.value === "friend",
+            profileResult.value.private,
+            outgoingRequest.state,
+          ),
+        );
+      } else {
+        setRelation("error");
+      }
+      setProfileLoading(false);
+    });
     return () => {
       active = false;
     };
@@ -246,8 +243,11 @@ function FriendProfile(props: FriendProfileProps) {
                     variant="ghost"
                     onPress={() => {
                       setRelation("unknown");
-                      void getFriendStatus(id)
-                        .then((status) => {
+                      void Promise.all([
+                        getOtherUserProfile(id),
+                        getFriendStatus(id),
+                      ])
+                        .then(([, status]) => {
                           if (status === "forbidden") {
                             setRelation(status);
                           } else {
