@@ -1,0 +1,155 @@
+import React, { type ReactNode } from "react";
+import {
+  ScrollView,
+  StyleSheet,
+  TextInput,
+  Pressable,
+  View,
+  type KeyboardTypeOptions,
+  type TextInputProps,
+} from "react-native";
+import { useTheme } from "../../theme/ThemeProvider";
+import { AppText } from "../../components/AppText";
+
+export function AuthPage({
+  title,
+  children,
+}: {
+  title: string;
+  children: ReactNode;
+}) {
+  const theme = useTheme();
+  return (
+    <ScrollView
+      style={{ flex: 1, backgroundColor: theme.colors.background }}
+      contentContainerStyle={styles.page}
+      keyboardShouldPersistTaps="handled"
+      keyboardDismissMode="on-drag"
+    >
+      <AppText
+        variant="display"
+        color="title"
+        align="center"
+        accessibilityRole="header"
+        style={styles.wordmark}
+      >
+        Beer Passport
+      </AppText>
+      <View
+        style={[
+          styles.rule,
+          { backgroundColor: theme.colors.accentEarnedLine },
+        ]}
+      />
+      <AppText
+        variant="title"
+        color="title"
+        align="center"
+        accessibilityRole="header"
+        style={styles.title}
+      >
+        {title}
+      </AppText>
+      {children}
+    </ScrollView>
+  );
+}
+
+export function AuthField({
+  label,
+  error,
+  secureTextEntry,
+  keyboardType,
+  ...props
+}: TextInputProps & {
+  label: string;
+  error?: string;
+  keyboardType?: KeyboardTypeOptions;
+}) {
+  const theme = useTheme();
+  const [visible, setVisible] = React.useState(false);
+  return (
+    <View style={styles.field}>
+      <AppText
+        variant="bodySmall"
+        color="textPrimary"
+        weight="semibold"
+        style={styles.label}
+      >
+        {label}
+      </AppText>
+      <View
+        style={[
+          styles.inputWrap,
+          {
+            backgroundColor: theme.colors.surface,
+            borderColor: error ? theme.colors.danger : theme.colors.inputBorder,
+          },
+        ]}
+      >
+        <TextInput
+          {...props}
+          accessibilityLabel={label}
+          accessibilityHint={error}
+          style={[styles.input, { color: theme.colors.textPrimary }]}
+          placeholderTextColor={theme.colors.inputPlaceholder}
+          keyboardType={keyboardType}
+          secureTextEntry={secureTextEntry && !visible}
+          autoCapitalize={props.autoCapitalize ?? "none"}
+          autoCorrect={false}
+          returnKeyType={props.returnKeyType ?? "next"}
+          selectionColor={theme.colors.title}
+        />
+        {secureTextEntry && (
+          <Pressable
+            onPress={() => setVisible(!visible)}
+            accessibilityRole="button"
+            accessibilityLabel={`${visible ? "Hide" : "Show"} ${label.toLowerCase()}`}
+            accessibilityState={{ selected: visible }}
+          >
+            <AppText color="title" style={styles.toggle}>
+              {visible ? "Hide" : "Show"}
+            </AppText>
+          </Pressable>
+        )}
+      </View>
+      {error ? (
+        <AppText variant="bodySmall" color="danger" accessibilityRole="text">
+          {error}
+        </AppText>
+      ) : null}
+    </View>
+  );
+}
+
+export const authStyles = StyleSheet.create({
+  actions: { width: "100%", gap: 8, marginTop: 12 },
+  body: { width: "100%", maxWidth: 440, alignSelf: "center", gap: 12 },
+  link: { minHeight: 44, alignItems: "center", justifyContent: "center" },
+  notice: { padding: 12, borderRadius: 8 },
+});
+
+const styles = StyleSheet.create({
+  page: {
+    flexGrow: 1,
+    alignItems: "stretch",
+    justifyContent: "center",
+    paddingHorizontal: 24,
+    paddingVertical: 28,
+  },
+  wordmark: { fontFamily: "Fraunces", marginBottom: 10 },
+  rule: { width: 72, height: 1, alignSelf: "center", marginBottom: 18 },
+  title: { fontFamily: "Fraunces", marginBottom: 20 },
+  field: { gap: 6 },
+  label: { marginLeft: 2 },
+  inputWrap: {
+    minHeight: 50,
+    flexDirection: "row",
+    alignItems: "center",
+    borderWidth: 1,
+    borderRadius: 8,
+    paddingHorizontal: 12,
+  },
+  input: { flex: 1, minHeight: 48, paddingVertical: 10, fontSize: 16 },
+  toggle: { minWidth: 44, textAlign: "center", paddingVertical: 8 },
+});

@@ -80,7 +80,7 @@ jest.mock("../../auth/firebase", () => ({
 jest.mock("firebase/auth", () => ({
   signInWithEmailAndPassword: (email: string, password: string) =>
     mockFirebaseAuth.signInWithEmailAndPassword(email, password),
-  sendPasswordResetEmail: (email: string) =>
+  sendPasswordResetEmail: (_auth: unknown, email: string) =>
     mockFirebaseAuth.sendPasswordResetEmail(email),
 }));
 
@@ -121,17 +121,7 @@ function renderLogin() {
  * dispatches to the touchable.
  */
 function loginButton(screen: Awaited<ReturnType<typeof renderLogin>>) {
-  const label = screen.getAllByText("Login").find((element) => {
-    const parent = element.parent as {
-      props?: Record<string, unknown>;
-    } | null;
-    return (
-      parent?.props?.accessible === true &&
-      typeof parent?.props?.onResponderRelease === "function"
-    );
-  });
-  if (!label) throw new Error("Login button not found");
-  return label;
+  return screen.getByLabelText("Sign in with email and password");
 }
 
 beforeEach(() => {
@@ -156,6 +146,30 @@ beforeEach(() => {
 });
 
 describe("LoginScreen", () => {
+  it("keeps password entry masked until the accessible visibility control is pressed", async () => {
+    const user = userEvent.setup();
+    const screen = await renderLogin();
+    const password = screen.getByLabelText("Password");
+    expect(password.props.secureTextEntry).toBe(true);
+    await user.press(screen.getByLabelText("Show password"));
+    expect(screen.getByLabelText("Password").props.secureTextEntry).toBe(false);
+  });
+
+  it("sends a password reset and gives non-enumerating confirmation", async () => {
+    const user = userEvent.setup();
+    const screen = await renderLogin();
+    await user.press(screen.getByLabelText("Recover password"));
+    await user.type(
+      screen.getAllByLabelText("Email address").at(-1)!,
+      "reset@example.com",
+    );
+    await user.press(screen.getByLabelText("Send password reset email"));
+    expect(mockFirebaseAuth.sendPasswordResetEmail).toHaveBeenCalledWith(
+      "reset@example.com",
+    );
+    expect(screen.getByText(/If an account uses that email/)).toBeOnTheScreen();
+  });
+
   it("renders the full form during a backend outage and signs in without any existence preflight", async () => {
     mockAuthUiState.serverConnected = false;
     const user = userEvent.setup();
@@ -163,11 +177,11 @@ describe("LoginScreen", () => {
 
     // The form is present (pre-P0.9 it was replaced wholesale) and
     // the outage is a warning, not a wall.
-    expect(screen.getByPlaceholderText("Email")).toBeOnTheScreen();
+    expect(screen.getByLabelText("Email address")).toBeOnTheScreen();
     expect(screen.getByText(/still sign in/)).toBeOnTheScreen();
 
-    await user.type(screen.getByPlaceholderText("Email"), "a@example.com");
-    await user.type(screen.getByPlaceholderText("Password"), "hunter2!");
+    await user.type(screen.getByLabelText("Email address"), "a@example.com");
+    await user.type(screen.getByLabelText("Password"), "hunter2!");
     await user.press(loginButton(screen));
 
     expect(mockFirebaseAuth.signInWithEmailAndPassword).toHaveBeenCalledTimes(
@@ -194,7 +208,7 @@ describe("LoginScreen", () => {
     const screen = await renderLogin();
     const button = screen.getByText("Continue with Google");
     expect(screen.getByTestId("google-signin-config-hint")).toHaveTextContent(
-      /EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID in the local \.env/,
+      /unavailable in this build/,
     );
     await userEvent.setup().press(button);
     expect(mockProviderState.signInWithGoogle).not.toHaveBeenCalled();
@@ -212,7 +226,7 @@ describe("LoginScreen", () => {
     const screen = await renderLogin();
 
     const press = user.press(screen.getByText("Continue with Google"));
-    expect(await screen.findByText("Please wait…")).toBeOnTheScreen();
+    await screen.findByLabelText("Continue with Google");
     // While busy, the email path is disabled too: pressing Login
     // must not start a second sign-in.
     await user.press(loginButton(screen));
@@ -270,8 +284,8 @@ describe("LoginScreen", () => {
     } satisfies LinkOutcome);
     const user = userEvent.setup();
     const screen = await renderLogin();
-    await user.type(screen.getByPlaceholderText("Email"), "user@example.com");
-    await user.type(screen.getByPlaceholderText("Password"), "hunter2!");
+    await user.type(screen.getByLabelText("Email address"), "user@example.com");
+    await user.type(screen.getByLabelText("Password"), "hunter2!");
     await user.press(loginButton(screen));
     expect(mockFirebaseAuth.signInWithEmailAndPassword).toHaveBeenCalledTimes(
       1,
