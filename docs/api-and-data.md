@@ -241,8 +241,8 @@ read failures leave the save confirmation visible.
 | GET `/api/v1/discovery/search?q=&page=&page_size=`       | SearchScreen                                                          | Ranked results + pagination                              | **Client**                              |
 | GET `/api/v1/discovery/browse`                           | SearchScreen                                                          | Named browse shelves                                     | **Client**                              |
 | GET `/api/users`                                         | Requests.fetchAllUsers                                                | User[]                                                   | Legacy                                  |
-| GET `/api/users/:id`                                     | Requests.fetchUserById                                                | User                                                     | Legacy                                  |
-| GET `/api/userbyname/:userName`                          | Requests.fetchUserByUserName                                          | User                                                     | Legacy                                  |
+| GET `/api/users/:id`                                     | OtherUserScreen                                                       | `{ user_name }`                                          | Legacy                                  |
+| GET `/api/userbyname/:userName`                          | OtherUserScreen                                                       | `{ id, user_name, private }`                             | Legacy                                  |
 | GET `/api/userbyuid`                                     | HomeScreen.getUser (screen data); AuthContext profile load            | User (current)                                           | Legacy (screen); Client (profile, P0.4) |
 | POST `/api/users/`                                       | CreateNewAccount                                                      | Created user                                             | Legacy                                  |
 | PATCH `/api/users/email` `{email}`                       | Requests.updateEmailInDB                                              | User                                                     | Legacy                                  |
@@ -296,8 +296,19 @@ are preserved legacy behavior until their owning work package fixes them.
 - **D6 — Friend requests on private accounts are invisible in V1.**
   Since the server-side privacy work, `POST /api/friends/:user2` can
   return **202 with a follow-request row** instead of creating the pair.
-  Legacy `addFriend` discards the body and assumes success. Preserved
-  for now; the friends migration must surface the pending state.
+  The client checks the HTTP status and exposes this result as pending; it
+  does not mark the relationship accepted or request protected profile
+  sections. `GET /api/friends/:user2` returns confirmed friendships only, and
+  there is no authenticated outgoing-pending-request read. The only request
+  read is `GET /api/friends/requests`, which lists incoming requests for the
+  target account. A private target's empty friendship response therefore
+  cannot distinguish no request from an outgoing pending request. The client
+  keeps request/cancel outcomes in UID-scoped memory query state across
+  navigation, but that state is intentionally not persisted to device storage.
+  After an app restart, a private profile's request status is unknown again;
+  the user can repeat the idempotent POST to confirm or create a request.
+  `DELETE /api/friends/:user2` removes a confirmed pair or cancels the caller's
+  pending outgoing request, with its existing response unchanged.
 - **D7 — Overlapping read endpoints.** `/api/userbeers/:id` (list),
   `/api/triedbeers/:id`, and `/api/likedbeers/:id` overlap; the frontend
   uses all three in different places. No contract change proposed here.
@@ -332,6 +343,11 @@ are preserved legacy behavior until their owning work package fixes them.
   throw in its catch, so callers cannot distinguish failure from
   success. The client layer's typed errors replace this pattern as
   endpoints migrate.
+- **D13 — User-by-ID omits profile privacy.** `GET /api/users/:id` returns
+  only `user_name` on release/2.0. The authenticated
+  `GET /api/userbyname/:userName` returns `id`, `user_name`, and `private`.
+  OtherUserScreen resolves the ID through the existing username endpoint
+  before deriving relationship state or requesting protected profile sections.
 - **D12 — `GET /api/userbyuid` could not answer "no profile yet"
   (resolved in the P0.9 review, server-side).** The handler has a 404
   for a missing row, but the auth middleware rejected a verified

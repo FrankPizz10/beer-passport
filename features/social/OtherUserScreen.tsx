@@ -1,357 +1,444 @@
 import React, { useEffect, useState } from "react";
 import {
-  StyleSheet,
-  Text,
-  View,
-  TouchableOpacity,
+  ActivityIndicator,
+  Pressable,
   SafeAreaView,
   ScrollView,
-  Dimensions,
+  View,
 } from "react-native";
 import { useNavigation } from "@react-navigation/native";
-import { FriendProfileProps } from "../../app/navigationTypes";
-import { User } from "../../types/models";
-import {
-  addFriend,
-  fetchUserById,
-  removeFriend,
-} from "../../api/legacyRequests";
+import type { FriendProfileProps } from "../../app/navigationTypes";
+import { AppText } from "../../components/AppText";
+import { Button } from "../../components/Button";
+import { Card } from "../../components/Card";
+import { ContextualBackButton } from "../../components/ContextualBackButton";
+import { EarnedBadgeStamp } from "../../components/EarnedBadgeStamp";
+import { useTheme } from "../../theme/ThemeProvider";
+import { addFriend, removeFriend } from "../../api/legacyRequests";
+import { getFriendStatus, getOtherUserProfile } from "./api";
+import { canViewProfileSections, resolveFriendRelation } from "./relationship";
+import { useOutgoingRequestState } from "./relationshipHooks";
+import { isApiError } from "../../api/errors";
 import { useYourBeers } from "../library/useYourBeers";
 import { useYourBadges } from "../library/useYourBadges";
-import { config } from "../../Constants/env";
-import {
-  BackgroundColor,
-  MainButtonColor,
-  MainHighlightColor,
-} from "../../theme/colors";
-import { auth } from "../../auth/firebase";
-import { standardStyles } from "../../theme/styles";
-import Badge from "../../components/Badge";
-import SimpleCard from "../../components/SimpleCard";
 import { analytics } from "../../analytics";
+import type { User } from "../../types/models";
+import { SocialState } from "./SocialPrimitives";
 
-const OtherUserScreen = (props: FriendProfileProps) => (
-  <FriendProfile key={props.route.params.friend_id} {...props} />
-);
+type Relation =
+  "unknown" | "none" | "friend" | "pending" | "forbidden" | "error";
+type Section = "tried" | "favorites" | "badges";
 
-const FriendProfile = (props: FriendProfileProps) => {
+export default function OtherUserScreen(props: FriendProfileProps) {
+  return <FriendProfile key={props.route.params.friend_id} {...props} />;
+}
+
+function FriendProfile(props: FriendProfileProps) {
   const navigation = useNavigation<(typeof props)["navigation"]>();
-  const [user, setUser] = useState<User>({} as User);
-  const [triedPressed, setTriedPressed] = useState(true);
-  const [likedPressed, setLikedPressed] = useState(false);
-  const [badgesPressed, setBadgesPressed] = useState(false);
-  const [isFriend, setIsFriend] = useState(false);
-
-  const handleBeerPress = (beerId: number) => {
-    navigation.navigate("Beer", {
-      beer_id: beerId,
-    });
-  };
-
-  const handleBadgePress = (collectionId: number) => {
-    navigation.navigate("Collection", {
-      collection_id: collectionId,
-    });
-  };
-
-  const handleTriedPress = () => {
-    setTriedPressed(true);
-    setLikedPressed(false);
-    setBadgesPressed(false);
-  };
-
-  const handleLikedPress = () => {
-    setTriedPressed(false);
-    setLikedPressed(true);
-    setBadgesPressed(false);
-  };
-
-  const handleBadgesPress = () => {
-    setTriedPressed(false);
-    setLikedPressed(false);
-    setBadgesPressed(true);
-  };
+  const theme = useTheme();
+  const id = props.route.params.friend_id;
+  const [user, setUser] = useState<User | null>(null);
+  const [profileLoading, setProfileLoading] = useState(true);
+  const [profileError, setProfileError] = useState<
+    "private" | "unavailable" | null
+  >(null);
+  const [relation, setRelation] = useState<Relation>("unknown");
+  const outgoingRequest = useOutgoingRequestState(id);
+  const profileSectionsAllowed = canViewProfileSections(relation);
+  const [busy, setBusy] = useState(false);
+  const [section, setSection] = useState<Section>("tried");
+  const { triedQuery, likedQuery, triedBeers, likedBeers } = useYourBeers(id, {
+    tried: profileSectionsAllowed,
+    liked: profileSectionsAllowed,
+  });
+  const badgesQuery = useYourBadges(id, profileSectionsAllowed);
+  const [actionError, setActionError] = useState(false);
 
   useEffect(() => {
-    const getUserData = async () => {
-      const friendData = await fetchUserById(props.route.params.friend_id);
-      setUser(friendData);
-    };
-    const getFriendshipStatus = async () => {
-      const url = `${config.apiUrl}/api/friends/${props.route.params.friend_id}`;
-      const token = await auth.currentUser?.getIdToken();
-      const response = await fetch(url, {
-        headers: {
-          Authorization: "Bearer " + token,
-        },
-      });
-      const data = await response.json();
-      if (data.length > 0) {
-        setIsFriend(true);
+    let active = true;
+    void Promise.allSettled([
+      getOtherUserProfile(id),
+      getFriendStatus(id),
+    ]).then(([profileResult, friendResult]) => {
+      if (!active) return;
+      if (profileResult.status === "fulfilled") {
+        setUser(profileResult.value);
       } else {
-        setIsFriend(false);
+        setProfileError(
+          isApiError(profileResult.reason) &&
+            profileResult.reason.kind === "authorization"
+            ? "private"
+            : "unavailable",
+        );
       }
+      if (friendResult.status === "rejected") {
+        setRelation(
+          isApiError(friendResult.reason) &&
+            friendResult.reason.kind === "authorization"
+            ? "forbidden"
+            : "error",
+        );
+      } else if (friendResult.value === "forbidden") {
+        setRelation("forbidden");
+      } else if (profileResult.status === "fulfilled") {
+        setRelation(
+          resolveFriendRelation(
+            friendResult.value === "friend",
+            profileResult.value.private,
+            outgoingRequest.state,
+          ),
+        );
+      } else {
+        setRelation("error");
+      }
+      setProfileLoading(false);
+    });
+    return () => {
+      active = false;
     };
-    getUserData();
-    getFriendshipStatus();
-    // friend_id is a real dependency: navigating from one profile to
-    // another reuses this screen, and the data must refetch for the
-    // new user (previously the effect ran only on mount and a profile
-    // switch could show the previous user's data).
-  }, [props.route.params.friend_id]);
+  }, [id, outgoingRequest.state]);
 
-  const { triedBeers, likedBeers } = useYourBeers(props.route.params.friend_id);
-
-  const badgesQuery = useYourBadges(props.route.params.friend_id);
-  const badges = badgesQuery.data;
-
-  const handleAddFriend = async () => {
-    await addFriend(props.route.params.friend_id);
-    // P0.11: the request was sent (the await resolved). No params:
-    // never the friend's id, name, or profile.
-    analytics.log("friend_request_sent");
-    setIsFriend(true);
+  const changeFriend = async () => {
+    setBusy(true);
+    setActionError(false);
+    try {
+      if (relation === "friend" || relation === "pending") {
+        await removeFriend(id);
+        outgoingRequest.setState("none");
+        setRelation("none");
+      } else {
+        const result = await addFriend(id);
+        if (result.pending) outgoingRequest.setState("pending");
+        setRelation(result.pending ? "pending" : "friend");
+        analytics.log("friend_request_sent");
+      }
+    } catch {
+      setActionError(true);
+    } finally {
+      setBusy(false);
+    }
   };
-
-  const handleRemoveFriend = async () => {
-    await removeFriend(props.route.params.friend_id);
-    setIsFriend(false);
-  };
+  const beerRows = section === "tried" ? triedBeers : likedBeers;
+  const selectedQuery = section === "tried" ? triedQuery : likedQuery;
+  const earnedBadges = badgesQuery.isSuccess
+    ? badgesQuery.data.filter((item) => item.earned)
+    : undefined;
 
   return (
-    <SafeAreaView style={styles.root}>
-      <View style={styles.detailsContainer}>
-        <Text style={styles.friendName} maxFontSizeMultiplier={1.2}>
-          {user.user_name}
-        </Text>
-      </View>
-      {isFriend && (
-        <TouchableOpacity
-          onPress={handleRemoveFriend}
-          style={styles.friendButton}
-        >
-          <Text style={styles.friendButtonTitle} maxFontSizeMultiplier={1.2}>
-            Remove Friend
-          </Text>
-        </TouchableOpacity>
-      )}
-      {!isFriend && (
-        <TouchableOpacity onPress={handleAddFriend} style={styles.friendButton}>
-          <Text style={styles.friendButtonTitle} maxFontSizeMultiplier={1.2}>
-            Add Friend
-          </Text>
-        </TouchableOpacity>
-      )}
-      {isFriend && (
-        <>
-          <View style={styles.buttonContainer}>
-            <TouchableOpacity
+    <SafeAreaView style={{ flex: 1, backgroundColor: theme.colors.background }}>
+      <ScrollView
+        contentContainerStyle={{
+          paddingHorizontal: theme.spacing.xl,
+          paddingTop: theme.spacing.md,
+          paddingBottom: theme.spacing.xxxl,
+          gap: theme.spacing.lg,
+        }}
+      >
+        <ContextualBackButton
+          label="Back"
+          onPress={() => navigation.goBack()}
+        />
+        {profileLoading ? (
+          <SocialState title="Loading profile" loading />
+        ) : profileError || !user ? (
+          <SocialState
+            title={
+              profileError === "private"
+                ? "Profile private"
+                : "Profile unavailable"
+            }
+            detail={
+              profileError === "private"
+                ? "You do not have permission to view this profile."
+                : "This profile could not be loaded."
+            }
+            action={
+              <Button
+                label="Back to friends"
+                accessibilityLabel="Back to friends"
+                variant="ghost"
+                onPress={() => navigation.goBack()}
+              />
+            }
+          />
+        ) : (
+          <>
+            <Card
+              color="surface"
+              elevation="none"
+              radius="lg"
+              padding="xl"
               style={{
-                ...styles.button,
-                ...(triedPressed ? styles.clickedFilterButton : {}),
+                borderColor: theme.colors.borderMuted,
+                borderWidth: theme.borderWidths.thin,
+                gap: theme.spacing.md,
               }}
-              onPress={handleTriedPress}
             >
-              <Text
-                style={{
-                  ...styles.buttonText,
-                  ...(triedPressed ? styles.clickedButtonText : {}),
-                }}
-                maxFontSizeMultiplier={1.1}
+              <AppText
+                variant="display"
+                color="title"
+                accessibilityRole="header"
               >
-                Tried
-              </Text>
-            </TouchableOpacity>
-            <TouchableOpacity
-              style={{
-                ...styles.button,
-                ...(likedPressed ? styles.clickedFilterButton : {}),
-              }}
-              onPress={handleLikedPress}
-            >
-              <Text
-                style={{
-                  ...styles.buttonText,
-                  ...(likedPressed ? styles.clickedButtonText : {}),
-                }}
-                maxFontSizeMultiplier={1.1}
-              >
-                Liked
-              </Text>
-            </TouchableOpacity>
-            <TouchableOpacity
-              style={{
-                ...styles.button,
-                ...(badgesPressed ? styles.clickedFilterButton : {}),
-              }}
-              onPress={handleBadgesPress}
-            >
-              <Text
-                style={{
-                  ...styles.buttonText,
-                  ...(badgesPressed ? styles.clickedButtonText : {}),
-                }}
-                maxFontSizeMultiplier={1.1}
-              >
-                Badges
-              </Text>
-            </TouchableOpacity>
-          </View>
-          <ScrollView style={styles.scrollables}>
-            {triedPressed &&
-              triedBeers?.map((beer) => {
-                return (
-                  <SimpleCard
-                    key={beer.id}
-                    item={beer}
-                    handleCardPress={handleBeerPress}
+                {user.user_name}
+              </AppText>
+              {relation === "friend" ? (
+                <AppText variant="bodySmall" color="success">
+                  Friends
+                </AppText>
+              ) : relation === "pending" ? (
+                <AppText variant="bodySmall" color="textSecondary">
+                  Request pending
+                </AppText>
+              ) : null}
+              {relation === "friend" ? (
+                <Button
+                  label="Remove friend"
+                  variant="ghost"
+                  accessibilityLabel={`Remove ${user.user_name} as a friend`}
+                  onPress={() => void changeFriend()}
+                  disabled={busy}
+                />
+              ) : relation === "pending" ? (
+                <Button
+                  label="Cancel request"
+                  accessibilityLabel={`Cancel friend request to ${user.user_name}`}
+                  variant="ghost"
+                  onPress={() => void changeFriend()}
+                  disabled={busy}
+                />
+              ) : relation === "forbidden" ? (
+                <AppText variant="bodySmall" color="textSecondary">
+                  Access forbidden. You cannot view this profile.
+                </AppText>
+              ) : relation === "unknown" ? (
+                user.private ? (
+                  <>
+                    <AppText variant="bodySmall" color="textSecondary">
+                      The server does not expose outgoing request status.
+                      Sending again safely checks or creates the pending
+                      request.
+                    </AppText>
+                    <Button
+                      label="Send or check request"
+                      accessibilityLabel={`Send or check friend request to ${user.user_name}`}
+                      variant="highlight"
+                      onPress={() => void changeFriend()}
+                      disabled={busy}
+                    />
+                  </>
+                ) : (
+                  <ActivityIndicator
+                    color={theme.colors.highlight}
+                    accessibilityLabel="Checking relationship"
                   />
-                );
-              })}
-            {triedPressed && triedBeers?.length === 0 && (
-              <View style={standardStyles.basicCard}>
-                <Text
-                  style={standardStyles.basicCardText}
-                  maxFontSizeMultiplier={1.2}
+                )
+              ) : relation === "error" ? (
+                <>
+                  <AppText variant="bodySmall" color="textSecondary">
+                    Relationship status unavailable.
+                  </AppText>
+                  <Button
+                    label="Retry status"
+                    accessibilityLabel="Retry relationship status"
+                    variant="ghost"
+                    onPress={() => {
+                      setRelation("unknown");
+                      void Promise.all([
+                        getOtherUserProfile(id),
+                        getFriendStatus(id),
+                      ])
+                        .then(([, status]) => {
+                          if (status === "forbidden") {
+                            setRelation(status);
+                          } else {
+                            setRelation(
+                              resolveFriendRelation(
+                                status === "friend",
+                                user.private,
+                                outgoingRequest.state,
+                              ),
+                            );
+                          }
+                        })
+                        .catch(() => setRelation("error"));
+                    }}
+                  />
+                </>
+              ) : (
+                <Button
+                  label="Add friend"
+                  accessibilityLabel={`Add ${user.user_name} as a friend`}
+                  variant="highlight"
+                  onPress={() => void changeFriend()}
+                  disabled={busy}
+                />
+              )}
+              {actionError && (
+                <AppText variant="bodySmall" color="danger">
+                  That friend action could not be completed. Try again.
+                </AppText>
+              )}
+            </Card>
+            {profileSectionsAllowed && (
+              <>
+                <View
+                  accessibilityRole="tablist"
+                  accessibilityLabel="Public profile sections"
+                  style={{ flexDirection: "row", gap: theme.spacing.sm }}
                 >
-                  {user.user_name} has no tried beers yet!
-                </Text>
-              </View>
-            )}
-            {likedPressed &&
-              likedBeers?.map((beer) => {
-                return (
-                  <SimpleCard
-                    key={beer.id}
-                    item={beer}
-                    handleCardPress={handleBeerPress}
+                  {(
+                    [
+                      ["tried", "Tried"],
+                      ["favorites", "Favorites"],
+                      ["badges", "Badges"],
+                    ] as const
+                  ).map(([key, label]) => (
+                    <Pressable
+                      key={key}
+                      accessibilityRole="tab"
+                      accessibilityLabel={`${label} section`}
+                      accessibilityState={{ selected: section === key }}
+                      onPress={() => setSection(key)}
+                      style={{
+                        flex: 1,
+                        minHeight: 48,
+                        alignItems: "center",
+                        justifyContent: "center",
+                        borderRadius: theme.radii.md,
+                        backgroundColor:
+                          section === key
+                            ? theme.colors.highlight
+                            : theme.colors.surfaceMuted,
+                      }}
+                    >
+                      <AppText
+                        variant="bodySmall"
+                        weight="semibold"
+                        color={
+                          section === key ? "highlightText" : "textPrimary"
+                        }
+                      >
+                        {label}
+                      </AppText>
+                    </Pressable>
+                  ))}
+                </View>
+                {section === "badges" ? (
+                  badgesQuery.isPending ? (
+                    <SocialState title="Loading badges" loading />
+                  ) : badgesQuery.isError ? (
+                    <SocialState
+                      title={
+                        isApiError(badgesQuery.error) &&
+                        badgesQuery.error.kind === "authorization"
+                          ? "Badges private"
+                          : "Badges unavailable"
+                      }
+                      detail="Earned badges could not be shown."
+                      action={
+                        <Button
+                          label="Retry"
+                          accessibilityLabel="Retry loading badges"
+                          variant="highlight"
+                          onPress={() => void badgesQuery.refetch()}
+                        />
+                      }
+                    />
+                  ) : earnedBadges?.length ? (
+                    <View
+                      style={{
+                        flexDirection: "row",
+                        flexWrap: "wrap",
+                        gap: theme.spacing.sm,
+                      }}
+                    >
+                      {earnedBadges.map((badge) => (
+                        <EarnedBadgeStamp
+                          key={badge.id}
+                          name={badge.collection.name}
+                          onPress={() =>
+                            navigation.navigate("Collection", {
+                              collection_id: badge.collection.id,
+                            })
+                          }
+                        />
+                      ))}
+                    </View>
+                  ) : (
+                    <SocialState
+                      title="No earned badges yet"
+                      detail="Earned collection badges will appear here."
+                    />
+                  )
+                ) : selectedQuery.isPending ? (
+                  <SocialState
+                    title={
+                      section === "tried"
+                        ? "Loading tried beers"
+                        : "Loading favorites"
+                    }
+                    loading
                   />
-                );
-              })}
-            {likedPressed && likedBeers?.length === 0 && (
-              <View style={standardStyles.basicCard}>
-                <Text
-                  style={standardStyles.basicCardText}
-                  maxFontSizeMultiplier={1.2}
-                >
-                  {user.user_name} has no liked beers yet!
-                </Text>
-              </View>
-            )}
-            {badgesPressed &&
-              badges &&
-              badges?.map((badge) => {
-                return (
-                  <Badge
-                    key={badge.id}
-                    badge={badge}
-                    handleBadgePress={handleBadgePress}
+                ) : selectedQuery.isError ? (
+                  <SocialState
+                    title={
+                      isApiError(selectedQuery.error) &&
+                      selectedQuery.error.kind === "authorization"
+                        ? "Passport private"
+                        : section === "tried"
+                          ? "Tried beers unavailable"
+                          : "Favorites unavailable"
+                    }
+                    detail="This section could not be loaded."
+                    action={
+                      <Button
+                        label="Retry"
+                        accessibilityLabel="Retry loading profile section"
+                        variant="highlight"
+                        onPress={() => void selectedQuery.refetch()}
+                      />
+                    }
                   />
-                );
-              })}
-            {badgesPressed && badges?.length === 0 && (
-              <View style={styles.badge}>
-                <Text style={styles.badgeTitle} maxFontSizeMultiplier={1.2}>
-                  No badges yet!
-                </Text>
-              </View>
+                ) : beerRows?.length ? (
+                  <View style={{ gap: theme.spacing.sm }}>
+                    {beerRows.map((beer) => (
+                      <Pressable
+                        key={beer.id}
+                        accessibilityRole="button"
+                        onPress={() =>
+                          navigation.navigate("Beer", { beer_id: beer.id })
+                        }
+                      >
+                        <Card
+                          color="surface"
+                          elevation="none"
+                          radius="md"
+                          padding="md"
+                          style={{
+                            borderColor: theme.colors.borderMuted,
+                            borderWidth: theme.borderWidths.thin,
+                          }}
+                        >
+                          <AppText weight="semibold">{beer.name}</AppText>
+                        </Card>
+                      </Pressable>
+                    ))}
+                  </View>
+                ) : (
+                  <SocialState
+                    title={
+                      section === "tried"
+                        ? "No tried beers yet"
+                        : "No favorites yet"
+                    }
+                    detail="There is nothing in this section yet."
+                  />
+                )}
+              </>
             )}
-          </ScrollView>
-        </>
-      )}
+          </>
+        )}
+      </ScrollView>
     </SafeAreaView>
   );
-};
-
-const styles = StyleSheet.create({
-  root: {
-    flex: 1,
-    backgroundColor: BackgroundColor,
-    alignItems: "center",
-  },
-  detailsContainer: {
-    alignItems: "center",
-    justifyContent: "center",
-    padding: 10,
-    marginTop: 5,
-  },
-  friendName: {
-    fontSize: Dimensions.get("window").width / 10,
-    fontWeight: "bold",
-  },
-  friendButton: {
-    alignItems: "center",
-    backgroundColor: MainHighlightColor,
-    borderRadius: 5,
-    padding: 10,
-    width: Dimensions.get("window").width - 80,
-    margin: 10,
-    shadowColor: "black",
-    shadowOpacity: 0.5,
-    shadowRadius: 5,
-    shadowOffset: {
-      width: 1,
-      height: 1,
-    },
-  },
-  friendButtonTitle: {
-    fontSize: Dimensions.get("window").width / 18,
-    fontWeight: "bold",
-    textAlign: "center",
-    color: "white",
-  },
-  buttonContainer: {
-    flexDirection: "row",
-    justifyContent: "space-around",
-    padding: 10,
-    width: "100%",
-  },
-  button: {
-    padding: 10,
-    marginTop: 10,
-    marginBottom: 5,
-    borderRadius: 5,
-    borderWidth: 1,
-    shadowColor: "black",
-    shadowOpacity: 0.5,
-    shadowRadius: 5,
-    width: "27%",
-    height: 50,
-    shadowOffset: {
-      width: 1,
-      height: 1,
-    },
-    justifyContent: "center",
-  },
-  badgeTitle: {
-    fontSize: Dimensions.get("window").width / 18,
-    fontWeight: "bold",
-    justifyContent: "center",
-    marginBottom: 10,
-  },
-  badge: {
-    alignItems: "center",
-    justifyContent: "center",
-    backgroundColor: MainButtonColor,
-    borderRadius: 12,
-    margin: 10,
-    height: 150,
-  },
-  scrollables: {
-    width: "95%",
-  },
-  buttonText: {
-    fontSize: Dimensions.get("window").width * 0.05,
-    textAlign: "center",
-    color: "black",
-  },
-  clickedButtonText: {
-    color: "white",
-    fontWeight: "bold",
-  },
-  clickedFilterButton: {
-    backgroundColor: MainHighlightColor,
-  },
-});
-
-export default OtherUserScreen;
+}

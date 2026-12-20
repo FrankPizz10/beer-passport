@@ -25,6 +25,8 @@ import {
   BasicBrewery,
 } from "../types/models";
 import { auth } from "../auth/firebase";
+import { ApiError } from "./errors";
+import { friendRequestResult } from "./socialContract";
 
 export const fetchAllBeers = async (): Promise<BasicBeer[]> => {
   const url = `${config.apiUrl}/api/beers/basic`;
@@ -207,6 +209,17 @@ export const fetchFriends = async (): Promise<Friend[]> => {
       Authorization: "Bearer " + token,
     },
   });
+  if (!response.ok) {
+    throw new ApiError(
+      response.status === 403
+        ? "authorization"
+        : response.status >= 500
+          ? "server"
+          : "unexpected",
+      "Friends could not be loaded.",
+      { status: response.status },
+    );
+  }
   const friends = await response.json();
   return friends;
 };
@@ -220,11 +233,24 @@ export const fetchAllUsers = async (): Promise<User[]> => {
       Authorization: "Bearer " + token,
     },
   });
+  if (!response.ok) {
+    throw new ApiError(
+      response.status === 403
+        ? "authorization"
+        : response.status >= 500
+          ? "server"
+          : "unexpected",
+      "People could not be loaded.",
+      { status: response.status },
+    );
+  }
   const users = await response.json();
   return users;
 };
 
-export const addFriend = async (user2: number): Promise<void> => {
+export const addFriend = async (
+  user2: number,
+): Promise<{ pending: boolean }> => {
   const url = `${config.apiUrl}/api/friends/${user2}`;
   const token = await auth.currentUser?.getIdToken();
   const response = await fetch(url, {
@@ -235,18 +261,35 @@ export const addFriend = async (user2: number): Promise<void> => {
     },
   });
   await response.json();
+  if (!response.ok && response.status !== 202) {
+    throw new Error("Friend request could not be sent.");
+  }
+  // HTTP 202 is the existing private-account follow-request contract.
+  // Do not treat it as an accepted friendship.
+  return { pending: friendRequestResult(response.status) === "pending" };
 };
 
 export const removeFriend = async (user2: number): Promise<void> => {
   const url = `${config.apiUrl}/api/friends/${user2}`;
   const token = await auth.currentUser?.getIdToken();
-  await fetch(url, {
+  const response = await fetch(url, {
     method: "DELETE",
     headers: {
       "Content-Type": "application/json",
       Authorization: "Bearer " + token,
     },
   });
+  if (!response.ok) {
+    throw new ApiError(
+      response.status === 403
+        ? "authorization"
+        : response.status >= 500
+          ? "server"
+          : "unexpected",
+      "Friend could not be removed.",
+      { status: response.status },
+    );
+  }
 };
 
 export const fetchUserById = async (userId: number): Promise<User> => {
@@ -258,7 +301,28 @@ export const fetchUserById = async (userId: number): Promise<User> => {
       Authorization: "Bearer " + token,
     },
   });
+  if (!response.ok) {
+    const kind =
+      response.status === 403
+        ? "authorization"
+        : response.status === 404
+          ? "notFound"
+          : response.status >= 500
+            ? "server"
+            : "unexpected";
+    throw new ApiError(kind, "Profile could not be loaded.", {
+      status: response.status,
+    });
+  }
   const user = await response.json();
+  if (
+    !user ||
+    typeof user.id !== "number" ||
+    typeof user.user_name !== "string" ||
+    typeof user.private !== "boolean"
+  ) {
+    throw new ApiError("validation", "Profile response was incomplete.");
+  }
   return user;
 };
 
