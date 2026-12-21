@@ -21,10 +21,15 @@ EXPO_PUBLIC_API_URL=https://api.beer-passport.com
 EXPO_PUBLIC_FIREBASE_EMULATOR=http://example.com:9099
 EXPO_PUBLIC_PROJECT_ID=beerpassport-b31d8
 EOF
+REAL_BASH="$(command -v bash)"
 REAL_NODE="$(command -v node)"
 REAL_GIT="$(command -v git)"
 REAL_FIND="$(command -v find)"
 REAL_CMP="$(command -v cmp)"
+cat > "$TMP/bin/bash" <<EOF
+#!/bin/bash
+if [[ "\${1:-}" == scripts/ios-dependency-preflight.sh && "\${2:-}" == signature ]]; then echo fixture-native-signature; else exec "$REAL_BASH" "\$@"; fi
+EOF
 cat > "$TMP/bin/node" <<EOF
 #!/usr/bin/env bash
 if [[ "\${1:-}" == --version ]]; then echo "\${DOCTOR_NODE_VERSION:-v24.22.1}"; else exec "$REAL_NODE" "\$@"; fi
