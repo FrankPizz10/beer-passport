@@ -478,7 +478,7 @@ else
     if [[ "$(curl --silent --max-time 1 http://127.0.0.1:8081/status 2>/dev/null || true)" == packager-status:running ]]; then
       METRO_PID="$(metro_listener_pid)"
       if [[ "$METRO_PID" =~ ^[0-9]+$ ]]; then
-        metro_record "$METRO_PID" "$METRO_MODE" "$METRO_ACCOUNT" "$METRO_ROOT" "$METRO_FINGERPRINT"
+        metro_record "$METRO_PID" "$METRO_MODE" "$METRO_ACCOUNT" "$METRO_ROOT" "$METRO_FINGERPRINT" "$METRO_LAUNCH_PID"
         METRO_READY=true
         break
       fi

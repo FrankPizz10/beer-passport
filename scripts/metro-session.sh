@@ -17,6 +17,18 @@ metro_process_identity() {
   ps -p "$1" -o lstart= 2>/dev/null | sed 's/^[[:space:]]*//;s/[[:space:]]\+/ /g'
 }
 
+metro_process_is_descendant() {
+  local process_pid="$1" launcher_pid="$2" parent_pid depth=0
+  while [[ "$process_pid" =~ ^[0-9]+$ && "$depth" -lt 64 ]]; do
+    [[ "$process_pid" == "$launcher_pid" ]] && return 0
+    parent_pid="$(ps -p "$process_pid" -o ppid= 2>/dev/null | tr -d '[:space:]')"
+    [[ "$parent_pid" =~ ^[0-9]+$ && "$parent_pid" != "$process_pid" && "$parent_pid" != 1 ]] || return 1
+    process_pid="$parent_pid"
+    depth=$((depth + 1))
+  done
+  return 1
+}
+
 metro_listener_pid() {
   local output status
   output="$(lsof -nP -t -iTCP:8081 -sTCP:LISTEN 2>&1)"; status=$?
@@ -63,9 +75,13 @@ metro_admit() {
 }
 
 metro_record() {
-  local pid="$1" mode="$2" account="$3" root="$4" fingerprint="$5" identity temp
+  local pid="$1" mode="$2" account="$3" root="$4" fingerprint="$5" launcher_pid="$6" identity temp
   identity="$(metro_process_identity "$pid")"
   [[ -n "$identity" ]] || { echo "Metro started but its process identity could not be recorded." >&2; return 1; }
+  if ! metro_process_is_descendant "$pid" "$launcher_pid" || [[ "$(metro_process_identity "$pid")" != "$identity" ]] || [[ "$(metro_listener_pid)" != "$pid" ]] || [[ "$(curl --silent --max-time 2 http://127.0.0.1:8081/status 2>/dev/null || true)" != packager-status:running ]]; then
+    echo "Port 8081 became healthy, but its listener PID $pid is not the Expo process or a verified child of launcher PID $launcher_pid; it was left running." >&2
+    return 1
+  fi
   mkdir -p "$(dirname "$METRO_SESSION_FILE")"
   temp="${METRO_SESSION_FILE}.tmp.$$"
   METRO_PID="$pid" METRO_MODE="$mode" METRO_ACCOUNT="$account" METRO_ROOT="$root" METRO_FINGERPRINT="$fingerprint" METRO_IDENTITY="$identity" node -e '

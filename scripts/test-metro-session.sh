@@ -19,7 +19,20 @@ EOF
 cat > "$TMP/bin/ps" <<'EOF'
 #!/usr/bin/env bash
 [[ "${METRO_FIXTURE:-healthy}" == stale ]] && exit 1
-echo 'Mon Jun 22 10:11:12 2026'
+case "$*" in
+  *lstart*) echo 'Mon Jun 22 10:11:12 2026' ;;
+  *ppid*)
+    case "${METRO_FIXTURE:-healthy}:$(echo "$*" | sed -E 's/.*-p ([0-9]+).*/\1/')" in
+      competing:4567) echo 9000 ;;
+      competing:9000) echo 1 ;;
+      grandchild:4567) echo 4568 ;;
+      grandchild:4568) echo 1000 ;;
+      *:4567) echo 1000 ;;
+      *) echo 1 ;;
+    esac
+    ;;
+  *) exit 1 ;;
+esac
 EOF
 cat > "$TMP/bin/curl" <<'EOF'
 #!/usr/bin/env bash
@@ -31,10 +44,20 @@ source scripts/metro-session.sh
 fingerprint="$(EXPO_PUBLIC_API_URL=http://localhost:3000 EXPO_PUBLIC_PROJECT_ID=beerpassport-b31d8 metro_config_fingerprint)"
 [[ "$fingerprint" =~ ^[a-f0-9]{64}$ ]]
 ! grep -q 'localhost\|beerpassport-b31d8' <<< "$fingerprint"
-METRO_FIXTURE=healthy metro_record 4567 normal '' "$PWD" "$fingerprint"
+METRO_FIXTURE=healthy metro_record 4567 normal '' "$PWD" "$fingerprint" 1000
 [[ "$(node -e 'process.stdout.write((require("node:fs").statSync(process.argv[1]).mode & 0o777).toString(8))' "$METRO_SESSION_FILE")" == 600 ]]
 METRO_FIXTURE=healthy metro_admit normal '' "$PWD" "$fingerprint"
 [[ "$METRO_ADMITTED_PID" == 4567 ]]
+METRO_FIXTURE=grandchild metro_process_is_descendant 4567 1000
+
+rm "$METRO_SESSION_FILE"
+competing_status=0
+METRO_FIXTURE=competing metro_record 4567 normal '' "$PWD" "$fingerprint" 1000 >"$TMP/competing.log" 2>&1 || competing_status=$?
+[[ "$competing_status" != 0 ]]
+grep -q 'not the Expo process or a verified child' "$TMP/competing.log"
+[[ ! -e "$METRO_SESSION_FILE" ]]
+[[ "$(METRO_FIXTURE=competing metro_listener_pid)" == 4567 ]]
+METRO_FIXTURE=healthy metro_record 4567 normal '' "$PWD" "$fingerprint" 1000
 
 expect_reject() {
   local fixture="$1" mode="$2" account="$3" expected="$4"
@@ -45,7 +68,7 @@ expect_reject() {
 }
 expect_reject healthy test alex 'mode, or account does not match'
 expect_reject healthy test jamie 'mode, or account does not match'
-METRO_FIXTURE=healthy metro_record 4567 test alex "$PWD" "$fingerprint"
+METRO_FIXTURE=healthy metro_record 4567 test alex "$PWD" "$fingerprint" 1000
 expect_reject healthy normal '' 'mode, or account does not match'
 expect_reject healthy test jamie 'mode, or account does not match'
 expect_reject foreign normal '' 'foreign, stale, or unhealthy'

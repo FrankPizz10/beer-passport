@@ -47,8 +47,9 @@ Jest tests and are not being ported to Jest; the two systems coexist
 existing Metro listener before dependency synchronization, service
 startup, fixture seeding, simulator boot, or native build. Reuse
 requires a healthy listener with a matching checkout, PID start
-identity, launcher-owned SHA-256 config fingerprint, mode, and (for
-seeded test mode) account alias. The private record lives under the
+identity, verified Expo-parent process relationship at record time, a
+launcher-owned SHA-256 config fingerprint, mode, and (for seeded test
+mode) account alias. The private record lives under the
 ignored `.expo/` directory. A foreign, stale, unrecorded, or mismatched
 listener is left running and blocks launch with a next action. The
 iOS doctor reports the recorded mode only when the record still matches
