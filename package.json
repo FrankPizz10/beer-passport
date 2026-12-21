@@ -73,13 +73,15 @@
     "format:write": "prettier --write \"**/*.{ts,tsx,js,mjs,json,md,yml,yaml}\"",
     "test:config": "node scripts/test-config.mjs",
     "test:jest": "jest",
-    "test": "npm run test:config && npm run test:api && npm run test:gate && npm run test:auth && npm run test:links && npm run test:monitoring && npm run test:analytics && npm run test:jest",
+    "test": "npm run test:config && npm run test:api && npm run test:gate && npm run test:auth && npm run test:links && npm run test:monitoring && npm run test:analytics && npm run test:metro && npm run test:simulator-selection && npm run test:jest",
     "test:api": "node scripts/test-api.mjs",
     "test:auth": "node scripts/test-auth.mjs",
     "test:gate": "node scripts/test-gate.mjs",
     "test:links": "node scripts/test-links.mjs",
     "test:monitoring": "node scripts/test-monitoring.mjs",
     "test:analytics": "node scripts/test-analytics.mjs",
+    "test:metro": "bash scripts/test-metro-session.sh",
+    "test:simulator-selection": "bash scripts/test-ios-simulator-selection.sh",
     "ios:doctor": "bash scripts/ios-doctor.sh"
   },
   "private": true

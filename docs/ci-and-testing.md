@@ -24,20 +24,42 @@ npx expo export --platform android   # bundle smoke
 `npm test` chains the individual suites. Each suite also runs on its
 own:
 
-| Suite            | Command                   | What it covers                                                                                                                   |
-| ---------------- | ------------------------- | -------------------------------------------------------------------------------------------------------------------------------- |
-| Config scenarios | `npm run test:config`     | Env/build configuration validation (node, `scripts/`)                                                                            |
-| API scenarios    | `npm run test:api`        | Typed API client + query layer against a mock transport                                                                          |
-| Gate scenarios   | `npm run test:gate`       | Version-gate policy against fake Remote Config sources                                                                           |
-| Auth scenarios   | `npm run test:auth`       | Auth lifecycle, provider sign-in/linking, provisioning, account deletion, mocked Firebase                                        |
-| Links scenarios  | `npm run test:links`      | Deep-link pipeline + association-file config                                                                                     |
-| Jest render      | `npm run test:jest`       | jest-expo + React Native Testing Library render tests                                                                            |
-| Monitoring       | `npm run test:monitoring` | P0.6 scrubbing, classification, recovery, boundaries, telemetry                                                                  |
-| Analytics        | `npm run test:analytics`  | P0.11 closed taxonomy, parameter scrubbing, disabled/no-op behavior, screen dedupe, enabled policy, native-transport degradation |
+| Suite            | Command                            | What it covers                                                                                                                   |
+| ---------------- | ---------------------------------- | -------------------------------------------------------------------------------------------------------------------------------- |
+| Config scenarios | `npm run test:config`              | Env/build configuration validation (node, `scripts/`)                                                                            |
+| API scenarios    | `npm run test:api`                 | Typed API client + query layer against a mock transport                                                                          |
+| Gate scenarios   | `npm run test:gate`                | Version-gate policy against fake Remote Config sources                                                                           |
+| Auth scenarios   | `npm run test:auth`                | Auth lifecycle, provider sign-in/linking, provisioning, account deletion, mocked Firebase                                        |
+| Links scenarios  | `npm run test:links`               | Deep-link pipeline + association-file config                                                                                     |
+| Jest render      | `npm run test:jest`                | jest-expo + React Native Testing Library render tests                                                                            |
+| Monitoring       | `npm run test:monitoring`          | P0.6 scrubbing, classification, recovery, boundaries, telemetry                                                                  |
+| Analytics        | `npm run test:analytics`           | P0.11 closed taxonomy, parameter scrubbing, disabled/no-op behavior, screen dedupe, enabled policy, native-transport degradation |
+| Metro ownership  | `npm run test:metro`               | iOS launcher Metro ownership, process identity, checkout, config fingerprint, mode/account, stale and foreign listeners          |
+| Simulator choice | `npm run test:simulator-selection` | Duplicate names, booted-first preference, explicit selection, and fallback behavior shared by doctor and launcher                |
 
-The seven `scripts/test-*.mjs` suites are plain-node scenario suites.
-They are not Jest tests and are not being ported to Jest; the two
-systems coexist (see "Jest conventions").
+The `scripts/test-*.mjs` suites are plain-node scenario suites. The
+Metro ownership and simulator selection suites are shell fixture tests.
+These checks are not Jest tests and are not being ported to Jest; the
+two systems coexist (see "Jest conventions").
+
+## iOS simulator launcher reuse
+
+`npm run ios:simulator` and `npm run ios:simulator:test` admit an
+existing Metro listener before dependency synchronization, service
+startup, fixture seeding, simulator boot, or native build. Reuse
+requires a healthy listener with a matching checkout, PID start
+identity, verified Expo-parent process relationship at record time, a
+launcher-owned SHA-256 config fingerprint, mode, and (for seeded test
+mode) account alias. The private record lives under the
+ignored `.expo/` directory. A foreign, stale, unrecorded, or mismatched
+listener is left running and blocks launch with a next action. The
+The iOS doctor reports the recorded mode only when the record matches
+the live process and current ignored local config; it never reads the
+process environment. Only a validated test-mode record can report
+authenticated reuse readiness. The doctor and launcher use the same
+booted-first simulator selector, with fallback only when no explicit
+simulator name was requested. Matching warm launches keep Metro and
+retain the existing native build signature path.
 
 ## CI job map (`.github/workflows/ci.yml`)
 

@@ -2,6 +2,8 @@
 set -uo pipefail
 
 cd "$(dirname "$0")/.."
+source scripts/metro-session.sh
+source scripts/ios-simulator-selection.sh
 SHELL_NODE_BEFORE="$(node --version 2>/dev/null || echo unavailable)"
 SHELL_NPM_BEFORE="$(npm --version 2>/dev/null || echo unavailable)"
 PIN_FOR_PATH="$(tr -d '[:space:]' < .nvmrc 2>/dev/null || true)"
@@ -19,6 +21,7 @@ fi
 CHECKS='[]'
 FAILURES=0
 ENV_FAILURES=0
+METRO_AUTHENTICATED_READY=false
 add_check() {
   local name="$1" status="$2" detail="$3" action="${4:-}"
   if [[ "$status" != ok ]]; then
@@ -179,11 +182,10 @@ fi
 if ! command -v lsof >/dev/null 2>&1; then
   add_check metro missing "lsof is not installed; Metro ownership cannot be checked" "Install the macOS command line tools."
 else
-  METRO_LISTENERS="$(lsof -nP -t -iTCP:8081 -sTCP:LISTEN 2>&1)"; LSOF_STATUS=$?
-  METRO_PID="$(head -1 <<< "$METRO_LISTENERS")"
-  if [[ "$LSOF_STATUS" != 0 && ( "$METRO_LISTENERS" == *"Permission denied"* || "$METRO_LISTENERS" == *"Operation not permitted"* ) ]]; then add_check metro denied "permission denied while checking the Metro listener" "Check process inspection permissions."
-  elif [[ -z "$METRO_PID" && -z "$METRO_LISTENERS" ]]; then add_check metro stopped "no Metro listener on port 8081" "Start Metro from this checkout when ready."
-  elif [[ -z "$METRO_PID" ]]; then add_check metro unknown "Metro listener state could not be established" "Check Metro listener access and rerun."
+  METRO_PID="$(metro_listener_pid)"
+  if [[ "$METRO_PID" == denied ]]; then add_check metro denied "permission denied while checking the Metro listener" "Check process inspection permissions."
+  elif [[ "$METRO_PID" == stopped ]]; then add_check metro stopped "no Metro listener on port 8081" "Start Metro from this checkout when ready."
+  elif [[ "$METRO_PID" == unknown ]]; then add_check metro unknown "Metro listener count or state could not be established" "Check Metro listener access and rerun."
   else
     METRO_CWD_OUTPUT="$(lsof -a -p "$METRO_PID" -d cwd -Fn 2>&1)"; METRO_CWD_STATUS=$?
     if [[ "$METRO_CWD_STATUS" != 0 && ( "$METRO_CWD_OUTPUT" == *"Permission denied"* || "$METRO_CWD_OUTPUT" == *"Operation not permitted"* ) ]]; then
@@ -196,7 +198,18 @@ else
     elif [[ "$METRO_HEALTH" != packager-status:running ]]; then add_check metro unhealthy "listener is from this checkout but Metro status is unhealthy" "Inspect the existing Metro process before reuse."
     else
       add_check metro ok "healthy Metro from this checkout"
-      add_check metro_mode unknown "Metro auth mode cannot be established without reading its full process environment" "Confirm Metro mode before authenticated simulator reuse."
+      METRO_SESSION_FILE="${BEERPASSPORT_METRO_SESSION_FILE:-$ROOT/.expo/ios-simulator-metro.json}"
+      METRO_IDENTITY="$(ps -p "$METRO_PID" -o lstart= 2>/dev/null | sed 's/^[[:space:]]*//;s/[[:space:]]\+/ /g')"
+      METRO_RECORD="$(METRO_SESSION_FILE="$METRO_SESSION_FILE" node -e 'try{process.stdout.write(JSON.stringify(require(process.env.METRO_SESSION_FILE)))}catch{process.exit(1)}' 2>/dev/null || true)"
+      METRO_MODE_ACCOUNT="$(METRO_RECORD="$METRO_RECORD" node -e 'try{const r=JSON.parse(process.env.METRO_RECORD);process.stdout.write(`${r.mode}\t${r.account}`)}catch{process.exit(1)}' 2>/dev/null || true)"
+      IFS=$'\t' read -r METRO_RECORD_MODE METRO_RECORD_ACCOUNT <<< "$METRO_MODE_ACCOUNT"
+      METRO_EXPECTED_FINGERPRINT=""
+      if [[ -n "$METRO_RECORD_MODE" && -f "$ENV_FILE" ]]; then METRO_EXPECTED_FINGERPRINT="$(metro_config_fingerprint_from_file "$ENV_FILE" "$METRO_RECORD_MODE" "$METRO_RECORD_ACCOUNT" 2>/dev/null || true)"; fi
+      if [[ -n "$METRO_RECORD" && -n "$METRO_EXPECTED_FINGERPRINT" ]] && metro_record_matches "$METRO_RECORD" "$METRO_PID" "$METRO_IDENTITY" "$ROOT" "$METRO_EXPECTED_FINGERPRINT" "$METRO_RECORD_MODE" "$METRO_RECORD_ACCOUNT"; then
+        METRO_MODE_LABEL="$METRO_RECORD_MODE${METRO_RECORD_ACCOUNT:+ ($METRO_RECORD_ACCOUNT)}"
+        [[ "$METRO_RECORD_MODE" != test ]] || METRO_AUTHENTICATED_READY=true
+        add_check metro_mode ok "launcher ownership record matches current local config and live process; mode $METRO_MODE_LABEL"
+      else add_check metro_mode unknown "Metro mode/config ownership cannot be verified from a matching launcher record" "Stop Metro and relaunch with the intended simulator command."; fi
     fi
   fi
 fi
@@ -225,8 +238,10 @@ else
     if [[ "$SIM_ERROR_STATE" == unknown && "$SIM_LIST" == *"runtime"* && ( "$SIM_LIST" == *"not available"* || "$SIM_LIST" == *"not installed"* ) ]]; then SIM_ERROR_STATE=missing; fi
     add_check simulator "$SIM_ERROR_STATE" "CoreSimulator device inventory is $SIM_ERROR_STATE" "Check Xcode runtime installation and simulator access."
   else
-    SIM="$(SIM_LIST="$SIM_LIST" node -e 'try{const a=Object.values(JSON.parse(process.env.SIM_LIST).devices).flat();const d=a.find(x=>x.name===(process.env.IOS_SIMULATOR_NAME||"iPhone 18 Pro Max"))||a.find(x=>x.name.startsWith("iPhone"));if(d)process.stdout.write(`${d.udid}\t${d.state}`);else process.stdout.write("__NO_DEVICE__")}catch{process.stdout.write("__INVALID_JSON__")}')"
-    SIM_ID="${SIM%%$'\t'*}"; SIM_STATE="${SIM#*$'\t'}"
+    SIMULATOR_NAME="${IOS_SIMULATOR_NAME:-iPhone 18 Pro Max}"
+    SIMULATOR_EXPLICIT="${IOS_SIMULATOR_NAME:+true}"
+    SIM="$(select_ios_simulator "$SIM_LIST" "$SIMULATOR_NAME" "$SIMULATOR_EXPLICIT")"
+    IFS=$'\t' read -r SIM_ID SIM_STATE SIM_DEVICE_NAME <<< "$SIM"
     if [[ "$SIM" == __INVALID_JSON__ ]]; then add_check simulator unknown "CoreSimulator returned an unreadable device inventory" "Check CoreSimulator access and rerun."
     elif [[ "$SIM" == __NO_DEVICE__ || -z "$SIM_ID" ]]; then add_check simulator missing "no available iPhone simulator found" "Install an iOS runtime and an iPhone simulator in Xcode."
     elif [[ "$SIM_STATE" != Booted ]]; then add_check simulator stopped "selected iPhone simulator is not booted" "Boot the selected simulator when ready to test."
@@ -265,7 +280,7 @@ else
 fi
 
 if [[ "$JSON" == true ]]; then
-  ROOT="$ROOT" BRANCH="$BRANCH" REV="$REV" BASE="$BASE" FAILURES="$FAILURES" ENV_FAILURES="$ENV_FAILURES" CHECKS="$CHECKS" node -e 'console.log(JSON.stringify({checkout:process.env.ROOT,branch:process.env.BRANCH,revision:process.env.REV,expectedBase:process.env.BASE,checks:JSON.parse(process.env.CHECKS),environmentReady:Number(process.env.ENV_FAILURES)===0,safeToReuse:Number(process.env.FAILURES)===0,authenticatedReuseReady:Number(process.env.FAILURES)===0&&JSON.parse(process.env.CHECKS).find(c=>c.name==="metro_mode")?.status==="ok"},null,2))'
+  ROOT="$ROOT" BRANCH="$BRANCH" REV="$REV" BASE="$BASE" FAILURES="$FAILURES" ENV_FAILURES="$ENV_FAILURES" CHECKS="$CHECKS" METRO_AUTHENTICATED_READY="$METRO_AUTHENTICATED_READY" node -e 'console.log(JSON.stringify({checkout:process.env.ROOT,branch:process.env.BRANCH,revision:process.env.REV,expectedBase:process.env.BASE,checks:JSON.parse(process.env.CHECKS),environmentReady:Number(process.env.ENV_FAILURES)===0,safeToReuse:Number(process.env.FAILURES)===0,authenticatedReuseReady:Number(process.env.FAILURES)===0&&process.env.METRO_AUTHENTICATED_READY==="true"},null,2))'
 else
   CHECKS="$CHECKS" node -e 'for(const c of JSON.parse(process.env.CHECKS)) console.log(`${c.status.toUpperCase().padEnd(12)} ${c.name}: ${c.detail}${c.action?` — ${c.action}`:""}`)'
   echo "Checkout: $ROOT; branch: $BRANCH; revision: $REV; expected base: $BASE"
