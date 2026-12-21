@@ -1,0 +1,14 @@
+appId: com.beerpassport
+---
+- openLink:
+    link: "beerpassport://"
+- extendedWaitUntil:
+    visible: "Home"
+    timeout: 60000
+- assertVisible: "Home"
+- openLink:
+    link: "beerpassport://categories/1"
+- extendedWaitUntil:
+    visible: "Local Demo Category"
+    timeout: 60000
+- assertVisible: "Local Demo Category"

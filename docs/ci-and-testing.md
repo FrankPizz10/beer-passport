@@ -285,3 +285,28 @@ by this deferral note alone.
   with no legacy exemptions (see "Lint policy" / "Format policy").
   The architecture restructure that accompanied it is documented in
   `docs/architecture.md`.
+
+### A3: local authenticated iOS verification
+
+Run `npm run ios:simulator:test` to prepare the seeded local environment, then
+`npm run ios:verify`. The verifier checks doctor readiness, the selected booted
+simulator, and the local database's active category 1 identity before running
+the versioned Home and Category Maestro flows. It uses the existing test Metro
+session and never seeds or restarts services. Set `IOS_SIMULATOR_NAME` to select
+the same device as the launcher. Normal authentication is unchanged.
+
+The Category row starts at Home and opens `beerpassport://categories/1`; it
+expects `Local Demo Category`. A wrong identity fails the fixture check or the
+destination assertion. The ignored `.expo/verification/a3.json` records each
+row. `npm run ios:verify -- --resume` skips passed rows only when the revision,
+content of tracked and untracked source files, device, appearance, fixture and
+Metro mode and verified configuration fingerprint match. A failed Home blocks Category. A failed flow returns a bounded
+message; inspect locally with Maestro before retrying. Checkpoints are local
+evidence, not a substitute for CI or release verification.
+
+The short BP-106E task record is: fixture category 1 (Local Demo Category),
+route `beerpassport://categories/1`, authenticated Home → named Category;
+Home and Category must both pass. Brewery, beer navigation, visual review and
+release coverage belong to BP-106E/BP-107 and are not asserted by A3. Run
+`npm run test:ios-doctor` and `npm run test:ios-verify` for the mocked doctor
+and checkpoint regressions.
