@@ -39,8 +39,9 @@ cat > "$TMP/bin/curl" <<'EOF'
 [[ "${METRO_FIXTURE:-healthy}" == unhealthy ]] && echo down || echo packager-status:running
 EOF
 chmod +x "$TMP/bin/"*
-export PATH="$TMP/bin:$PATH" METRO_SESSION_FILE="$TMP/.expo/ios-simulator-metro.json" METRO_FIXTURE_ROOT="$PWD"
+export PATH="$TMP/bin:$PATH" BEERPASSPORT_METRO_SESSION_FILE="$TMP/.expo/ios-simulator-metro.json" METRO_FIXTURE_ROOT="$PWD"
 source scripts/metro-session.sh
+[[ "$METRO_SESSION_FILE" == "$TMP/.expo/ios-simulator-metro.json" ]] || { echo "Metro test must use its temporary ownership record" >&2; exit 1; }
 fingerprint="$(EXPO_PUBLIC_API_URL=http://localhost:3000 EXPO_PUBLIC_PROJECT_ID=beerpassport-b31d8 metro_config_fingerprint)"
 [[ "$fingerprint" =~ ^[a-f0-9]{64}$ ]]
 ! grep -q 'localhost\|beerpassport-b31d8' <<< "$fingerprint"

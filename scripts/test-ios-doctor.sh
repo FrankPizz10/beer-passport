@@ -4,7 +4,13 @@ cd "$(dirname "$0")/.."
 source scripts/metro-session.sh
 TMP="$(mktemp -d)"
 trap 'rm -rf "$TMP"' EXIT
-mkdir -p "$TMP/bin" "$TMP/derived/Build/Products/Debug-iphonesimulator/BeerPassportdevelopment.app"
+mkdir -p "$TMP/bin" "$TMP/derived/Build/Products/Debug-iphonesimulator/BeerPassportdevelopment.app" "$TMP/ios/BeerPassportdevelopment.xcworkspace" "$TMP/ios/Pods"
+printf "fixture\n" > "$TMP/ios/Podfile.lock"
+cp "$TMP/ios/Podfile.lock" "$TMP/ios/Pods/Manifest.lock"
+cat > "$TMP/bin/uname" <<'EOF'
+#!/usr/bin/env bash
+echo Darwin
+EOF
 cat > "$TMP/config" <<'EOF'
 EXPO_PUBLIC_API_URL=http://127.0.0.1:3000
 EXPO_PUBLIC_FIREBASE_EMULATOR=http://127.0.0.1:9099
@@ -30,7 +36,7 @@ EOF
 cat > "$TMP/bin/git" <<'EOF'
 #!/usr/bin/env bash
 case "$*" in
-  "branch --show-current") [[ "${DOCTOR_CASE:-}" == wrong-checkout ]] && echo main || echo codex/test-doctor ;;
+  "branch --show-current") case "${DOCTOR_CASE:-}" in wrong-checkout) echo main ;; base-branch) echo release/2.0 ;; *) echo codex/test-doctor ;; esac ;;
   "show-ref --verify --quiet refs/remotes/origin/release/2.0") exit 0 ;;
   "merge-base --is-ancestor origin/release/2.0 HEAD") [[ "${DOCTOR_CASE:-}" == wrong-base || "${DOCTOR_CASE:-}" == wrong-checkout ]] && exit 1 || exit 0 ;;
   *) exec "${REAL_GIT:?}" "$@" ;;
@@ -116,7 +122,7 @@ exec "${REAL_CMP:?}" "$@"
 EOF
 chmod +x "$TMP/bin/"*
 export PATH="$TMP/bin:$PATH" NVM_DIR="$TMP/nvm" REAL_GIT REAL_FIND REAL_CMP
-export IOS_DOCTOR_CONFIG_FILE="$TMP/config" BEERPASSPORT_DERIVED_DATA="$TMP/derived" DOCTOR_CURL_LOG="$TMP/curl.log"
+export IOS_DOCTOR_NATIVE_DIR="$TMP/ios" IOS_DOCTOR_CONFIG_FILE="$TMP/config" BEERPASSPORT_DERIVED_DATA="$TMP/derived" DOCTOR_CURL_LOG="$TMP/curl.log"
 
 NATIVE_SIGNATURE="$(bash scripts/ios-dependency-preflight.sh signature)"
 BUILD_SIGNATURE_INPUT="$(printf '%s\n%s\n%s\n' "$NATIVE_SIGNATURE" SIM-123 $'Xcode 27.2\nBuild version 17C52')"
@@ -183,6 +189,8 @@ run_owned_metro_case() {
 
 BEFORE="$("$REAL_GIT" status --porcelain=v1)"
 run_healthy
+DOCTOR_CASE=base-branch bash scripts/ios-doctor.sh --json > "$TMP/base-branch.json" || true
+"$REAL_NODE" -e 'const r=require(process.argv[1]); if(r.checks.find(x=>x.name==="checkout")?.status!=="ok") throw Error("integration branch must be accepted");' "$TMP/base-branch.json"
 run_owned_metro_case normal-metro normal '' "$TMP/config" true false
 run_owned_metro_case test-metro test alex "$TMP/config" true true
 run_owned_metro_case changed-config normal '' "$TMP/external-config" false false

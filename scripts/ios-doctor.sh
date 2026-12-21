@@ -59,7 +59,7 @@ ROOT="$(pwd -P)"
 BRANCH="$(git branch --show-current 2>/dev/null || echo unknown)"
 REV="$(git rev-parse --short HEAD 2>/dev/null || echo unknown)"
 BASE="${IOS_DOCTOR_EXPECTED_BASE:-release/2.0}"
-if [[ "$BRANCH" == codex/* && "$REV" != unknown ]]; then
+if [[ ( "$BRANCH" == "$BASE" || "$BRANCH" == codex/* ) && "$REV" != unknown ]]; then
   add_check checkout ok "$ROOT ($BRANCH @ $REV; expected base $BASE)"
 else add_check checkout incompatible "$ROOT ($BRANCH @ $REV; expected base $BASE)" "Use a codex/* feature branch based on $BASE."; fi
 if git show-ref --verify --quiet "refs/remotes/origin/$BASE"; then
@@ -214,8 +214,8 @@ else
   fi
 fi
 
-NATIVE="$ROOT/ios"
-WORKSPACE="$(find ios -maxdepth 1 -type d -name '*.xcworkspace' -print -quit)"
+NATIVE="${IOS_DOCTOR_NATIVE_DIR:-$ROOT/ios}"
+WORKSPACE="$(find "$NATIVE" -maxdepth 1 -type d -name '*.xcworkspace' -print -quit)"
 if [[ -z "$WORKSPACE" ]]; then
   add_check native_workspace missing "generated iOS workspace is missing" "Generate the native workspace using the project workflow when ready."
   WORKSPACE_SCHEME=""
