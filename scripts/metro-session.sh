@@ -1,6 +1,4 @@
 #!/usr/bin/env bash
-set -euo pipefail
-
 # Private, ignored metadata for Metro started by ios-simulator.sh. Values from
 # Expo's public configuration are represented only by a SHA-256 fingerprint.
 METRO_SESSION_FILE="${BEERPASSPORT_METRO_SESSION_FILE:-$PWD/.expo/ios-simulator-metro.json}"
@@ -10,6 +8,43 @@ metro_config_fingerprint() {
     const { createHash } = require("node:crypto");
     const values = Object.keys(process.env).filter((key) => key.startsWith("EXPO_PUBLIC_")).sort().map((key) => [key, process.env[key]]);
     process.stdout.write(createHash("sha256").update(JSON.stringify(values)).digest("hex"));
+  '
+}
+
+metro_config_fingerprint_from_file() {
+  local config_file="$1" mode="$2" account="$3"
+  METRO_CONFIG_FILE="$config_file" METRO_MODE="$mode" METRO_ACCOUNT="$account" node -e '
+    const fs = require("node:fs");
+    const { createHash } = require("node:crypto");
+    if (process.env.METRO_MODE !== "normal" && process.env.METRO_MODE !== "test") process.exit(2);
+    if ((process.env.METRO_MODE === "normal" && process.env.METRO_ACCOUNT !== "") || (process.env.METRO_MODE === "test" && !["alex", "jamie", "casey", "riley"].includes(process.env.METRO_ACCOUNT))) process.exit(2);
+    const values = {};
+    for (const line of fs.readFileSync(process.env.METRO_CONFIG_FILE, "utf8").split(/\r?\n/)) {
+      const index = line.indexOf("=");
+      if (index < 0) continue;
+      const key = line.slice(0, index);
+      let value = line.slice(index + 1).replace(/\r$/, "");
+      if (!key.startsWith("EXPO_PUBLIC_")) continue;
+      if (value[0] === "\"" || value[0] === String.fromCharCode(39)) value = value.slice(1);
+      if (value.endsWith("\"") || value.endsWith(String.fromCharCode(39))) value = value.slice(0, -1);
+      values[key] = value;
+    }
+    if (!values.EXPO_PUBLIC_PROJECT_ID) values.EXPO_PUBLIC_PROJECT_ID = require("./.firebaserc").projects.default;
+    values.EXPO_PUBLIC_SIMULATOR_TEST_MODE = String(process.env.METRO_MODE === "test");
+    if (process.env.METRO_MODE === "test") values.EXPO_PUBLIC_SIMULATOR_TEST_ACCOUNT = process.env.METRO_ACCOUNT;
+    else delete values.EXPO_PUBLIC_SIMULATOR_TEST_ACCOUNT;
+    process.stdout.write(createHash("sha256").update(JSON.stringify(Object.keys(values).sort().map((key) => [key, values[key]]))).digest("hex"));
+  '
+}
+
+metro_record_matches() {
+  local record="$1" pid="$2" identity="$3" root="$4" fingerprint="$5" mode="$6" account="$7"
+  METRO_RECORD="$record" METRO_PID="$pid" METRO_IDENTITY="$identity" METRO_ROOT="$root" METRO_FINGERPRINT="$fingerprint" METRO_MODE="$mode" METRO_ACCOUNT="$account" node -e '
+    try {
+      const r = JSON.parse(process.env.METRO_RECORD);
+      const validMode = (r.mode === "normal" && r.account === "") || (r.mode === "test" && ["alex", "jamie", "casey", "riley"].includes(r.account));
+      process.exit(validMode && r.pid === Number(process.env.METRO_PID) && r.identity === process.env.METRO_IDENTITY && r.checkout === process.env.METRO_ROOT && r.configFingerprint === process.env.METRO_FINGERPRINT && r.mode === process.env.METRO_MODE && r.account === process.env.METRO_ACCOUNT ? 0 : 1);
+    } catch { process.exit(1); }
   '
 }
 
@@ -62,10 +97,7 @@ metro_admit() {
     return 1
   fi
   stored="$(METRO_SESSION_FILE="$METRO_SESSION_FILE" node -e 'try{process.stdout.write(JSON.stringify(require(process.env.METRO_SESSION_FILE)))}catch{process.exit(1)}' 2>/dev/null || true)"
-  if [[ -z "$stored" ]] || ! METRO_RECORD="$stored" METRO_PID="$pid" METRO_IDENTITY="$identity" METRO_ROOT="$root" METRO_FINGERPRINT="$fingerprint" METRO_MODE="$mode" METRO_ACCOUNT="$account" node -e '
-    const r=JSON.parse(process.env.METRO_RECORD);
-    process.exit(r.pid===Number(process.env.METRO_PID)&&r.identity===process.env.METRO_IDENTITY&&r.checkout===process.env.METRO_ROOT&&r.configFingerprint===process.env.METRO_FINGERPRINT&&r.mode===process.env.METRO_MODE&&r.account===process.env.METRO_ACCOUNT?0:1);
-  '; then
+  if [[ -z "$stored" ]] || ! metro_record_matches "$stored" "$pid" "$identity" "$root" "$fingerprint" "$mode" "$account"; then
     echo "Metro PID $pid is owned by this checkout but its process identity, configuration, mode, or account does not match this launch." >&2
     echo "Stop that Metro process and relaunch with the intended simulator mode/account." >&2
     return 1

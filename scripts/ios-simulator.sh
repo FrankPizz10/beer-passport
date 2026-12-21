@@ -103,13 +103,18 @@ export EXPO_PUBLIC_PROJECT_ID="$FIREBASE_PROJECT_ID"
 # writes, simulator boot, or native build. Recheck at each later side-effect
 # boundary because a listener can appear or be replaced during startup.
 source scripts/metro-session.sh
+source scripts/ios-simulator-selection.sh
 METRO_MODE=normal
 METRO_ACCOUNT=""
 if [[ "$SIMULATOR_TEST_MODE" == test ]]; then
   METRO_MODE=test
   METRO_ACCOUNT="$SIMULATOR_TEST_ACCOUNT"
 fi
-METRO_FINGERPRINT="$(metro_config_fingerprint)"
+METRO_FINGERPRINT="$(metro_config_fingerprint_from_file "$LOCAL_ENV_FILE" "$METRO_MODE" "$METRO_ACCOUNT")"
+if [[ "$METRO_FINGERPRINT" != "$(metro_config_fingerprint)" ]]; then
+  echo "The active Expo public configuration differs from the ignored local config file; refusing to start or reuse Metro." >&2
+  exit 1
+fi
 METRO_ROOT="$(pwd -P)"
 metro_admit "$METRO_MODE" "$METRO_ACCOUNT" "$METRO_ROOT" "$METRO_FINGERPRINT"
 
@@ -387,30 +392,16 @@ fi
 SIMULATOR_NAME="${IOS_SIMULATOR_NAME:-iPhone 18 Pro Max}"
 SIMULATOR_EXPLICIT="${IOS_SIMULATOR_NAME:+true}"
 
-SIMULATOR_INFO="$(
-  xcrun simctl list devices available --json |
-    SIMULATOR_NAME="$SIMULATOR_NAME" SIMULATOR_EXPLICIT="$SIMULATOR_EXPLICIT" node -e '
-      let input = "";
-      process.stdin.on("data", chunk => input += chunk);
-      process.stdin.on("end", () => {
-        const { devices } = JSON.parse(input);
-        const available = Object.values(devices).flat();
-        const matches = available.filter(device => device.name === process.env.SIMULATOR_NAME);
-        let selected = matches.find(device => device.state === "Booted") ?? matches[0];
-        if (!selected && !process.env.SIMULATOR_EXPLICIT) {
-          const phones = available.filter(device => device.name.startsWith("iPhone"));
-          selected = phones.find(device => device.state === "Booted") ?? phones[0];
-        }
-        if (!selected) {
-          console.error(process.env.SIMULATOR_EXPLICIT
-            ? `No available simulator named "${process.env.SIMULATOR_NAME}".`
-            : "No available iPhone simulator. Install an iOS runtime in Xcode and retry.");
-          process.exit(1);
-        }
-        console.log(`${selected.udid}\t${selected.state}\t${selected.name}`);
-      });
-    '
-)"
+SIMULATOR_LIST="$(xcrun simctl list devices available --json)"
+SIMULATOR_INFO="$(select_ios_simulator "$SIMULATOR_LIST" "$SIMULATOR_NAME" "$SIMULATOR_EXPLICIT")"
+if [[ "$SIMULATOR_INFO" == __NO_DEVICE__ ]]; then
+  if [[ "$SIMULATOR_EXPLICIT" == true ]]; then echo "No available simulator named \"$SIMULATOR_NAME\"." >&2
+  else echo "No available iPhone simulator. Install an iOS runtime in Xcode and retry." >&2; fi
+  exit 1
+elif [[ "$SIMULATOR_INFO" == __INVALID_JSON__ ]]; then
+  echo "CoreSimulator returned an unreadable device inventory." >&2
+  exit 1
+fi
 IFS=$'\t' read -r SIMULATOR_ID SIMULATOR_STATE SIMULATOR_NAME <<< "$SIMULATOR_INFO"
 
 metro_admit "$METRO_MODE" "$METRO_ACCOUNT" "$METRO_ROOT" "$METRO_FINGERPRINT"

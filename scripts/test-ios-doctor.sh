@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 cd "$(dirname "$0")/.."
+source scripts/metro-session.sh
 TMP="$(mktemp -d)"
 trap 'rm -rf "$TMP"' EXIT
 mkdir -p "$TMP/bin" "$TMP/derived/Build/Products/Debug-iphonesimulator/BeerPassportdevelopment.app"
@@ -81,11 +82,19 @@ if [[ "\${DOCTOR_CASE:-}" == metro-stopped ]]; then exit 0; fi
 if [[ "\${DOCTOR_CASE:-}" == denied-metro ]]; then echo "Permission denied" >&2; exit 1; fi
 if [[ "\$*" == *-t* ]]; then echo 4567; else echo n"$PWD"; fi
 EOF
+cat > "$TMP/bin/ps" <<'EOF'
+#!/usr/bin/env bash
+echo 'Mon Jun 22 10:11:12 2026'
+EOF
 cat > "$TMP/bin/xcrun" <<'EOF'
 #!/usr/bin/env bash
 if [[ "${DOCTOR_CASE:-}" == denied-simulator ]]; then echo "Operation not permitted" >&2; exit 1; fi
 if [[ "${DOCTOR_CASE:-}" == missing-runtime ]]; then echo "iOS runtime is not installed" >&2; exit 1; fi
 if [[ "${1:-}" == simctl && "${2:-}" == list ]]; then
+  if [[ "${DOCTOR_CASE:-}" == duplicate-simulators ]]; then
+    echo '{"devices":{"iOS":[{"name":"iPhone 18 Pro Max","udid":"SIM-SHUTDOWN","state":"Shutdown"},{"name":"iPhone 18 Pro Max","udid":"SIM-123","state":"Booted"}]}}'
+    exit 0
+  fi
   echo '{"devices":{"iOS":[{"name":"iPhone 18 Pro Max","udid":"SIM-123","state":"Booted"}]}}'
   exit 0
 fi
@@ -114,6 +123,14 @@ BUILD_SIGNATURE_INPUT="$(printf '%s\n%s\n%s\n' "$NATIVE_SIGNATURE" SIM-123 $'Xco
 BUILD_SIGNATURE="$(printf '%s' "$BUILD_SIGNATURE_INPUT" | shasum -a 256 | awk '{print $1}')"
 printf '%s\n' "$BUILD_SIGNATURE" > "$TMP/derived/BeerPassport-ios-simulator.signature"
 
+make_metro_record() {
+  local path="$1" config="$2" mode="$3" account="$4" fingerprint
+  fingerprint="$(metro_config_fingerprint_from_file "$config" "$mode" "$account")"
+  METRO_IDENTITY='Mon Jun 22 10:11:12 2026' METRO_PID=4567 METRO_ROOT="$PWD" METRO_MODE="$mode" METRO_ACCOUNT="$account" METRO_FINGERPRINT="$fingerprint" "$REAL_NODE" -e '
+    const fs=require("node:fs");const r={pid:Number(process.env.METRO_PID),identity:process.env.METRO_IDENTITY,checkout:process.env.METRO_ROOT,configFingerprint:process.env.METRO_FINGERPRINT,mode:process.env.METRO_MODE,account:process.env.METRO_ACCOUNT};fs.writeFileSync(process.argv[1],JSON.stringify(r),{mode:0o600});
+  ' "$path"
+}
+
 run_case() {
   local name="$1" expected="$2" expected_status="${3:-not-ok}" output="$TMP/$1.json" status=0
   DOCTOR_CASE="$name" bash scripts/ios-doctor.sh --json > "$output" || status=$?
@@ -138,6 +155,7 @@ for (const name of required) {
   const check = report.checks.find((item) => item.name === name);
   if (!check || check.status !== "ok") throw new Error(`${name} should pass in healthy fixture, got ${check?.status ?? "missing"}`);
 }
+
 if (report.environmentReady !== true) throw new Error("healthy environment fixture must report environmentReady=true");
 if (report.safeToReuse !== false) throw new Error("unknown Metro mode must prevent safeToReuse=true");
 if (report.authenticatedReuseReady !== false) throw new Error("unknown Metro mode must prevent authenticated reuse");
@@ -145,8 +163,29 @@ if (report.checks.find((item) => item.name === "metro_mode")?.status !== "unknow
 NODE
 }
 
+run_owned_metro_case() {
+  local name="$1" mode="$2" account="$3" record_config="$4" expected_safe="$5" expected_authenticated="$6"
+  local record="$TMP/$name-metro.json" output="$TMP/$name.json" status=0
+  make_metro_record "$record" "$record_config" "$mode" "$account"
+  DOCTOR_CASE=duplicate-simulators BEERPASSPORT_METRO_SESSION_FILE="$record" bash scripts/ios-doctor.sh --json > "$output" || status=$?
+  CASE_NAME="$name" EXPECTED_SAFE="$expected_safe" EXPECTED_AUTH="$expected_authenticated" OUTPUT="$output" "$REAL_NODE" -e '
+    const fs=require("node:fs");const r=JSON.parse(fs.readFileSync(process.env.OUTPUT,"utf8"));
+    const check=r.checks.find((x)=>x.name==="metro_mode");
+    if(r.safeToReuse!==(process.env.EXPECTED_SAFE==="true"))throw Error(`${process.env.CASE_NAME}: safeToReuse=${r.safeToReuse}`);
+    if(r.authenticatedReuseReady!==(process.env.EXPECTED_AUTH==="true"))throw Error(`${process.env.CASE_NAME}: authenticatedReuseReady=${r.authenticatedReuseReady}`);
+    if((process.env.EXPECTED_SAFE==="true"&&check?.status!=="ok")||(process.env.EXPECTED_SAFE!=="true"&&check?.status==="ok"))throw Error(`${process.env.CASE_NAME}: unexpected Metro status ${check?.status}`);
+    const sim=r.checks.find((x)=>x.name==="simulator");const build=r.checks.find((x)=>x.name==="native_build");
+    if(sim?.status!=="ok"||build?.status!=="ok")throw Error(`${process.env.CASE_NAME}: duplicate-name booted simulator was not selected (${sim?.status}, ${build?.status})`);
+  '
+  if [[ "$expected_safe" == true ]]; then [[ "$status" == 0 ]] || { echo "$name unexpectedly failed" >&2; return 1; }
+  else [[ "$status" != 0 ]] || { echo "$name unexpectedly passed" >&2; return 1; }; fi
+}
+
 BEFORE="$("$REAL_GIT" status --porcelain=v1)"
 run_healthy
+run_owned_metro_case normal-metro normal '' "$TMP/config" true false
+run_owned_metro_case test-metro test alex "$TMP/config" true true
+run_owned_metro_case changed-config normal '' "$TMP/external-config" false false
 run_case denied docker denied
 run_case stopped-docker docker stopped
 run_case api-stopped api stopped
@@ -177,4 +216,4 @@ IOS_DOCTOR_CONFIG_FILE="$TMP/external-config" run_case external-auth auth incomp
 if rg -q 'api\.beer-passport\.com|example\.com:9099' "$TMP/curl.log"; then echo "doctor contacted a non-local configured destination" >&2; exit 1; fi
 AFTER="$("$REAL_GIT" status --porcelain=v1)"
 [[ "$BEFORE" == "$AFTER" ]] || { echo "doctor changed repository state" >&2; exit 1; }
-echo "iOS doctor mock scenarios passed, including a fully healthy environment with explicitly unverified Metro auth mode."
+echo "iOS doctor mock scenarios passed, including duplicate simulator names, current Metro config compatibility, and separate normal/test reuse readiness."

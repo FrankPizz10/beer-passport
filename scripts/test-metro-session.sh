@@ -44,6 +44,18 @@ source scripts/metro-session.sh
 fingerprint="$(EXPO_PUBLIC_API_URL=http://localhost:3000 EXPO_PUBLIC_PROJECT_ID=beerpassport-b31d8 metro_config_fingerprint)"
 [[ "$fingerprint" =~ ^[a-f0-9]{64}$ ]]
 ! grep -q 'localhost\|beerpassport-b31d8' <<< "$fingerprint"
+cat > "$TMP/config" <<'EOF'
+EXPO_PUBLIC_API_URL=http://localhost:3000
+EXPO_PUBLIC_FIREBASE_EMULATOR=http://localhost:9099
+EXPO_PUBLIC_PROJECT_ID=beerpassport-b31d8
+EOF
+normal_config_fingerprint="$(metro_config_fingerprint_from_file "$TMP/config" normal '')"
+normal_process_fingerprint="$(EXPO_PUBLIC_API_URL=http://localhost:3000 EXPO_PUBLIC_FIREBASE_EMULATOR=http://localhost:9099 EXPO_PUBLIC_PROJECT_ID=beerpassport-b31d8 EXPO_PUBLIC_SIMULATOR_TEST_MODE=false metro_config_fingerprint)"
+[[ "$normal_config_fingerprint" == "$normal_process_fingerprint" ]]
+test_config_fingerprint="$(metro_config_fingerprint_from_file "$TMP/config" test alex)"
+test_process_fingerprint="$(EXPO_PUBLIC_API_URL=http://localhost:3000 EXPO_PUBLIC_FIREBASE_EMULATOR=http://localhost:9099 EXPO_PUBLIC_PROJECT_ID=beerpassport-b31d8 EXPO_PUBLIC_SIMULATOR_TEST_MODE=true EXPO_PUBLIC_SIMULATOR_TEST_ACCOUNT=alex metro_config_fingerprint)"
+[[ "$test_config_fingerprint" == "$test_process_fingerprint" ]]
+[[ "$normal_config_fingerprint" != "$test_config_fingerprint" ]]
 METRO_FIXTURE=healthy metro_record 4567 normal '' "$PWD" "$fingerprint" 1000
 [[ "$(node -e 'process.stdout.write((require("node:fs").statSync(process.argv[1]).mode & 0o777).toString(8))' "$METRO_SESSION_FILE")" == 600 ]]
 METRO_FIXTURE=healthy metro_admit normal '' "$PWD" "$fingerprint"
