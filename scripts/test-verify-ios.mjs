@@ -18,7 +18,7 @@ try {
   mkdirSync(path.dirname(fixture), { recursive: true });
   writeFileSync(fixture, "first");
   const mocks = {
-    bash: `echo '{"authenticatedReuseReady":true,"checks":[{"name":"metro_mode","detail":"test alex"}]}'`,
+    bash: `printf '{"authenticatedReuseReady":true,"verifiedMetroConfigFingerprint":"%s","checks":[{"name":"metro_mode","detail":"test alex"}]}\n' "\${MOCK_METRO_FINGERPRINT:-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa}"`,
     xcrun: `if [ "$2" = list ]; then echo '{"devices":{"iOS":[{"name":"iPhone 18 Pro Max","state":"Booted","udid":"device"}]}}'; else echo dark; fi`,
     docker: `if [ "$1" = ps ]; then echo container; else echo '1|Local Demo Category'; fi`,
     git: `if [ "$1" = rev-parse ]; then echo abc; else printf '.expo/verify-test-input\\0'; fi`,
@@ -50,6 +50,21 @@ try {
   assert.equal(run(["--resume"]).status, 0);
   calls = readFileSync(env.MOCK_LOG, "utf8").trim().split("\n");
   assert.equal(calls.length, 5, "content change must invalidate both rows");
+  assert.equal(
+    run(["--resume"], { MOCK_METRO_FINGERPRINT: "b".repeat(64) }).status,
+    0,
+  );
+  calls = readFileSync(env.MOCK_LOG, "utf8").trim().split("\n");
+  assert.equal(
+    calls.length,
+    7,
+    "Metro configuration change must invalidate both rows",
+  );
+  assert.equal(
+    run(["--resume"], { MOCK_METRO_FINGERPRINT: "invalid" }).status,
+    1,
+  );
+  assert.equal(readFileSync(env.MOCK_LOG, "utf8").trim().split("\n").length, 7);
   console.log("iOS verification checkpoint scenarios passed.");
 } finally {
   rmSync(tmp, { recursive: true, force: true });

@@ -167,6 +167,7 @@ for (const name of required) {
   if (!check || check.status !== "ok") throw new Error(`${name} should pass in healthy fixture, got ${check?.status ?? "missing"}`);
 }
 
+if ("verifiedMetroConfigFingerprint" in report) throw new Error("fingerprint must be opt-in");
 if (report.environmentReady !== true) throw new Error("healthy environment fixture must report environmentReady=true");
 if (report.safeToReuse !== false) throw new Error("unknown Metro mode must prevent safeToReuse=true");
 if (report.authenticatedReuseReady !== false) throw new Error("unknown Metro mode must prevent authenticated reuse");
@@ -178,10 +179,11 @@ run_owned_metro_case() {
   local name="$1" mode="$2" account="$3" record_config="$4" expected_safe="$5" expected_authenticated="$6"
   local record="$TMP/$name-metro.json" output="$TMP/$name.json" status=0
   make_metro_record "$record" "$record_config" "$mode" "$account"
-  DOCTOR_CASE=duplicate-simulators BEERPASSPORT_METRO_SESSION_FILE="$record" bash scripts/ios-doctor.sh --json > "$output" || status=$?
-  CASE_NAME="$name" EXPECTED_SAFE="$expected_safe" EXPECTED_AUTH="$expected_authenticated" OUTPUT="$output" "$REAL_NODE" -e '
+  DOCTOR_CASE=duplicate-simulators IOS_DOCTOR_INCLUDE_METRO_FINGERPRINT=true BEERPASSPORT_METRO_SESSION_FILE="$record" bash scripts/ios-doctor.sh --json > "$output" || status=$?
+  CASE_NAME="$name" EXPECTED_SAFE="$expected_safe" EXPECTED_AUTH="$expected_authenticated" EXPECTED_FINGERPRINT="$(metro_config_fingerprint_from_file "$record_config" "$mode" "$account")" OUTPUT="$output" "$REAL_NODE" -e '
     const fs=require("node:fs");const r=JSON.parse(fs.readFileSync(process.env.OUTPUT,"utf8"));
     const check=r.checks.find((x)=>x.name==="metro_mode");
+    if(process.env.EXPECTED_SAFE==="true" ? r.verifiedMetroConfigFingerprint!==process.env.EXPECTED_FINGERPRINT : "verifiedMetroConfigFingerprint" in r) throw Error(`${process.env.CASE_NAME}: verified fingerprint mismatch or unexpected disclosure`);
     if(r.safeToReuse!==(process.env.EXPECTED_SAFE==="true"))throw Error(`${process.env.CASE_NAME}: safeToReuse=${r.safeToReuse}`);
     if(r.authenticatedReuseReady!==(process.env.EXPECTED_AUTH==="true"))throw Error(`${process.env.CASE_NAME}: authenticatedReuseReady=${r.authenticatedReuseReady}`);
     if((process.env.EXPECTED_SAFE==="true"&&check?.status!=="ok")||(process.env.EXPECTED_SAFE!=="true"&&check?.status==="ok"))throw Error(`${process.env.CASE_NAME}: unexpected Metro status ${check?.status}`);

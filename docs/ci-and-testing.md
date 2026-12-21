@@ -300,7 +300,7 @@ expects `Local Demo Category`. A wrong identity fails the fixture check or the
 destination assertion. The ignored `.expo/verification/a3.json` records each
 row. `npm run ios:verify -- --resume` skips passed rows only when the revision,
 content of tracked and untracked source files, device, appearance, fixture and
-Metro mode match. A failed Home blocks Category. A failed flow returns a bounded
+Metro mode and verified configuration fingerprint match. A failed Home blocks Category. A failed flow returns a bounded
 message; inspect locally with Maestro before retrying. Checkpoints are local
 evidence, not a substitute for CI or release verification.
 

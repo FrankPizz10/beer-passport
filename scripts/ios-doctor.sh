@@ -22,6 +22,7 @@ CHECKS='[]'
 FAILURES=0
 ENV_FAILURES=0
 METRO_AUTHENTICATED_READY=false
+METRO_VERIFIED_FINGERPRINT=""
 add_check() {
   local name="$1" status="$2" detail="$3" action="${4:-}"
   if [[ "$status" != ok ]]; then
@@ -206,6 +207,7 @@ else
       METRO_EXPECTED_FINGERPRINT=""
       if [[ -n "$METRO_RECORD_MODE" && -f "$ENV_FILE" ]]; then METRO_EXPECTED_FINGERPRINT="$(metro_config_fingerprint_from_file "$ENV_FILE" "$METRO_RECORD_MODE" "$METRO_RECORD_ACCOUNT" 2>/dev/null || true)"; fi
       if [[ -n "$METRO_RECORD" && -n "$METRO_EXPECTED_FINGERPRINT" ]] && metro_record_matches "$METRO_RECORD" "$METRO_PID" "$METRO_IDENTITY" "$ROOT" "$METRO_EXPECTED_FINGERPRINT" "$METRO_RECORD_MODE" "$METRO_RECORD_ACCOUNT"; then
+        METRO_VERIFIED_FINGERPRINT="$METRO_EXPECTED_FINGERPRINT"
         METRO_MODE_LABEL="$METRO_RECORD_MODE${METRO_RECORD_ACCOUNT:+ ($METRO_RECORD_ACCOUNT)}"
         [[ "$METRO_RECORD_MODE" != test ]] || METRO_AUTHENTICATED_READY=true
         add_check metro_mode ok "launcher ownership record matches current local config and live process; mode $METRO_MODE_LABEL"
@@ -280,7 +282,7 @@ else
 fi
 
 if [[ "$JSON" == true ]]; then
-  ROOT="$ROOT" BRANCH="$BRANCH" REV="$REV" BASE="$BASE" FAILURES="$FAILURES" ENV_FAILURES="$ENV_FAILURES" CHECKS="$CHECKS" METRO_AUTHENTICATED_READY="$METRO_AUTHENTICATED_READY" node -e 'console.log(JSON.stringify({checkout:process.env.ROOT,branch:process.env.BRANCH,revision:process.env.REV,expectedBase:process.env.BASE,checks:JSON.parse(process.env.CHECKS),environmentReady:Number(process.env.ENV_FAILURES)===0,safeToReuse:Number(process.env.FAILURES)===0,authenticatedReuseReady:Number(process.env.FAILURES)===0&&process.env.METRO_AUTHENTICATED_READY==="true"},null,2))'
+  ROOT="$ROOT" BRANCH="$BRANCH" REV="$REV" BASE="$BASE" FAILURES="$FAILURES" ENV_FAILURES="$ENV_FAILURES" CHECKS="$CHECKS" METRO_AUTHENTICATED_READY="$METRO_AUTHENTICATED_READY" METRO_VERIFIED_FINGERPRINT="$METRO_VERIFIED_FINGERPRINT" node -e 'console.log(JSON.stringify({checkout:process.env.ROOT,branch:process.env.BRANCH,revision:process.env.REV,expectedBase:process.env.BASE,...(process.env.IOS_DOCTOR_INCLUDE_METRO_FINGERPRINT==="true"&&process.env.METRO_VERIFIED_FINGERPRINT?{verifiedMetroConfigFingerprint:process.env.METRO_VERIFIED_FINGERPRINT}:{}),checks:JSON.parse(process.env.CHECKS),environmentReady:Number(process.env.ENV_FAILURES)===0,safeToReuse:Number(process.env.FAILURES)===0,authenticatedReuseReady:Number(process.env.FAILURES)===0&&process.env.METRO_AUTHENTICATED_READY==="true"},null,2))'
 else
   CHECKS="$CHECKS" node -e 'for(const c of JSON.parse(process.env.CHECKS)) console.log(`${c.status.toUpperCase().padEnd(12)} ${c.name}: ${c.detail}${c.action?` — ${c.action}`:""}`)'
   echo "Checkout: $ROOT; branch: $BRANCH; revision: $REV; expected base: $BASE"

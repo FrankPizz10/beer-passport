@@ -10,18 +10,28 @@ if (args.some((arg) => arg !== "--resume")) {
   console.error("Usage: npm run ios:verify -- [--resume]");
   process.exit(2);
 }
-const run = (command, argv) =>
+const run = (command, argv, env = process.env) =>
   execFileSync(command, argv, {
     cwd: root,
     encoding: "utf8",
+    env,
     stdio: ["ignore", "pipe", "pipe"],
   }).trim();
 const hash = (value) => createHash("sha256").update(value).digest("hex");
 try {
-  const doctor = JSON.parse(run("bash", ["scripts/ios-doctor.sh", "--json"]));
+  const doctor = JSON.parse(
+    run("bash", ["scripts/ios-doctor.sh", "--json"], {
+      ...process.env,
+      IOS_DOCTOR_INCLUDE_METRO_FINGERPRINT: "true",
+    }),
+  );
   if (!doctor.authenticatedReuseReady)
     throw new Error(
       "Doctor did not confirm authenticated test-mode reuse; run npm run ios:doctor -- --json.",
+    );
+  if (!/^[0-9a-f]{64}$/.test(doctor.verifiedMetroConfigFingerprint ?? ""))
+    throw new Error(
+      "Doctor did not provide a verified Metro configuration fingerprint.",
     );
   const inventory = JSON.parse(
     run("xcrun", ["simctl", "list", "devices", "available", "-j"]),
@@ -81,7 +91,7 @@ try {
       device: device.udid,
       appearance,
       fixture,
-      mode: doctor.checks.find((x) => x.name === "metro_mode")?.detail,
+      metroConfig: doctor.verifiedMetroConfigFingerprint,
     }),
   );
   const dir =
