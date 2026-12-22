@@ -77,3 +77,18 @@ it("retries a failed beer list", async () => {
   fireEvent.press(screen.getByLabelText("Retry beers"));
   expect(beers.refetch).toHaveBeenCalled();
 });
+
+it.each([
+  ["breweries", "Brewery"],
+  ["categories", "Category"],
+] as const)(
+  "retries a failed %s detail without showing beers",
+  async (kind, label) => {
+    detail.isError = true;
+    detail.error = new ApiError("network", "Offline");
+    await show(kind);
+    expect(screen.queryByLabelText("Open Harbor Ale")).toBeNull();
+    fireEvent.press(screen.getByLabelText(`Retry ${label}`));
+    expect(detail.refetch).toHaveBeenCalledTimes(1);
+  },
+);

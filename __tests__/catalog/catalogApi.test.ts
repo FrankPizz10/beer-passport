@@ -30,6 +30,9 @@ it("surfaces missing detail and malformed lists", async () => {
   await expect(setup({}, 404).catalog.brewery(1)).rejects.toMatchObject({
     kind: "notFound",
   });
+  await expect(setup({}, 404).catalog.category(1)).rejects.toMatchObject({
+    kind: "notFound",
+  });
   await expect(
     setup([{ id: "wrong" }]).catalog.beers("breweries", 1),
   ).rejects.toMatchObject({ kind: "validation" });
