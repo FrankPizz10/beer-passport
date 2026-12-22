@@ -106,9 +106,8 @@ remains a separate cleanup:
 - Account and auth: `features/account/DeleteAccountButton.tsx`;
   `features/auth/LoginScreen.tsx`,
   `CreateNewAccount.tsx`, and `CompleteProfile.tsx`.
-- Catalog and collections: `features/catalog/BreweryScreen.tsx` and
-  `CategoryScreen.tsx`;
-  `features/collections/AllCollectionsScreen.tsx` and `CollectionScreen.tsx`.
+- Collections: `features/collections/AllCollectionsScreen.tsx` and
+  `CollectionScreen.tsx`.
 - Social and user search: `features/social/FriendScreen.tsx`,
   `OtherUserScreen.tsx`, plus
   `features/search/SearchUsersScreen.tsx` / `SearchUsersButton.tsx`.
@@ -166,3 +165,12 @@ and disabled accessibility states.
 
 These presentation changes preserve Firebase identity, provider account
 linking, verification, profile provisioning, and password reset behavior.
+
+### BP-106E — Brewery and Category
+
+Brewery and Category use semantic Heritage surfaces and a shared catalog
+layout. Detail and beer lists are validated independently through the typed
+API client, with distinct loading, missing, empty, and retry states. Category
+results are labeled trending because the current endpoint returns a limited
+trending list, not the complete category inventory. Beer rows preserve the
+existing Beer detail navigation and back behavior.
