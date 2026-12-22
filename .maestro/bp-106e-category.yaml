@@ -1,0 +1,15 @@
+appId: com.beerpassport
+---
+- openLink: "beerpassport://categories/1"
+- tapOn:
+    text: "Open"
+    optional: true
+- extendedWaitUntil:
+    visible: "Local Demo Category"
+    timeout: 60000
+- tapOn: "Open Local Demo IPA"
+- extendedWaitUntil:
+    visible: "Local Demo IPA"
+    timeout: 30000
+- tapOn: "Back to category"
+- assertVisible: "Local Demo Category"

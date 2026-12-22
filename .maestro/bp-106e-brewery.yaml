@@ -1,0 +1,21 @@
+appId: com.beerpassport
+---
+- openLink: "beerpassport://"
+- tapOn:
+    text: "Open"
+    optional: true
+- extendedWaitUntil:
+    visible: "Discover"
+    timeout: 60000
+- tapOn: "Discover"
+- tapOn: "Browse breweries"
+- tapOn: "Browse Midnight Sun Brewing Co."
+- extendedWaitUntil:
+    visible: "Midnight Sun Brewing Co."
+    timeout: 30000
+- tapOn: "Open Dunkelweizen"
+- extendedWaitUntil:
+    visible: "Dunkelweizen"
+    timeout: 30000
+- tapOn: "Back to brewery"
+- assertVisible: "Midnight Sun Brewing Co."
