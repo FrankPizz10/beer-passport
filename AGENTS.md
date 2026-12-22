@@ -5,6 +5,10 @@ Instructions for any AI coding agent working in this repository. The project hub
 rules; this file holds the rules specific to the app repo. Where they conflict,
 the hub rules and Frank's direct instructions win.
 
+For shared development workflows and `bp` command syntax, consult the hub's
+`docs/ENGINEERING_WORKFLOW.md` and `docs/cli.md`. Run `./bp` from the hub and
+verify the installed command and checkout before relying on its capabilities.
+
 ## Branching policy (official, per hub decision §13.2)
 
 - **`release/2.0` is the integration branch** for all V2 work. Every pull
