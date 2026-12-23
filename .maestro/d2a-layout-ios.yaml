@@ -29,6 +29,11 @@ appId: com.beerpassport
       visible: "Account settings"
     commands:
       - tapOn: "Profile"
+      - scrollUntilVisible:
+          element:
+            text: "My profile"
+          direction: UP
+          timeout: 20000
       - extendedWaitUntil:
           visible: "My profile"
           timeout: 20000
