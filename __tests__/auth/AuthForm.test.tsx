@@ -66,9 +66,9 @@ describe("Heritage auth form", () => {
       expect(
         screen.getByText("Beer Passport").props.maxFontSizeMultiplier,
       ).toBe(1.3);
-      expect(screen.getByText("Welcome back").props.maxFontSizeMultiplier).toBe(
-        1.3,
-      );
+      expect(
+        screen.getByText("Welcome back").props.maxFontSizeMultiplier,
+      ).toBeUndefined();
     },
   );
 

@@ -115,12 +115,7 @@ const ProfileScreen = (props: ProfileProps) => {
         />
 
         <View style={{ gap: theme.spacing.md }}>
-          <AppText
-            variant="display"
-            color="title"
-            accessibilityRole="header"
-            maxFontSizeMultiplier={1.3}
-          >
+          <AppText variant="display" color="title" accessibilityRole="header">
             My profile
           </AppText>
           <Card

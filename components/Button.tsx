@@ -57,8 +57,6 @@ interface ButtonProps {
   accessibilityHint?: string;
   /** Exposes toggle/selection state for controls represented as buttons. */
   selected?: boolean;
-  /** Keep action labels readable while allowing moderate text scaling. */
-  maxFontSizeMultiplier?: number;
   /** Layout overrides only (margins, width); colors/sizing are tokens. */
   style?: StyleProp<ViewStyle>;
 }
@@ -73,7 +71,6 @@ export function Button({
   loadingAccessibilityLabel,
   accessibilityHint,
   selected,
-  maxFontSizeMultiplier = 1.3,
   style,
 }: ButtonProps) {
   const theme = useTheme();
@@ -120,7 +117,7 @@ export function Button({
           variant="button"
           color={colors.text}
           weight={variant === "ghost" ? "semibold" : "bold"}
-          maxFontSizeMultiplier={maxFontSizeMultiplier}
+          maxFontSizeMultiplier={2}
         >
           {label}
         </AppText>

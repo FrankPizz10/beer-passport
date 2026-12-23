@@ -14,10 +14,10 @@ export function ResponsiveControlRow({
   children: ReactNode;
   testID?: string;
 }) {
-  const { fontScale } = useWindowDimensions();
+  const { fontScale, width } = useWindowDimensions();
 
   return (
-    <View testID={testID} style={responsiveControlRowStyle(fontScale)}>
+    <View testID={testID} style={responsiveControlRowStyle(fontScale, width)}>
       {children}
     </View>
   );
@@ -25,8 +25,10 @@ export function ResponsiveControlRow({
 
 export function responsiveControlRowStyle(
   fontScale: number,
+  width: number,
 ): StyleProp<ViewStyle> {
-  return [styles.row, fontScale >= 1.5 && styles.stacked];
+  const shouldStack = fontScale >= 1.5 || (width <= 390 && fontScale >= 1.25);
+  return [styles.row, shouldStack && styles.stacked];
 }
 
 const styles = StyleSheet.create({

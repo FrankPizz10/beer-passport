@@ -168,9 +168,9 @@ describe("HomeScreen email verification modal", () => {
     expect(screen.getByText("BeerPassport").props.maxFontSizeMultiplier).toBe(
       1,
     );
-    expect(screen.getByText("Welcome back!").props.maxFontSizeMultiplier).toBe(
-      1,
-    );
+    expect(
+      screen.getByText("Welcome back!").props.maxFontSizeMultiplier,
+    ).toBeUndefined();
     expect(screen.queryByText("Keep your account safe")).toBeNull();
   });
 

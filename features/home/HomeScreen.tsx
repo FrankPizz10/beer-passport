@@ -137,6 +137,7 @@ const HomeScreen = (props: HomeProps) => {
                 style={styles.brandIcon}
                 accessible={false}
               />
+              {/* Decorative brand wordmark, not user-facing content. */}
               <AppText
                 variant="title"
                 color="bannerText"
@@ -209,7 +210,6 @@ const HomeScreen = (props: HomeProps) => {
             variant="display"
             color="bannerText"
             accessibilityRole="header"
-            maxFontSizeMultiplier={1}
             style={styles.heroTitle}
           >
             Welcome back!

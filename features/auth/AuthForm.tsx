@@ -27,6 +27,7 @@ export function AuthPage({
       keyboardDismissMode="none"
       testID="auth-page-scroll-view"
     >
+      {/* Decorative wordmark stays compact; the meaningful title below scales. */}
       <AppText
         variant="display"
         color="title"
@@ -48,7 +49,6 @@ export function AuthPage({
         color="title"
         align="center"
         accessibilityRole="header"
-        maxFontSizeMultiplier={1.3}
         style={styles.title}
       >
         {title}

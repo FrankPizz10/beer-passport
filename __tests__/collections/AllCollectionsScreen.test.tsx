@@ -92,10 +92,12 @@ it("keeps completed collections in the catalog and shows verified status", async
   });
 });
 
-it("keeps the collections heading readable at maximum text scaling", async () => {
+it("allows the collections heading to scale at maximum text size", async () => {
   await render(<AllCollectionsScreen {...props} />);
 
-  expect(screen.getByText("Collections").props.maxFontSizeMultiplier).toBe(1.3);
+  expect(
+    screen.getByText("Collections").props.maxFontSizeMultiplier,
+  ).toBeUndefined();
 });
 
 it("does not mark collections not started when badge reads fail", async () => {

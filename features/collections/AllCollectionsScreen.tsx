@@ -69,7 +69,6 @@ const AllCollectionsScreen = (props: AllCollectionsProps) => {
           variant="display"
           color="title"
           accessibilityRole="header"
-          maxFontSizeMultiplier={1.3}
           style={styles.serif}
         >
           Collections

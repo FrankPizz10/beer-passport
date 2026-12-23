@@ -253,7 +253,6 @@ const AccountScreen = (props: AccountProps) => {
           variant="title"
           color="title"
           accessibilityRole="header"
-          maxFontSizeMultiplier={1.3}
           style={styles.heading}
         >
           Account settings
@@ -261,7 +260,6 @@ const AccountScreen = (props: AccountProps) => {
         <AppText
           variant="bodySmall"
           color="textSecondary"
-          maxFontSizeMultiplier={1.3}
           style={styles.subtitle}
         >
           Manage your sign-in details and account access.
@@ -270,7 +268,6 @@ const AccountScreen = (props: AccountProps) => {
           variant="bodySmall"
           color="textSecondary"
           weight="bold"
-          maxFontSizeMultiplier={1.3}
           style={styles.groupLabel}
         >
           SIGN-IN DETAILS
@@ -278,14 +275,8 @@ const AccountScreen = (props: AccountProps) => {
         <Card style={styles.settingsCard}>
           <ResponsiveControlRow testID="account-email-setting-row">
             <View style={styles.settingCopy}>
-              <AppText weight="semibold" maxFontSizeMultiplier={1.3}>
-                Email address
-              </AppText>
-              <AppText
-                variant="bodySmall"
-                color="textSecondary"
-                maxFontSizeMultiplier={1.3}
-              >
+              <AppText weight="semibold">Email address</AppText>
+              <AppText variant="bodySmall" color="textSecondary">
                 Change the email used to sign in
               </AppText>
             </View>
@@ -303,14 +294,8 @@ const AccountScreen = (props: AccountProps) => {
           />
           <ResponsiveControlRow testID="account-password-setting-row">
             <View style={styles.settingCopy}>
-              <AppText weight="semibold" maxFontSizeMultiplier={1.3}>
-                Password
-              </AppText>
-              <AppText
-                variant="bodySmall"
-                color="textSecondary"
-                maxFontSizeMultiplier={1.3}
-              >
+              <AppText weight="semibold">Password</AppText>
+              <AppText variant="bodySmall" color="textSecondary">
                 Update your account password
               </AppText>
             </View>
@@ -328,7 +313,6 @@ const AccountScreen = (props: AccountProps) => {
           variant="bodySmall"
           color="textSecondary"
           weight="bold"
-          maxFontSizeMultiplier={1.3}
           style={styles.groupLabel}
         >
           SESSION
@@ -336,14 +320,8 @@ const AccountScreen = (props: AccountProps) => {
         <Card style={styles.settingsCard}>
           <ResponsiveControlRow testID="account-session-setting-row">
             <View style={styles.settingCopy}>
-              <AppText weight="semibold" maxFontSizeMultiplier={1.3}>
-                Sign out
-              </AppText>
-              <AppText
-                variant="bodySmall"
-                color="textSecondary"
-                maxFontSizeMultiplier={1.3}
-              >
+              <AppText weight="semibold">Sign out</AppText>
+              <AppText variant="bodySmall" color="textSecondary">
                 Sign out of this device
               </AppText>
             </View>
@@ -359,7 +337,6 @@ const AccountScreen = (props: AccountProps) => {
           variant="bodySmall"
           color="textSecondary"
           weight="bold"
-          maxFontSizeMultiplier={1.3}
           style={styles.groupLabel}
         >
           DANGER ZONE
@@ -368,18 +345,10 @@ const AccountScreen = (props: AccountProps) => {
           {!deleteAccount ? (
             <ResponsiveControlRow testID="account-delete-setting-row">
               <View style={styles.settingCopy}>
-                <AppText
-                  weight="semibold"
-                  color="danger"
-                  maxFontSizeMultiplier={1.3}
-                >
+                <AppText weight="semibold" color="danger">
                   Delete account
                 </AppText>
-                <AppText
-                  variant="bodySmall"
-                  color="textSecondary"
-                  maxFontSizeMultiplier={1.3}
-                >
+                <AppText variant="bodySmall" color="textSecondary">
                   Permanently remove your account and data
                 </AppText>
               </View>
@@ -451,6 +420,7 @@ const AccountScreen = (props: AccountProps) => {
               </Text>
             </TouchableOpacity>
             <TextInput
+              accessibilityLabel="New email"
               placeholder="New Email"
               placeholderTextColor={theme.colors.inputPlaceholder}
               value={accountDetails.email}
@@ -468,9 +438,10 @@ const AccountScreen = (props: AccountProps) => {
                   backgroundColor: theme.colors.surface,
                 },
               ]}
-              maxFontSizeMultiplier={1.2}
+              maxFontSizeMultiplier={2}
             />
             <TextInput
+              accessibilityLabel="Current password"
               placeholder="Current Password"
               placeholderTextColor={theme.colors.inputPlaceholder}
               value={accountDetails.password}
@@ -489,7 +460,7 @@ const AccountScreen = (props: AccountProps) => {
                 },
               ]}
               secureTextEntry
-              maxFontSizeMultiplier={1.2}
+              maxFontSizeMultiplier={2}
             />
             {modalErrosMessage.length > 0 && (
               <Text
@@ -515,7 +486,7 @@ const AccountScreen = (props: AccountProps) => {
                   styles.modalButtonText,
                   { color: theme.colors.highlightText },
                 ]}
-                maxFontSizeMultiplier={1.2}
+                maxFontSizeMultiplier={2}
               >
                 Update Email
               </Text>
@@ -564,6 +535,7 @@ const AccountScreen = (props: AccountProps) => {
               </Text>
             </TouchableOpacity>
             <TextInput
+              accessibilityLabel="Username"
               placeholder="Username"
               placeholderTextColor={theme.colors.inputPlaceholder}
               value={accountDetails.username}
@@ -581,7 +553,7 @@ const AccountScreen = (props: AccountProps) => {
                   backgroundColor: theme.colors.surface,
                 },
               ]}
-              maxFontSizeMultiplier={1.2}
+              maxFontSizeMultiplier={2}
             />
             {modalErrosMessage.length > 0 && (
               <Text
@@ -607,7 +579,7 @@ const AccountScreen = (props: AccountProps) => {
                   styles.modalButtonText,
                   { color: theme.colors.highlightText },
                 ]}
-                maxFontSizeMultiplier={1.2}
+                maxFontSizeMultiplier={2}
               >
                 Update Username
               </Text>
@@ -656,6 +628,7 @@ const AccountScreen = (props: AccountProps) => {
               </Text>
             </TouchableOpacity>
             <TextInput
+              accessibilityLabel="Old password"
               placeholder="Old Password"
               placeholderTextColor={theme.colors.inputPlaceholder}
               value={accountDetails.oldPassword}
@@ -674,9 +647,10 @@ const AccountScreen = (props: AccountProps) => {
                 },
               ]}
               secureTextEntry
-              maxFontSizeMultiplier={1.2}
+              maxFontSizeMultiplier={2}
             />
             <TextInput
+              accessibilityLabel="New password"
               placeholder="New Password"
               placeholderTextColor={theme.colors.inputPlaceholder}
               value={accountDetails.password}
@@ -695,9 +669,10 @@ const AccountScreen = (props: AccountProps) => {
                 },
               ]}
               secureTextEntry
-              maxFontSizeMultiplier={1.2}
+              maxFontSizeMultiplier={2}
             />
             <TextInput
+              accessibilityLabel="Confirm password"
               placeholder="Confirm Password"
               placeholderTextColor={theme.colors.inputPlaceholder}
               value={accountDetails.confirmPassword}
@@ -716,7 +691,7 @@ const AccountScreen = (props: AccountProps) => {
                 },
               ]}
               secureTextEntry
-              maxFontSizeMultiplier={1.2}
+              maxFontSizeMultiplier={2}
             />
             {modalErrosMessage.length > 0 && (
               <Text
@@ -742,7 +717,7 @@ const AccountScreen = (props: AccountProps) => {
                   styles.modalButtonText,
                   { color: theme.colors.highlightText },
                 ]}
-                maxFontSizeMultiplier={1.2}
+                maxFontSizeMultiplier={2}
               >
                 Update Password
               </Text>
@@ -827,12 +802,14 @@ const styles = StyleSheet.create({
     flex: 1,
     justifyContent: "center",
     alignItems: "center",
+    paddingHorizontal: 20,
   },
   modalView: {
-    margin: 20,
+    width: "100%",
+    maxWidth: 440,
     borderRadius: 15,
-    padding: 30,
-    alignItems: "center",
+    padding: 24,
+    alignItems: "stretch",
     shadowOffset: {
       width: 0,
       height: 2,
@@ -856,16 +833,19 @@ const styles = StyleSheet.create({
     fontSize: Dimensions.get("window").width / 25,
   },
   modalInput: {
-    width: Dimensions.get("window").width / 2,
-    height: Dimensions.get("window").height / 20,
+    width: "100%",
+    minHeight: 48,
     borderWidth: 1,
     borderRadius: 5,
     paddingHorizontal: 10,
-    margin: 10,
+    paddingVertical: 8,
+    marginVertical: 6,
   },
   modalButton: {
+    width: "100%",
+    minHeight: 48,
     padding: 10,
-    margin: 10,
+    marginVertical: 8,
     borderRadius: 5,
     alignItems: "center",
     justifyContent: "center",
