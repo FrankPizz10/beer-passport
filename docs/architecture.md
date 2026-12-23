@@ -106,27 +106,28 @@ failure is captured), then registers `App`. `App.tsx` renders
 load-bearing and is pinned by
 `__tests__/app/AppProviders.test.tsx`:
 
-0. `ThemeProvider` — styling boundary; outermost so anything can
-   consume tokens. Resolves the active theme (light by default;
-   see "Styling and the design system").
-1. `QueryProvider` — owns the Query client; its cache-isolation
+0. `SafeAreaProvider` — publishes device insets to shared screen
+   layouts and native screens.
+1. `ThemeProvider` — styling boundary; resolves the active theme
+   (light by default; see "Styling and the design system").
+2. `QueryProvider` — owns the Query client; its cache-isolation
    wiring must be live before auth starts emitting session changes.
-2. `DeepLinkIntake` — above the gate so links are captured (and
+3. `DeepLinkIntake` — above the gate so links are captured (and
    held) while the gate blocks.
-3. Outer error boundary (`root`) — a gate/banner-layer crash must
+4. Outer error boundary (`root`) — a gate/banner-layer crash must
    not kill the app.
-4. `ConnectivityProvider` — connectivity state + offline banner,
+5. `ConnectivityProvider` — connectivity state + offline banner,
    above the gate.
-5. `VersionGate` — while it blocks, everything inside it is
+6. `VersionGate` — while it blocks, everything inside it is
    unmounted: no screens, no auth, no navigation. Fails open.
-6. Inner error boundary (`app`) — screen crashes are contained here
+7. Inner error boundary (`app`) — screen crashes are contained here
    so they can never take down the gate, and the gate never masks a
    crash.
-7. `CrashTestTrigger` — dev-only; renders null unless enabled.
-8. `AuthProvider` — the session model; inside the gate by design.
-9. `NavigationContainer` — no `linking` prop, ever (deep links are
-   owned by `deepLinks/`).
-10. `DeepLinkProvider` — inside the container; attaches the
+8. `CrashTestTrigger` — dev-only; renders null unless enabled.
+9. `AuthProvider` — the session model; inside the gate by design.
+10. `NavigationContainer` — no `linking` prop, ever (deep links are
+    owned by `deepLinks/`).
+11. `DeepLinkProvider` — inside the container; attaches the
     navigation sink and delivers held links once the gate and
     sign-in allow.
 
@@ -319,6 +320,17 @@ the shared-component boundary.
   and weight). Color is a semantic role key; weight is a token key.
 - **`Card`** — surface role + elevation preset + radius/spacing
   keys. Its defaults reproduce the legacy `basicCard` treatment.
+- **`ScreenLayout`** — shared safe-area scroll surface for form and
+  settings screens. It keeps taps available while the keyboard is
+  open, dismisses on drag, and avoids the keyboard on iOS. The app
+  mounts `SafeAreaProvider` once at the root.
+- **Text scaling** — meaningful headings, explanatory copy, fields and
+  shared action labels may scale to 200%. Use wrapping and flexible
+  content heights, and stack account controls as text enlarges. The
+  D2a exceptions are decorative wordmarks (capped at 130% in auth and
+  100% in the Home banner) and space-constrained tab/back labels
+  (capped at 130%); full labels remain available to assistive
+  technology. Do not cap content text to make a fixed layout fit.
 - No text-field primitive exists yet: inputs are screen-local in
   the auth screens today, and the migrated slice needed none. The
   `inputBorder` / `inputPlaceholder` roles exist for the auth

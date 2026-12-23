@@ -159,8 +159,11 @@ export const BottomTabNavigator = ({
               color={color}
             />
           ),
+          // Tab captions are space-constrained navigation chrome; see the
+          // documented 130% exception in docs/architecture.md.
           tabBarLabel: ({ focused, color }) => (
             <Text
+              maxFontSizeMultiplier={1.3}
               style={{
                 color,
                 fontSize: 12,

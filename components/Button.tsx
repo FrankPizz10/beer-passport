@@ -53,6 +53,10 @@ interface ButtonProps {
   accessibilityLabel: string;
   /** Label announced while `loading` (defaults to accessibilityLabel). */
   loadingAccessibilityLabel?: string;
+  /** Optional hint describing the result of activating the button. */
+  accessibilityHint?: string;
+  /** Exposes toggle/selection state for controls represented as buttons. */
+  selected?: boolean;
   /** Layout overrides only (margins, width); colors/sizing are tokens. */
   style?: StyleProp<ViewStyle>;
 }
@@ -65,6 +69,8 @@ export function Button({
   loading = false,
   accessibilityLabel,
   loadingAccessibilityLabel,
+  accessibilityHint,
+  selected,
   style,
 }: ButtonProps) {
   const theme = useTheme();
@@ -89,12 +95,17 @@ export function Button({
       onPress={onPress}
       disabled={inactive}
       accessibilityRole="button"
+      accessibilityHint={accessibilityHint}
       accessibilityLabel={
         loading
           ? (loadingAccessibilityLabel ?? accessibilityLabel)
           : accessibilityLabel
       }
-      accessibilityState={{ disabled: inactive, busy: loading }}
+      accessibilityState={{
+        disabled: inactive,
+        busy: loading,
+        ...(selected === undefined ? {} : { selected }),
+      }}
     >
       {loading ? (
         // No label on the spinner itself: the button's label (the
@@ -106,6 +117,7 @@ export function Button({
           variant="button"
           color={colors.text}
           weight={variant === "ghost" ? "semibold" : "bold"}
+          maxFontSizeMultiplier={2}
         >
           {label}
         </AppText>

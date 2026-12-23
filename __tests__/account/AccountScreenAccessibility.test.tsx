@@ -1,0 +1,88 @@
+import { afterEach, describe, expect, it, jest } from "@jest/globals";
+import {
+  cleanup,
+  render,
+  userEvent,
+  within,
+} from "@testing-library/react-native";
+import React from "react";
+import AccountScreen from "../../features/account/AccountScreen";
+import type { AccountProps } from "../../app/navigationTypes";
+import { ThemeProvider } from "../../theme/ThemeProvider";
+
+jest.mock("@expo/vector-icons", () => ({ Ionicons: () => null }));
+jest.mock("@react-navigation/native", () => ({
+  useNavigation: () => ({ goBack: jest.fn(), replace: jest.fn() }),
+}));
+jest.mock("firebase/auth", () => ({
+  EmailAuthProvider: { credential: jest.fn() },
+  reauthenticateWithCredential: jest.fn(),
+  updateEmail: jest.fn(),
+  updatePassword: jest.fn(),
+}));
+jest.mock("../../auth/firebase", () => ({ auth: { currentUser: null } }));
+jest.mock("../../auth/AuthContext", () => ({ checkUserExists: jest.fn() }));
+jest.mock("../../auth/providersClient", () => ({
+  providerSignInFlow: { signOut: jest.fn(async () => undefined) },
+}));
+jest.mock("../../api/legacyRequests", () => ({ updateEmailInDB: jest.fn() }));
+jest.mock("../../features/auth/CreateNewAccount", () => ({
+  ProfanityMatcher: { hasMatch: () => false },
+}));
+jest.mock("../../features/account/DeleteAccountButton", () => () => null);
+
+afterEach(cleanup);
+
+const props = {
+  navigation: { goBack: jest.fn(), replace: jest.fn() },
+  route: { key: "Account-1", name: "Account", params: undefined },
+} as unknown as AccountProps;
+
+describe("AccountScreen accessibility scaling", () => {
+  it("lets account information, headings and shared actions scale to 200%", async () => {
+    const screen = await render(
+      <ThemeProvider appearance="light">
+        <AccountScreen {...props} />
+      </ThemeProvider>,
+    );
+
+    for (const text of [
+      "Account settings",
+      "Manage your sign-in details and account access.",
+      "Email address",
+      "Change the email used to sign in",
+    ]) {
+      expect(
+        screen.getByText(text).props.maxFontSizeMultiplier,
+      ).toBeUndefined();
+    }
+
+    const updateAction = screen.getByLabelText("Update email address");
+    expect(updateAction.props.accessibilityRole).toBe("button");
+    expect(
+      within(updateAction).getByText("Update").props.maxFontSizeMultiplier,
+    ).toBe(2);
+  });
+
+  it("keeps email dialog fields and action flexible at 200%", async () => {
+    const screen = await render(
+      <ThemeProvider appearance="light">
+        <AccountScreen {...props} />
+      </ThemeProvider>,
+    );
+
+    await userEvent
+      .setup()
+      .press(screen.getByLabelText("Update email address"));
+
+    const newEmail = screen.getByLabelText("New email");
+    expect(newEmail.props.maxFontSizeMultiplier).toBe(2);
+    expect(newEmail.props.style).toEqual(
+      expect.arrayContaining([expect.objectContaining({ width: "100%" })]),
+    );
+    expect(screen.getAllByLabelText("Update email address")).toHaveLength(2);
+    expect(screen.getByText("Update Email").props.maxFontSizeMultiplier).toBe(
+      2,
+    );
+  });
+});

@@ -12,7 +12,14 @@ import {
   createNavigationContainerRef,
 } from "@react-navigation/native";
 import { SafeAreaProvider } from "react-native-safe-area-context";
-import { BackHandler, Pressable, Text, TextInput, View } from "react-native";
+import {
+  BackHandler,
+  Pressable,
+  StyleSheet,
+  Text,
+  TextInput,
+  View,
+} from "react-native";
 import AuthContext from "../../auth/AuthContext";
 import RootNavigator from "../../app/RootNavigator";
 import { DeepLinkProvider } from "../../deepLinks/DeepLinkProvider";
@@ -322,6 +329,11 @@ it("shows four tabs after authentication and keeps details within the selected t
   await waitFor(() => expect(ref.getCurrentRoute()?.name).toBe("Home"));
   for (const label of ["Home", "Discover", "Activity", "Passport"])
     expect(screen.getByLabelText(label)).toBeTruthy();
+  expect(
+    screen
+      .getAllByText("Home")
+      .some((element) => element.props.maxFontSizeMultiplier === 1.3),
+  ).toBe(true);
   await fireEvent.press(screen.getByLabelText("Discover"));
   await fireEvent.press(screen.getByLabelText("SearchBeers open beer"));
   await waitFor(() => expect(ref.getCurrentRoute()?.name).toBe("Beer"));
@@ -365,7 +377,12 @@ it("preserves separate tab histories and returns only the reselected tab to its 
   await waitFor(() => expect(ref.getCurrentRoute()?.name).toBe("Home"));
   await fireEvent.press(screen.getByLabelText("Activity"));
   expect(ref.getCurrentRoute()?.name).toBe("SearchUsers");
-  await fireEvent.press(screen.getByLabelText("Go back"));
+  const goBack = screen.getByLabelText("Go back");
+  expect(StyleSheet.flatten(goBack.props.style)).toMatchObject({
+    minWidth: 48,
+    minHeight: 48,
+  });
+  await fireEvent.press(goBack);
   await waitFor(() => expect(ref.getCurrentRoute()?.name).toBe("Friends"));
   await fireEvent.press(screen.getByLabelText("Discover"));
   await fireEvent.press(screen.getByLabelText("Discover"));
