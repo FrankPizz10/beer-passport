@@ -65,6 +65,9 @@ jest.mock("@react-navigation/native", () => ({
     getCurrentRoute: () => undefined,
   }),
 }));
+jest.mock("react-native-safe-area-context", () => ({
+  SafeAreaProvider: mockMarker("safeArea"),
+}));
 
 async function renderProviders() {
   return await render(
@@ -78,6 +81,7 @@ describe("AppProviders composition", () => {
   it("nests the full provider order around the app tree", async () => {
     const screen = await renderProviders();
     const order: [string, string][] = [
+      ["safeArea", "theme"],
       ["theme", "query"],
       ["query", "boundary-root"],
       ["boundary-root", "connectivity"],

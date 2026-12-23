@@ -102,6 +102,29 @@ describe("Button", () => {
     expect(onPress).not.toHaveBeenCalled();
   });
 
+  it("exposes selected state and an activation hint", async () => {
+    const screen = await render(
+      <Button
+        label="Following"
+        onPress={() => undefined}
+        accessibilityLabel="Following Alex"
+        accessibilityHint="Removes Alex from your friends"
+        selected
+      />,
+    );
+    const button = screen.getByLabelText("Following Alex");
+    expect(button.props.accessibilityRole).toBe("button");
+    expect(button.props.accessibilityHint).toBe(
+      "Removes Alex from your friends",
+    );
+    expect(button.props.accessibilityState).toEqual({
+      disabled: false,
+      busy: false,
+      selected: true,
+    });
+    expect(flatStyle(button).minHeight).toBeGreaterThanOrEqual(48);
+  });
+
   it("shows a spinner instead of the label and blocks presses while loading", async () => {
     const onPress = jest.fn();
     const screen = await render(

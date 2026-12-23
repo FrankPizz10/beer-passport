@@ -7,13 +7,12 @@ import {
   Dimensions,
   Modal,
   TextInput,
-  ScrollView,
 } from "react-native";
-import { SafeAreaView } from "react-native-safe-area-context";
 import { AppText } from "../../components/AppText";
 import { Button } from "../../components/Button";
 import { Card } from "../../components/Card";
 import { ContextualBackButton } from "../../components/ContextualBackButton";
+import { ScreenLayout } from "../../components/ScreenLayout";
 import { useTheme } from "../../theme/ThemeProvider";
 import {
   EmailAuthProvider,
@@ -239,13 +238,11 @@ const AccountScreen = (props: AccountProps) => {
   };
 
   return (
-    <SafeAreaView
-      style={[styles.root, { backgroundColor: theme.colors.background }]}
-      edges={["top"]}
-    >
-      <ScrollView
+    <>
+      <ScreenLayout
+        edges={["top"]}
+        containerStyle={{ backgroundColor: theme.colors.background }}
         contentContainerStyle={styles.content}
-        keyboardShouldPersistTaps="handled"
       >
         <ContextualBackButton
           label="Profile"
@@ -380,7 +377,7 @@ const AccountScreen = (props: AccountProps) => {
             </View>
           )}
         </Card>
-      </ScrollView>
+      </ScreenLayout>
       <Modal
         animationType="none"
         transparent
@@ -770,14 +767,13 @@ const AccountScreen = (props: AccountProps) => {
           </View>
         </View>
       </Modal>
-    </SafeAreaView>
+    </>
   );
 };
 
 export default AccountScreen;
 
 const styles = StyleSheet.create({
-  root: { flex: 1 },
   content: { paddingHorizontal: 20, paddingBottom: 40 },
   heading: { marginTop: 12 },
   subtitle: { marginTop: 4, marginBottom: 20 },

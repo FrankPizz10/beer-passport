@@ -106,27 +106,28 @@ failure is captured), then registers `App`. `App.tsx` renders
 load-bearing and is pinned by
 `__tests__/app/AppProviders.test.tsx`:
 
-0. `ThemeProvider` — styling boundary; outermost so anything can
-   consume tokens. Resolves the active theme (light by default;
-   see "Styling and the design system").
-1. `QueryProvider` — owns the Query client; its cache-isolation
+0. `SafeAreaProvider` — publishes device insets to shared screen
+   layouts and native screens.
+1. `ThemeProvider` — styling boundary; resolves the active theme
+   (light by default; see "Styling and the design system").
+2. `QueryProvider` — owns the Query client; its cache-isolation
    wiring must be live before auth starts emitting session changes.
-2. `DeepLinkIntake` — above the gate so links are captured (and
+3. `DeepLinkIntake` — above the gate so links are captured (and
    held) while the gate blocks.
-3. Outer error boundary (`root`) — a gate/banner-layer crash must
+4. Outer error boundary (`root`) — a gate/banner-layer crash must
    not kill the app.
-4. `ConnectivityProvider` — connectivity state + offline banner,
+5. `ConnectivityProvider` — connectivity state + offline banner,
    above the gate.
-5. `VersionGate` — while it blocks, everything inside it is
+6. `VersionGate` — while it blocks, everything inside it is
    unmounted: no screens, no auth, no navigation. Fails open.
-6. Inner error boundary (`app`) — screen crashes are contained here
+7. Inner error boundary (`app`) — screen crashes are contained here
    so they can never take down the gate, and the gate never masks a
    crash.
-7. `CrashTestTrigger` — dev-only; renders null unless enabled.
-8. `AuthProvider` — the session model; inside the gate by design.
-9. `NavigationContainer` — no `linking` prop, ever (deep links are
-   owned by `deepLinks/`).
-10. `DeepLinkProvider` — inside the container; attaches the
+8. `CrashTestTrigger` — dev-only; renders null unless enabled.
+9. `AuthProvider` — the session model; inside the gate by design.
+10. `NavigationContainer` — no `linking` prop, ever (deep links are
+    owned by `deepLinks/`).
+11. `DeepLinkProvider` — inside the container; attaches the
     navigation sink and delivers held links once the gate and
     sign-in allow.
 

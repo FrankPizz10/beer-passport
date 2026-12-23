@@ -4,7 +4,7 @@ import { cleanup, render } from "@testing-library/react-native";
 import { afterEach, describe, expect, it } from "@jest/globals";
 import { ThemeProvider } from "../../theme/ThemeProvider";
 import { themes } from "../../theme/theme";
-import { AuthField, AuthPage } from "../../features/auth/AuthForm";
+import { AuthField, AuthPage, authStyles } from "../../features/auth/AuthForm";
 
 afterEach(cleanup);
 
@@ -37,9 +37,46 @@ describe("Heritage auth form", () => {
       );
       expect(screen.getByLabelText("Show password")).toBeOnTheScreen();
       expect(screen.getByText("Welcome back")).toBeOnTheScreen();
+      const scrollView = screen.getByTestId("auth-page-scroll-view");
+      expect(scrollView.props.keyboardShouldPersistTaps).toBe("handled");
+      expect(scrollView.props.keyboardDismissMode).toBe("on-drag");
+      expect(
+        StyleSheet.flatten(scrollView.props.contentContainerStyle),
+      ).toMatchObject({
+        flexGrow: 1,
+        alignItems: "stretch",
+      });
       expect(
         StyleSheet.flatten(screen.getByText("Beer Passport").props.style).color,
       ).toBe(themes[appearance].colors.title);
     },
   );
+
+  it("keeps the password visibility control at the shared touch target", async () => {
+    const screen = await render(
+      <ThemeProvider appearance="light">
+        <AuthPage title="Welcome back">
+          <AuthField
+            label="Password"
+            value=""
+            onChangeText={() => undefined}
+            secureTextEntry
+          />
+        </AuthPage>
+      </ThemeProvider>,
+    );
+    const toggle = screen.getByLabelText("Show password");
+    expect(StyleSheet.flatten(toggle.props.style)).toMatchObject({
+      minWidth: 48,
+      minHeight: 48,
+    });
+  });
+
+  it("keeps auth content fluid on compact widths and capped on large widths", () => {
+    expect(authStyles.body).toMatchObject({
+      width: "100%",
+      maxWidth: 440,
+      alignSelf: "center",
+    });
+  });
 });
