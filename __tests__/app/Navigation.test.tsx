@@ -82,6 +82,15 @@ function mockScreen(
           <Text>Notifications</Text>
         </Pressable>
       )}
+      {name === "Login" && (
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="Complete profile"
+          onPress={() => navigation.replace("CompleteProfile")}
+        >
+          <Text>Complete profile</Text>
+        </Pressable>
+      )}
       <Pressable
         accessibilityRole="button"
         accessibilityLabel={`${name} open beer`}
@@ -362,6 +371,30 @@ it("holds a cold link through authentication, opens the correct stack once, and 
   await waitFor(() =>
     expect(ref.getCurrentRoute()?.name).toBe("Notifications"),
   );
+});
+
+it("holds a link after Firebase sign-in until profile completion enters the tab shell", async () => {
+  const screen = await render(tree("alice"));
+  await fireEvent.press(screen.getByLabelText("Complete profile"));
+  await act(() =>
+    deepLinkCoordinator.handleUrl("beerpassport://beers/1847", "event"),
+  );
+  expect(ref.getCurrentRoute()?.name).toBe("CompleteProfile");
+  expect(deepLinkCoordinator.getPendingDestination()).toMatchObject({
+    screen: "Beer",
+    params: { beer_id: 1847 },
+  });
+
+  await fireEvent.press(screen.getByLabelText("CompleteProfile enter app"));
+  await waitFor(() =>
+    expect(ref.getCurrentRoute()).toMatchObject({
+      name: "Beer",
+      params: { beer_id: 1847 },
+    }),
+  );
+  expect(deepLinkCoordinator.getPendingDestination()).toBeNull();
+  await fireEvent.press(screen.getByLabelText("Beer back"));
+  await waitFor(() => expect(ref.getCurrentRoute()?.name).toBe("SearchBeers"));
 });
 
 it.each(["sign-out", "account deletion"])(
