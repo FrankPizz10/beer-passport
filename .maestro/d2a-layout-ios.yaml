@@ -1,0 +1,21 @@
+# D2a: compact-screen scroll reachability at maximum Dynamic Type.
+# Run after `npm run ios:simulator:test` with the seeded local account.
+appId: com.beerpassport
+---
+- launchApp
+- extendedWaitUntil:
+    visible: "Discover"
+    timeout: 60000
+- assertVisible: "Home"
+- assertVisible: "Activity"
+- assertVisible: "Passport"
+- tapOn: "Discover"
+- scrollUntilVisible:
+    element:
+      text: "Browse all available collections"
+    direction: DOWN
+    timeout: 20000
+- assertVisible: "Browse all available collections"
+- tapOn: "Browse all available collections"
+- assertVisible: "Back to Discover"
+- assertVisible: "Activity"

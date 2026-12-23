@@ -329,6 +329,11 @@ it("shows four tabs after authentication and keeps details within the selected t
   await waitFor(() => expect(ref.getCurrentRoute()?.name).toBe("Home"));
   for (const label of ["Home", "Discover", "Activity", "Passport"])
     expect(screen.getByLabelText(label)).toBeTruthy();
+  expect(
+    screen
+      .getAllByText("Home")
+      .some((element) => element.props.maxFontSizeMultiplier === 1.3),
+  ).toBe(true);
   await fireEvent.press(screen.getByLabelText("Discover"));
   await fireEvent.press(screen.getByLabelText("SearchBeers open beer"));
   await waitFor(() => expect(ref.getCurrentRoute()?.name).toBe("Beer"));

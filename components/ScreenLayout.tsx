@@ -43,12 +43,17 @@ export function ScreenLayout({
   );
 
   return (
-    <SafeAreaView style={[{ flex: 1 }, containerStyle]} edges={edges}>
+    <SafeAreaView
+      testID={testID ? `${testID}-safe-area` : undefined}
+      style={[{ flex: 1 }, containerStyle]}
+      edges={edges}
+    >
       {keyboardAvoiding ? (
         <KeyboardAvoidingView
           style={{ flex: 1 }}
           behavior={Platform.OS === "ios" ? "padding" : undefined}
           keyboardVerticalOffset={keyboardVerticalOffset}
+          testID={testID ? `${testID}-keyboard-avoiding-view` : undefined}
         >
           {content}
         </KeyboardAvoidingView>

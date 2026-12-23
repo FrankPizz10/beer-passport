@@ -38,6 +38,20 @@ describe("Heritage auth form", () => {
       expect(screen.getByLabelText("Show password")).toBeOnTheScreen();
       expect(screen.getByText("Welcome back")).toBeOnTheScreen();
       const scrollView = screen.getByTestId("auth-page-scroll-view");
+      expect(
+        screen.getByTestId("auth-page-scroll-view-safe-area").props.edges,
+      ).toEqual({
+        top: "additive",
+        right: "additive",
+        bottom: "additive",
+        left: "additive",
+      });
+      expect(
+        StyleSheet.flatten(
+          screen.getByTestId("auth-page-scroll-view-keyboard-avoiding-view")
+            .props.style,
+        ).flex,
+      ).toBe(1);
       expect(scrollView.props.keyboardShouldPersistTaps).toBe("handled");
       expect(scrollView.props.keyboardDismissMode).toBe("on-drag");
       expect(

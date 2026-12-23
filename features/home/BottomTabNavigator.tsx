@@ -161,6 +161,7 @@ export const BottomTabNavigator = ({
           ),
           tabBarLabel: ({ focused, color }) => (
             <Text
+              maxFontSizeMultiplier={1.3}
               style={{
                 color,
                 fontSize: 12,
