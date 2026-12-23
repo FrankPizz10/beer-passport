@@ -128,16 +128,7 @@ beforeEach(() => {
   mockRefreshProgress.mockReset();
   mockGetState.mockReturnValue({
     index: 1,
-    routes: [
-      {
-        name: "BottomTabNavigator",
-        state: {
-          index: 1,
-          routes: [{ name: "Home" }, { name: "SearchBeers" }],
-        },
-      },
-      beerRoute,
-    ],
+    routes: [{ key: "SearchBeers-1", name: "SearchBeers" }, beerRoute],
   });
   Object.assign(mockBeerQuery, {
     data: mockBeer,
@@ -207,7 +198,7 @@ describe("BeerScreen recovery", () => {
     await userEvent
       .setup()
       .press(screen.getByRole("button", { name: "Back to Home" }));
-    expect(mockReplace).toHaveBeenCalledWith("BottomTabNavigator");
+    expect(mockNavigate).toHaveBeenCalledWith("HomeTab");
     expect(mockGoBack).not.toHaveBeenCalled();
   });
 });
@@ -377,10 +368,11 @@ describe("BeerScreen beverage actions", () => {
     await user.press(
       screen.getByRole("button", { name: "View your Passport" }),
     );
-    expect(mockPopTo).toHaveBeenCalledWith("BottomTabNavigator", {
+    expect(mockNavigate).toHaveBeenCalledWith("PassportTab", {
       screen: "YourBeers",
+      pop: true,
     });
-    expect(mockNavigate).not.toHaveBeenCalled();
+    expect(mockNavigate).toHaveBeenCalledTimes(1);
   });
 
   it("preserves collection context through save and returns to the collection", async () => {

@@ -15,10 +15,7 @@ import {
 import { SafeAreaView } from "react-native-safe-area-context";
 import { Ionicons, MaterialCommunityIcons } from "@expo/vector-icons";
 import { useIsFocused, useNavigation } from "@react-navigation/native";
-import type {
-  BottomTabNaviagtorProps,
-  SearchBeersProps,
-} from "../../app/navigationTypes";
+import type { SearchBeersProps } from "../../app/navigationTypes";
 import { AppText } from "../../components/AppText";
 import { Button } from "../../components/Button";
 import { Card } from "../../components/Card";
@@ -85,7 +82,6 @@ const SearchScreen = (props: SearchBeersProps) => {
   const navigation = useNavigation<(typeof props)["navigation"]>();
   const theme = useTheme();
   const isFocused = useIsFocused();
-  const stack = navigation.getParent<BottomTabNaviagtorProps["navigation"]>();
   const browse = useDiscoveryBrowse();
   const [searchInput, setSearchInput] = useState("");
   const [debouncedQuery, setDebouncedQuery] = useState("");
@@ -141,21 +137,21 @@ const SearchScreen = (props: SearchBeersProps) => {
   }, [searchInput]);
 
   useEffect(() => {
-    if (!isFocused && stack && !stack.isFocused()) {
+    if (!isFocused) {
       returnScrollOffset.current ??= scrollOffset.current;
     }
-  }, [isFocused, stack]);
+  }, [isFocused]);
 
   useEffect(() => {
     // Restore once the native stack has finished uncovering the tab.
-    return stack?.addListener("transitionEnd", ({ data }) => {
+    return navigation.addListener("transitionEnd", ({ data }) => {
       if (data.closing || !navigation.isFocused()) return;
       const offset = returnScrollOffset.current;
       if (offset === undefined) return;
       returnScrollOffset.current = undefined;
       scrollRef.current?.scrollTo({ y: offset, animated: false });
     });
-  }, [navigation, stack]);
+  }, [navigation]);
 
   const openBeer = (beerId: number) => {
     returnScrollOffset.current = scrollOffset.current;

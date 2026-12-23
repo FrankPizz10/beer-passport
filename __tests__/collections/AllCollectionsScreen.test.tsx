@@ -45,7 +45,7 @@ const props = {
   navigation: {
     getState: () => ({
       routes: [
-        { key: "fixture", name: "BottomTabNavigator" },
+        { key: "fixture", name: "SearchBeers" },
         { key: "AllCollections-1", name: "AllCollections" },
       ],
     }),
@@ -109,5 +109,8 @@ it("does not mark collections not started when badge reads fail", async () => {
 it("offers beer discovery when the catalog is empty", async () => {
   await render(<AllCollectionsScreen {...props} />);
   fireEvent.press(screen.getByLabelText("Discover beers"));
-  expect(mockNavigate).toHaveBeenCalledWith("SearchBeers");
+  expect(mockNavigate).toHaveBeenCalledWith("DiscoverTab", {
+    screen: "SearchBeers",
+    pop: true,
+  });
 });

@@ -1,0 +1,26 @@
+# Run after npm run ios:simulator:test. The development client may show its
+# server chooser after a cold URL; selecting the local server resumes the URL.
+appId: com.beerpassport
+---
+- launchApp
+- extendedWaitUntil:
+    visible: "Discover"
+    timeout: 60000
+- stopApp
+- openLink: "beerpassport://beers/1"
+- extendedWaitUntil:
+    visible: 'Back to Discover|Beer Passport.*127\.0\.0\.1:8081'
+    timeout: 60000
+- runFlow:
+    when:
+      visible: 'Beer Passport.*127\.0\.0\.1:8081'
+    commands:
+      - tapOn: 'Beer Passport.*127\.0\.0\.1:8081'
+- extendedWaitUntil:
+    visible: "Back to Discover"
+    timeout: 60000
+- assertVisible: "Activity"
+- assertVisible: "Passport"
+- tapOn: "Back to Discover"
+- assertVisible: "Browse all available collections"
+- assertNotVisible: "Back to Discover"

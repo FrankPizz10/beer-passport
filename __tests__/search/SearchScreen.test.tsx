@@ -96,7 +96,10 @@ jest.mock("../../features/search/discoveryHooks", () => ({
 }));
 jest.mock("@react-navigation/native", () => ({
   useIsFocused: () => true,
-  useNavigation: () => ({ navigate: mockNavigate, getParent: () => undefined }),
+  useNavigation: () => ({
+    navigate: mockNavigate,
+    addListener: () => () => {},
+  }),
 }));
 jest.mock("../../analytics", () => ({
   analytics: { log: jest.fn() },

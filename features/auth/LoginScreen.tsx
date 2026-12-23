@@ -69,12 +69,15 @@ const LoginScreen = (props: LoginProps) => {
     if (!user) {
       return;
     }
+    if (profile.status !== "idle" && profile.uid !== user.uid) {
+      return;
+    }
     if (profile.status === "missing") {
       navigation.replace("CompleteProfile");
     } else if (profile.status === "loaded" || profile.status === "error") {
       navigation.replace("BottomTabNavigator");
     }
-  }, [user, profile.status, navigation]);
+  }, [user, profile, navigation]);
 
   const handleLogin = async () => {
     if (busyMethod) return;

@@ -78,7 +78,7 @@ const NotificationsScreen = (props: NotificationsProps) => {
 
   return (
     <SafeAreaView
-      edges={["left", "right", "bottom"]}
+      edges={["top", "left", "right", "bottom"]}
       style={{ flex: 1, backgroundColor: theme.colors.background }}
     >
       <ScrollView
@@ -95,7 +95,21 @@ const NotificationsScreen = (props: NotificationsProps) => {
           accessibilityRole="header"
           style={{ marginBottom: theme.spacing.xl }}
         >
-          Updates
+          Activity
+        </AppText>
+        <Button
+          label="Friends"
+          accessibilityLabel="Open friends"
+          variant="ghost"
+          onPress={() => navigation.navigate("Friends")}
+          style={{ marginBottom: theme.spacing.xl }}
+        />
+        <AppText
+          variant="title"
+          color="title"
+          style={{ marginBottom: theme.spacing.md }}
+        >
+          Notifications
         </AppText>
         {notificationState.status === "loading" ? (
           <Card
@@ -119,7 +133,7 @@ const NotificationsScreen = (props: NotificationsProps) => {
             style={{ gap: theme.spacing.md }}
           >
             <AppText variant="title" color="title">
-              Updates aren’t available right now.
+              Notifications aren’t available right now.
             </AppText>
             <AppText variant="body" color="textPrimary">
               Check your connection and try again.
@@ -160,7 +174,12 @@ const NotificationsScreen = (props: NotificationsProps) => {
               variant="ghost"
               label="Find a beer"
               accessibilityLabel="Find a beer in Discover"
-              onPress={() => navigation.navigate("SearchBeers")}
+              onPress={() =>
+                navigation.navigate("DiscoverTab", {
+                  screen: "SearchBeers",
+                  pop: true,
+                })
+              }
               style={{
                 borderColor: theme.colors.borderMuted,
                 borderRadius: theme.radii.md,

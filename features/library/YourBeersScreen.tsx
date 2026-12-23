@@ -179,7 +179,12 @@ const YourBeersScreen = (props: YourBeersProps) => {
               label="Explore beers"
               accessibilityLabel="Explore beers to add to your passport"
               variant="highlight"
-              onPress={() => navigation.navigate("SearchBeers")}
+              onPress={() =>
+                navigation.navigate("DiscoverTab", {
+                  screen: "SearchBeers",
+                  pop: true,
+                })
+              }
               style={styles.exploreButton}
             />
           </Card>

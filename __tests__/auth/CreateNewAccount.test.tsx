@@ -110,6 +110,7 @@ async function fillAndSubmit(
 
 beforeEach(() => {
   resetMockAuthUiState();
+  mockAuthUiState.session = { status: "signedIn", uid: "uid-new" };
   mockCheckUserExistsCalls.length = 0;
   mockProviderState.setPendingProvisioningCalls = [];
   mockNavigation.replace.mockClear();
@@ -128,6 +129,27 @@ beforeEach(() => {
 });
 
 describe("CreateNewAccount connectivity (finding 5)", () => {
+  it("waits for the matching Firebase observer before entering the app", async () => {
+    mockAuthUiState.session = { status: "signedOut" };
+    mockProbe.checkServerConnected.mockResolvedValue(true);
+    const user = userEvent.setup();
+    const screen = await render(
+      <CreateNewAccount {...({} as CreateAccountProps)} />,
+    );
+    await fillAndSubmit(screen, user);
+    expect(mockNavigation.replace).not.toHaveBeenCalledWith(
+      "BottomTabNavigator",
+    );
+    mockAuthUiState.session = { status: "signedIn", uid: "other-user" };
+    await screen.rerender(<CreateNewAccount {...({} as CreateAccountProps)} />);
+    expect(mockNavigation.replace).not.toHaveBeenCalledWith(
+      "BottomTabNavigator",
+    );
+    mockAuthUiState.session = { status: "signedIn", uid: "uid-new" };
+    await screen.rerender(<CreateNewAccount {...({} as CreateAccountProps)} />);
+    expect(mockNavigation.replace).toHaveBeenCalledTimes(1);
+    expect(mockNavigation.replace).toHaveBeenCalledWith("BottomTabNavigator");
+  });
   it("proceeds normally when the context flag is stale-false but a fresh probe reaches the API", async () => {
     mockAuthUiState.serverConnected = false; // the stale flag
     mockProbe.checkServerConnected.mockResolvedValue(true);

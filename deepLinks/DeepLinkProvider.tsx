@@ -15,7 +15,9 @@
  *   AuthProvider + NavigationContainer). It attaches the navigation
  *   sink to the coordinator, reports the gate's PUBLIC render state
  *   (versionGate context) and the P0.4 session status as access, and
- *   renders the dismissible invalid-link notice. It unmounts when the
+ *   renders the dismissible invalid-link notice. The authenticated tab shell
+ *   reports navigation readiness after profile completion. This provider
+ *   unmounts when the
  *   gate blocks — which detaches the sink and marks navigation
  *   not-ready, so the coordinator can only hold links, never
  *   navigate, while the gate is up. On remount the held link resumes
@@ -55,22 +57,56 @@ function navigateTo(
 ): void {
   switch (destination.screen) {
     case "Beer":
-      navigation.navigate("Beer", destination.params);
+      navigation.navigate("BottomTabNavigator", {
+        screen: "DiscoverTab",
+        params: { screen: "Beer", params: destination.params, initial: false },
+      });
       return;
     case "Collection":
-      navigation.navigate("Collection", destination.params);
+      navigation.navigate("BottomTabNavigator", {
+        screen: "DiscoverTab",
+        params: {
+          screen: "Collection",
+          params: destination.params,
+          initial: false,
+        },
+      });
       return;
     case "Brewery":
-      navigation.navigate("Brewery", destination.params);
+      navigation.navigate("BottomTabNavigator", {
+        screen: "DiscoverTab",
+        params: {
+          screen: "Brewery",
+          params: destination.params,
+          initial: false,
+        },
+      });
       return;
     case "Category":
-      navigation.navigate("Category", destination.params);
+      navigation.navigate("BottomTabNavigator", {
+        screen: "DiscoverTab",
+        params: {
+          screen: "Category",
+          params: destination.params,
+          initial: false,
+        },
+      });
       return;
     case "FriendProfile":
-      navigation.navigate("FriendProfile", destination.params);
+      navigation.navigate("BottomTabNavigator", {
+        screen: "ActivityTab",
+        params: {
+          screen: "FriendProfile",
+          params: destination.params,
+          initial: false,
+        },
+      });
       return;
     case "BottomTabNavigator":
-      navigation.navigate("BottomTabNavigator");
+      navigation.navigate("BottomTabNavigator", {
+        screen: "HomeTab",
+        params: { screen: "Home", pop: true },
+      });
       return;
   }
 }
@@ -109,9 +145,10 @@ export function DeepLinkProvider({ children }: DeepLinkProviderProps) {
         }
       },
     });
-    deepLinkCoordinator.setNavigationReady(true);
     return () => {
       deepLinkCoordinator.setNavigationReady(false);
+      deepLinkCoordinator.setSessionAccess("initializing");
+      deepLinkCoordinator.setGateAccess("checking");
       deepLinkCoordinator.detachSinks();
     };
   }, []);

@@ -16,6 +16,17 @@ export default function FriendScreen(props: FriendsProps) {
   const [friends, setFriends] = useState<User[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(false);
+  const routes = props.navigation.getState().routes;
+  const currentIndex = routes.findIndex(({ key }) => key === props.route.key);
+  const previous = routes[currentIndex - 1]?.name;
+  const backLabel =
+    previous === "Notifications"
+      ? "Activity"
+      : previous === "Profile"
+        ? "Profile"
+        : previous === "Home"
+          ? "Home"
+          : "Back";
   const load = useCallback(async (isActive: () => boolean = () => true) => {
     setLoading(true);
     setError(false);
@@ -59,7 +70,7 @@ export default function FriendScreen(props: FriendsProps) {
         }}
       >
         <ContextualBackButton
-          label="Profile"
+          label={backLabel}
           onPress={() => navigation.goBack()}
         />
         <View style={{ gap: theme.spacing.xs }}>

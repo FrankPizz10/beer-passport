@@ -178,7 +178,7 @@ describe("HomeScreen email verification modal", () => {
   });
 });
 
-it("shows the unread count and opens the existing Updates route from Home", async () => {
+it("shows the unread count and opens Activity from Home", async () => {
   mockUnread.unViewedCount = 3;
   const screen = await render(<HomeScreen {...props} />);
 
@@ -186,7 +186,10 @@ it("shows the unread count and opens the existing Updates route from Home", asyn
   await userEvent
     .setup()
     .press(screen.getByLabelText("Open notifications, 3 unread"));
-  expect(mockNavigate).toHaveBeenCalledWith("Notifications");
+  expect(mockNavigate).toHaveBeenCalledWith("ActivityTab", {
+    screen: "Notifications",
+    pop: true,
+  });
 });
 
 it("continues the most-complete available unfinished collection and shows only earned stamps", async () => {
@@ -250,7 +253,10 @@ it("opens Discover and keeps the profile route reachable from the hero", async (
   const screen = await render(<HomeScreen {...props} />);
   const user = userEvent.setup();
   await user.press(screen.getByLabelText("Discover beer"));
-  expect(mockNavigate).toHaveBeenCalledWith("SearchBeers");
+  expect(mockNavigate).toHaveBeenCalledWith("DiscoverTab", {
+    screen: "SearchBeers",
+    pop: true,
+  });
   await user.press(screen.getByLabelText("Open your profile"));
   expect(mockNavigate).toHaveBeenCalledWith("Profile");
 });
@@ -267,8 +273,12 @@ it("uses onboarding copy for a new passport with no activity", async () => {
 it("keeps Passport, Friends and Badges reachable from Home", async () => {
   const screen = await render(<HomeScreen {...props} />);
   const user = userEvent.setup();
+  await user.press(screen.getByText("Tried & favorites"));
+  expect(mockNavigate).toHaveBeenLastCalledWith("PassportTab", {
+    screen: "YourBeers",
+    pop: true,
+  });
   for (const [label, route] of [
-    ["Tried & favorites", "YourBeers"],
     ["Friends", "Friends"],
     ["Badges", "YourBadges"],
   ]) {

@@ -294,9 +294,9 @@ Notes on the inventory:
 - **The stack container is not a screen.** `getCurrentRoute()`
   returns the deepest focused route, so the `BottomTabNavigator`
   stack screen itself never surfaces as a `screen_view`; the
-  allowlist deliberately excludes it, and the tab routes (`Home`,
-  `SearchBeers`, `Notifications`, `Profile`) are in the allowlist
-  instead.
+  allowlist deliberately excludes it and the four tab container route names.
+  The leaf routes (`Home`, `SearchBeers`, `Notifications`, `YourBeers` and
+  the shared details) remain in the allowlist, preserving existing event names.
 
 ## What is never collected
 
