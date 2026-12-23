@@ -101,7 +101,8 @@ recorded while the provider was unmounted is delivered on remount.
 - Holding: a validated link that arrives while access is incomplete
   is held in a single pending slot (the latest valid link wins):
   - **Signed out / session initializing:** held, resumed exactly
-    once when the session becomes `signedIn`. Never navigates into
+    once after the session becomes `signedIn` and the authenticated shell
+    mounts. Never navigates into
     the signed-in stack early; a later sign-in does not re-resume a
     consumed link.
   - **Version gate checking or blocked:** intake lives above the

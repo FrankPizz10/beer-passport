@@ -19,8 +19,8 @@
  * - The commented-out `Linking.createURL("beer", ...)` form in
  *   BeerScreen: `beerpassport:///beer?id=<id>` (triple slash).
  *
- * Screen names and parameter names match RootStackParamList in
- * props.tsx exactly; routes were NOT renamed in P0.5, only unified.
+ * Screen names and parameter names match AuthenticatedStackParamList in
+ * app/navigationTypes.ts; routes were NOT renamed in P0.5, only unified.
  */
 
 export const LINK_DOMAIN = "web.beer-passport.com";
@@ -88,7 +88,7 @@ export function findIdRoute(segment: string): IdRoute | null {
 
 /**
  * Entity ID validation, shared by every ID route. IDs in this app are
- * positive integer database keys (see RootStackParamList: every ID
+ * positive integer database keys (see AuthenticatedStackParamList: every ID
  * param is a `number`). A raw value is accepted only when it is:
  *
  * - ASCII digits only (no sign, decimal point, exponent, hex, spaces);

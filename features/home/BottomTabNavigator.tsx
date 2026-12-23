@@ -152,7 +152,6 @@ export const BottomTabNavigator = ({
             backgroundColor: colors.surfaceInverse,
             borderTopWidth: 0,
           },
-          tabBarHideOnKeyboard: true,
           tabBarIcon: ({ focused, color, size }) => (
             <Ionicons
               name={focused ? destination.selected : destination.idle}
