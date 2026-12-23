@@ -1,7 +1,6 @@
 # Run after `npm run ios:simulator` with the app signed out.
 appId: com.beerpassport
 ---
-- launchApp
 - extendedWaitUntil:
     visible: "Welcome back"
     timeout: 60000

@@ -2,7 +2,6 @@
 # Run after `npm run ios:simulator:test` with the seeded local account.
 appId: com.beerpassport
 ---
-- launchApp
 - extendedWaitUntil:
     visible: "Discover"
     timeout: 60000
@@ -10,6 +9,11 @@ appId: com.beerpassport
 - assertVisible: "Activity"
 - assertVisible: "Passport"
 - tapOn: "Discover"
+- runFlow:
+    when:
+      visible: "Back to Discover"
+    commands:
+      - tapOn: "Back to Discover"
 - scrollUntilVisible:
     element:
       text: "Browse all available collections"
@@ -20,6 +24,24 @@ appId: com.beerpassport
 - assertVisible: "Back to Discover"
 - assertVisible: "Activity"
 - tapOn: "Home"
+- runFlow:
+    when:
+      visible: "Account settings"
+    commands:
+      - tapOn: "Profile"
+      - extendedWaitUntil:
+          visible: "My profile"
+          timeout: 20000
+- runFlow:
+    when:
+      visible: "My profile"
+    commands:
+      - tapOn: "Back"
+- scrollUntilVisible:
+    element:
+      text: "Open your profile"
+    direction: DOWN
+    timeout: 20000
 - tapOn: "Open your profile"
 - assertVisible: "My profile"
 - scrollUntilVisible:

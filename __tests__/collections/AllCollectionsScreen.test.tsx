@@ -92,6 +92,12 @@ it("keeps completed collections in the catalog and shows verified status", async
   });
 });
 
+it("keeps the collections heading readable at maximum text scaling", async () => {
+  await render(<AllCollectionsScreen {...props} />);
+
+  expect(screen.getByText("Collections").props.maxFontSizeMultiplier).toBe(1.3);
+});
+
 it("does not mark collections not started when badge reads fail", async () => {
   mockCollections.data = [
     { id: 2, name: "Coast", description: "Coastal ales." },
@@ -104,6 +110,28 @@ it("does not mark collections not started when badge reads fail", async () => {
   expect(screen.queryByText("Not started")).toBeNull();
   fireEvent.press(screen.getByLabelText("Retry loading collection progress"));
   expect(mockBadges.refetch).toHaveBeenCalled();
+});
+
+it("keeps collection names and descriptions expandable at large text sizes", async () => {
+  mockCollections.data = [
+    {
+      id: 3,
+      name: "A Very Long Brewery Collection Name",
+      description:
+        "A collection description that needs room to wrap instead of being truncated.",
+    },
+  ];
+
+  await render(<AllCollectionsScreen {...props} />);
+
+  expect(
+    screen.getByText("A Very Long Brewery Collection Name").props.numberOfLines,
+  ).toBeUndefined();
+  expect(
+    screen.getByText(
+      "A collection description that needs room to wrap instead of being truncated.",
+    ).props.numberOfLines,
+  ).toBeUndefined();
 });
 
 it("offers beer discovery when the catalog is empty", async () => {

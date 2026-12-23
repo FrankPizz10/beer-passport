@@ -140,6 +140,7 @@ const HomeScreen = (props: HomeProps) => {
               <AppText
                 variant="title"
                 color="bannerText"
+                maxFontSizeMultiplier={1}
                 style={styles.wordmark}
               >
                 BeerPassport
@@ -208,6 +209,7 @@ const HomeScreen = (props: HomeProps) => {
             variant="display"
             color="bannerText"
             accessibilityRole="header"
+            maxFontSizeMultiplier={1}
             style={styles.heroTitle}
           >
             Welcome back!

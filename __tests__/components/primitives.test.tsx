@@ -40,6 +40,7 @@ describe("Button", () => {
     const label = screen.getByText("Update now");
     expect(flatStyle(label).color).toBe(lightTheme.colors.primaryText);
     expect(flatStyle(label).fontWeight).toBe("bold");
+    expect(label.props.maxFontSizeMultiplier).toBe(1.3);
   });
 
   it("renders highlight, danger, and ghost variants from their roles", async () => {
