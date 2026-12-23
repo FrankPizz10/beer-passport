@@ -1,7 +1,6 @@
 import React from "react";
 import {
   ActivityIndicator,
-  Platform,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -69,12 +68,12 @@ const AllCollectionsScreen = (props: AllCollectionsProps) => {
           variant="display"
           color="title"
           accessibilityRole="header"
-          style={styles.serif}
+          style={{ fontFamily: theme.fontFamilies.display }}
         >
           Collections
         </AppText>
 
-        {collections.isPending ? (
+        {collections.isPending && !collections.isPaused ? (
           <Card
             color="surface"
             elevation="none"
@@ -90,7 +89,8 @@ const AllCollectionsScreen = (props: AllCollectionsProps) => {
               Gathering collections…
             </AppText>
           </Card>
-        ) : collections.isError ? (
+        ) : collections.isError ||
+          (collections.isPaused && !collections.data) ? (
           <Card
             color="surface"
             elevation="none"
@@ -99,7 +99,9 @@ const AllCollectionsScreen = (props: AllCollectionsProps) => {
             style={styles.stateCard}
           >
             <AppText variant="title" color="title">
-              Collections aren’t available right now.
+              {collections.isPaused
+                ? "Collections are waiting for a connection."
+                : "Collections aren’t available right now."}
             </AppText>
             <AppText variant="body" color="textSecondary">
               Check your connection and try again.
@@ -111,7 +113,7 @@ const AllCollectionsScreen = (props: AllCollectionsProps) => {
               onPress={() => void collections.refetch()}
             />
           </Card>
-        ) : collections.data.length === 0 ? (
+        ) : collections.data?.length === 0 ? (
           <Card
             color="surface"
             elevation="none"
@@ -139,7 +141,7 @@ const AllCollectionsScreen = (props: AllCollectionsProps) => {
           </Card>
         ) : (
           <>
-            {badges.isError && (
+            {(badges.isError || (badges.isPaused && !badges.data)) && (
               <Card
                 color="surfaceMuted"
                 elevation="none"
@@ -148,8 +150,9 @@ const AllCollectionsScreen = (props: AllCollectionsProps) => {
                 style={styles.stateCard}
               >
                 <AppText variant="bodySmall" color="textSecondary">
-                  Progress is temporarily unavailable. Collection status may not
-                  be shown.
+                  {badges.isPaused
+                    ? "Progress is waiting for a connection. Collection status may not be shown."
+                    : "Progress is temporarily unavailable. Collection status may not be shown."}
                 </AppText>
                 <Button
                   label="Retry progress"
@@ -160,19 +163,20 @@ const AllCollectionsScreen = (props: AllCollectionsProps) => {
               </Card>
             )}
             <View style={{ gap: theme.spacing.md }}>
-              {collections.data.map((collection) => {
+              {collections.data?.map((collection) => {
                 const progress = badgeByCollectionId.get(collection.id);
-                const status = badges.isPending
-                  ? "Checking your progress…"
-                  : badges.isError
-                    ? "Progress unavailable"
-                    : progress?.earned
-                      ? "Complete"
-                      : progress
-                        ? `In progress · ${Math.round(
-                            Math.min(1, Math.max(0, progress.progress)) * 100,
-                          )}%`
-                        : "Not started";
+                const status =
+                  badges.isPending && !badges.isPaused
+                    ? "Checking your progress…"
+                    : badges.isError || (badges.isPaused && !badges.data)
+                      ? "Progress unavailable"
+                      : progress?.earned
+                        ? "Complete"
+                        : progress
+                          ? `In progress · ${Math.round(
+                              Math.min(1, Math.max(0, progress.progress)) * 100,
+                            )}%`
+                          : "Not started";
                 return (
                   <Pressable
                     key={collection.id}
@@ -216,7 +220,7 @@ const AllCollectionsScreen = (props: AllCollectionsProps) => {
                         <AppText
                           variant="title"
                           color="title"
-                          style={styles.serif}
+                          style={{ fontFamily: theme.fontFamilies.display }}
                         >
                           {collection.name}
                         </AppText>
@@ -261,7 +265,6 @@ export default AllCollectionsScreen;
 const styles = StyleSheet.create({
   safeArea: { flex: 1 },
   content: { paddingTop: 8 },
-  serif: { fontFamily: Platform.select({ ios: "Georgia", android: "serif" }) },
   stateCard: { gap: 12 },
   collectionPressable: { borderRadius: 12 },
   collectionCard: {

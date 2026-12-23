@@ -2,7 +2,6 @@ import React from "react";
 import {
   ActivityIndicator,
   Pressable,
-  Platform,
   ScrollView,
   StyleSheet,
   View,
@@ -11,16 +10,48 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import { isApiErrorKind } from "../../api/errors";
 import { AppText } from "../../components/AppText";
 import { Button } from "../../components/Button";
+import { ContextualBackButton } from "../../components/ContextualBackButton";
 import { useTheme } from "../../theme/ThemeProvider";
 import { useCatalog } from "./hooks";
 
 type Props = {
   kind: "breweries" | "categories";
   id: number;
+  backLabel?: string;
   onBack: () => void;
   onBeer: (id: number) => void;
 };
-export function CatalogScreen({ kind, id, onBack, onBeer }: Props) {
+
+export function catalogReturnLabel(previousRoute?: string) {
+  switch (previousRoute) {
+    case "SearchBeers":
+      return "Back to Discover";
+    case "Beer":
+      return "Back to beer";
+    case "Brewery":
+      return "Back to brewery";
+    case "Category":
+      return "Back to category";
+    case "Collection":
+      return "Back to collection";
+    case "AllCollections":
+      return "Back to collections";
+    case "YourBeers":
+      return "Back to Passport";
+    case "FriendProfile":
+      return "Back to profile";
+    default:
+      return "Back to Home";
+  }
+}
+
+export function CatalogScreen({
+  kind,
+  id,
+  backLabel = "Go back",
+  onBack,
+  onBeer,
+}: Props) {
   const theme = useTheme();
   const { detail, beers } = useCatalog(kind, id);
   const label = kind === "breweries" ? "Brewery" : "Category";
@@ -33,25 +64,22 @@ export function CatalogScreen({ kind, id, onBack, onBeer }: Props) {
       edges={["top", "bottom"]}
     >
       <ScrollView contentContainerStyle={styles.content}>
-        <Button
-          variant="ghost"
-          label="‹ Back"
-          accessibilityLabel="Go back"
-          onPress={onBack}
-        />
-        {detail.isPending ? (
+        <ContextualBackButton label={backLabel} onPress={onBack} />
+        {detail.isPending && !detail.isPaused ? (
           <ActivityIndicator
             accessibilityLabel={`Loading ${label}`}
             color={theme.colors.textPrimary}
           />
-        ) : detail.isError ? (
+        ) : detail.isError || (detail.isPaused && !detail.data) ? (
           <View style={styles.state}>
             <AppText variant="title">
-              {isApiErrorKind(detail.error, "notFound")
+              {detail.isError && isApiErrorKind(detail.error, "notFound")
                 ? `${label} not found`
-                : `Couldn’t load ${label.toLowerCase()}`}
+                : detail.isPaused
+                  ? `Waiting for a connection to load this ${label.toLowerCase()}.`
+                  : `Couldn’t load ${label.toLowerCase()}`}
             </AppText>
-            {!isApiErrorKind(detail.error, "notFound") && (
+            {!(detail.isError && isApiErrorKind(detail.error, "notFound")) && (
               <Button
                 label="Try again"
                 accessibilityLabel={`Retry ${label}`}
@@ -70,7 +98,7 @@ export function CatalogScreen({ kind, id, onBack, onBeer }: Props) {
               testID={`catalog.${kind === "breweries" ? "brewery" : "category"}.title`}
               variant="display"
               color="title"
-              style={styles.title}
+              style={{ fontFamily: theme.fontFamilies.display }}
               accessibilityRole="header"
             >
               {typeof title === "string" ? title : ""}
@@ -81,14 +109,18 @@ export function CatalogScreen({ kind, id, onBack, onBeer }: Props) {
                 {kind === "categories" ? "Trending beers" : "Beers"}
               </AppText>
             </View>
-            {beers.isPending ? (
+            {beers.isPending && !beers.isPaused ? (
               <ActivityIndicator
                 accessibilityLabel="Loading beers"
                 color={theme.colors.textPrimary}
               />
-            ) : beers.isError ? (
+            ) : beers.isError || (beers.isPaused && !beers.data) ? (
               <View style={styles.state}>
-                <AppText>Couldn’t load beers.</AppText>
+                <AppText>
+                  {beers.isPaused
+                    ? "Waiting for a connection to load beers."
+                    : "Couldn’t load beers."}
+                </AppText>
                 <Button
                   label="Try again"
                   accessibilityLabel="Retry beers"
@@ -97,10 +129,10 @@ export function CatalogScreen({ kind, id, onBack, onBeer }: Props) {
                   }}
                 />
               </View>
-            ) : beers.data.length === 0 ? (
+            ) : beers.data?.length === 0 ? (
               <AppText color="textSecondary">No beers to show yet.</AppText>
             ) : (
-              beers.data.map((beer) => (
+              beers.data?.map((beer) => (
                 <Pressable
                   key={beer.id}
                   accessibilityRole="button"
@@ -130,7 +162,6 @@ export function CatalogScreen({ kind, id, onBack, onBeer }: Props) {
 const styles = StyleSheet.create({
   root: { flex: 1 },
   content: { paddingHorizontal: 20, paddingBottom: 32, gap: 12 },
-  title: { fontFamily: Platform.select({ ios: "Georgia", android: "serif" }) },
   section: { marginTop: 24 },
   state: { gap: 16, marginVertical: 24 },
   row: {

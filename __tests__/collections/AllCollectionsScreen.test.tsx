@@ -13,6 +13,7 @@ const mockCollections = {
     difficulty?: number | null;
   }[],
   isPending: false,
+  isPaused: false,
   isError: false,
   refetch: jest.fn(),
 };
@@ -24,6 +25,7 @@ const mockBadges = {
     collection: { id: number; name: string };
   }[],
   isPending: false,
+  isPaused: false,
   isError: false,
   refetch: jest.fn(),
 };
@@ -58,9 +60,11 @@ beforeEach(() => {
   mockNavigate.mockClear();
   mockCollections.data = [];
   mockCollections.isPending = false;
+  mockCollections.isPaused = false;
   mockCollections.isError = false;
   mockBadges.data = [];
   mockBadges.isPending = false;
+  mockBadges.isPaused = false;
   mockBadges.isError = false;
   mockBadges.refetch.mockClear();
 });
@@ -143,4 +147,30 @@ it("offers beer discovery when the catalog is empty", async () => {
     screen: "SearchBeers",
     pop: true,
   });
+});
+
+it("shows retry controls when catalog or progress requests are paused offline", async () => {
+  mockCollections.isPending = true;
+  mockCollections.isPaused = true;
+  mockCollections.data = undefined as never;
+  const view = await render(<AllCollectionsScreen {...props} />);
+
+  expect(
+    screen.getByText("Collections are waiting for a connection."),
+  ).toBeTruthy();
+  fireEvent.press(screen.getByLabelText("Retry loading collections"));
+  expect(mockCollections.refetch).toHaveBeenCalledTimes(1);
+
+  mockCollections.isPending = false;
+  mockCollections.isPaused = false;
+  mockCollections.data = [
+    { id: 3, name: "Coast", description: "Coastal ales." },
+  ];
+  mockBadges.isPending = true;
+  mockBadges.isPaused = true;
+  mockBadges.data = undefined as never;
+  await view.rerender(<AllCollectionsScreen {...props} />);
+  expect(screen.getByText("Progress unavailable")).toBeTruthy();
+  fireEvent.press(screen.getByLabelText("Retry loading collection progress"));
+  expect(mockBadges.refetch).toHaveBeenCalledTimes(1);
 });

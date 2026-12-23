@@ -68,8 +68,16 @@ const mockBrowseData: DiscoveryBrowse = {
     },
   ],
 };
+const mockBrowse = {
+  data: mockBrowseData as DiscoveryBrowse | undefined,
+  isPending: false,
+  isPaused: false,
+  isError: false,
+  refetch: mockRetry,
+};
 const mockSearch: {
   isPending: boolean;
+  isPaused: boolean;
   isError: boolean;
   data?: { pages: DiscoverySearch[] };
   hasNextPage: boolean;
@@ -77,6 +85,7 @@ const mockSearch: {
   fetchNextPage: typeof mockLoadMore;
 } = {
   isPending: false,
+  isPaused: false,
   isError: false,
   hasNextPage: false,
   refetch: mockRetry,
@@ -88,7 +97,7 @@ const mockSearchQuery = jest.fn(
 );
 
 jest.mock("../../features/search/discoveryHooks", () => ({
-  useDiscoveryBrowse: () => ({ data: mockBrowseData }),
+  useDiscoveryBrowse: () => mockBrowse,
   useDiscoverySearch: (
     query: string,
     filters: { categoryId?: number; styleId?: number },
@@ -120,12 +129,29 @@ afterEach(cleanup);
 beforeEach(() => {
   jest.clearAllMocks();
   mockSearch.isPending = false;
+  mockSearch.isPaused = false;
   mockSearch.isError = false;
   mockSearch.hasNextPage = false;
   mockSearch.data = undefined;
+  mockBrowse.data = mockBrowseData;
+  mockBrowse.isPending = false;
+  mockBrowse.isPaused = false;
+  mockBrowse.isError = false;
 });
 
 describe("Discover", () => {
+  it("allows Discover copy and search input text to use the system text size", async () => {
+    const screen = await render(screenContent());
+
+    expect(
+      screen.getByText("Discover").props.maxFontSizeMultiplier,
+    ).toBeUndefined();
+    expect(
+      screen.getByLabelText("Search beers, breweries, and styles").props
+        .maxFontSizeMultiplier,
+    ).toBeUndefined();
+  });
+
   it("keeps the catalog order and existing browse destinations available", async () => {
     const screen = await render(screenContent());
     const user = userEvent.setup();
@@ -244,6 +270,52 @@ describe("Discover", () => {
     expect(screen.getByText("Fresh in the catalog")).toBeTruthy();
   });
 
+  it("sorts loaded search results by relevance or beer name", async () => {
+    mockSearch.data = {
+      pages: [
+        {
+          results: [beers[2], beers[0], beers[1]],
+          pagination: {
+            page: 1,
+            page_size: 3,
+            total_pages: 1,
+            total_results: 3,
+          },
+        },
+      ],
+    };
+    const screen = await render(screenContent());
+    fireEvent.changeText(
+      screen.getByLabelText("Search beers, breweries, and styles"),
+      "Harbor",
+    );
+    await screen.findByText("Search results");
+
+    const names = () =>
+      screen
+        .getAllByLabelText(/^View /)
+        .map((row) => row.props.accessibilityLabel);
+    expect(names()).toEqual([
+      "View Third Ale",
+      "View First Ale",
+      "View Second Ale",
+    ]);
+    await userEvent
+      .setup()
+      .press(
+        screen.getByLabelText("Sort loaded search results by name A to Z"),
+      );
+    expect(names()).toEqual([
+      "View First Ale",
+      "View Second Ale",
+      "View Third Ale",
+    ]);
+    expect(
+      screen.getByLabelText("Sort loaded search results by name A to Z").props
+        .accessibilityState.selected,
+    ).toBe(true);
+  });
+
   it("moves from pending to retryable failure and a successful empty result", async () => {
     mockSearch.isPending = true;
     const screen = await render(screenContent());
@@ -264,5 +336,35 @@ describe("Discover", () => {
     await waitFor(() =>
       expect(screen.getByText("No matches yet")).toBeTruthy(),
     );
+  });
+
+  it("surfaces paused offline browse and search requests with retry actions", async () => {
+    mockBrowse.data = undefined;
+    mockBrowse.isPending = true;
+    mockBrowse.isPaused = true;
+    const screen = await render(screenContent());
+
+    expect(
+      screen.getByText(
+        "The catalog is waiting for a connection. Reconnect and try again.",
+      ),
+    ).toBeTruthy();
+    await userEvent
+      .setup()
+      .press(screen.getByLabelText("Retry loading the catalog"));
+    expect(mockRetry).toHaveBeenCalledTimes(1);
+
+    mockBrowse.data = mockBrowseData;
+    mockBrowse.isPending = false;
+    mockBrowse.isPaused = false;
+    mockSearch.isPending = true;
+    mockSearch.isPaused = true;
+    await screen.rerender(screenContent());
+    await userEvent
+      .setup()
+      .press(screen.getByRole("button", { name: "Pale Ale" }));
+    expect(screen.getByText("Search is waiting for a connection")).toBeTruthy();
+    await userEvent.setup().press(screen.getByLabelText("Retry beer search"));
+    expect(mockRetry).toHaveBeenCalledTimes(2);
   });
 });

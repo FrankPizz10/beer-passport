@@ -13,6 +13,7 @@ const mockCollection = {
     difficulty: 2,
   },
   isPending: false,
+  isPaused: false,
   isError: false,
   refetch: jest.fn(),
 };
@@ -33,6 +34,7 @@ const mockBeers = {
       }[]
     | undefined,
   isPending: false,
+  isPaused: false,
   isError: false,
   refetch: jest.fn(),
 };
@@ -53,6 +55,7 @@ const mockBadges = {
       }[]
     | undefined,
   isPending: false,
+  isPaused: false,
   isError: false,
   refetch: jest.fn(),
 };
@@ -116,6 +119,7 @@ beforeEach(() => {
     },
   ];
   mockBeers.isPending = false;
+  mockBeers.isPaused = false;
   mockBeers.isError = false;
   mockBadges.data = [
     {
@@ -126,6 +130,7 @@ beforeEach(() => {
     },
   ];
   mockBadges.isPending = false;
+  mockBadges.isPaused = false;
   mockBadges.isError = false;
   mockTriedQuery.isSuccess = true;
 });
@@ -200,4 +205,49 @@ it("does not show a tried mark or open a missing catalog membership", async () =
   mockTriedQuery.isSuccess = false;
   await view.rerender(<CollectionScreen {...props} />);
   expect(screen.queryByText("Tried")).toBeNull();
+});
+
+it("shows retry for collection progress while offline", async () => {
+  mockBadges.isPaused = true;
+  mockBadges.data = undefined;
+  await render(<CollectionScreen {...props} />);
+
+  expect(
+    screen.getByText(
+      "Your progress is waiting for a connection. The beer list is still available.",
+    ),
+  ).toBeTruthy();
+  fireEvent.press(screen.getByLabelText("Retry loading collection progress"));
+  expect(mockBadges.refetch).toHaveBeenCalledTimes(1);
+});
+
+it("shows retry for collection beers while offline", async () => {
+  mockBeers.isPaused = true;
+  mockBeers.data = undefined;
+  mockBeers.isPending = true;
+  await render(<CollectionScreen {...props} />);
+  expect(
+    screen.getByText(
+      "The beers in this collection are waiting for a connection.",
+    ),
+  ).toBeTruthy();
+  fireEvent.press(
+    screen.getByLabelText("Retry loading beers in this collection"),
+  );
+  expect(mockBeers.refetch).toHaveBeenCalledTimes(1);
+});
+
+it("allows long collection beer names to wrap without truncation", async () => {
+  const name = "A Very Long Harbor Brewery Anniversary Imperial Stout";
+  mockBeers.data = [
+    {
+      id: 11,
+      collection_id: 4,
+      beer_id: 21,
+      beer: { id: 21, name },
+    },
+  ];
+  await render(<CollectionScreen {...props} />);
+
+  expect(screen.getByText(name).props.numberOfLines).toBeUndefined();
 });

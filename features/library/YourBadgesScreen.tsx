@@ -33,14 +33,15 @@ const YourBadgesScreen = (props: YourBadgesProps) => {
         >
           My Badges
         </AppText>
-        {badgesQuery.isPending && (
+        {badgesQuery.isPending && !badgesQuery.isPaused && (
           <ActivityIndicator
             size="large"
             color={theme.colors.highlight}
             accessibilityLabel="Loading badges"
           />
         )}
-        {badgesQuery.isError && (
+        {(badgesQuery.isError ||
+          (badgesQuery.isPaused && !badgesQuery.data)) && (
           <View style={styles.message}>
             <AppText variant="body" color="textSecondary" align="center">
               Your badges could not be loaded. Check your connection and retry.

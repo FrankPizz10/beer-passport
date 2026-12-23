@@ -1,7 +1,6 @@
 import React from "react";
 import {
   ActivityIndicator,
-  Platform,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -76,13 +75,13 @@ const CollectionScreen = (props: CollectionProps) => {
         contentContainerStyle={styles.content}
         showsVerticalScrollIndicator={false}
       >
-        {collection.isPending ? (
+        {collection.isPending && !collection.isPaused ? (
           <StateCard
             title="Loading collection…"
             loading
             color={theme.colors.highlight}
           />
-        ) : collection.isError ? (
+        ) : collection.isError || (collection.isPaused && !collection.data) ? (
           <Card
             color="surface"
             elevation="none"
@@ -91,7 +90,9 @@ const CollectionScreen = (props: CollectionProps) => {
             style={styles.stateCard}
           >
             <AppText variant="title" color="title">
-              This collection couldn’t be loaded.
+              {collection.isPaused
+                ? "This collection is waiting for a connection."
+                : "This collection couldn’t be loaded."}
             </AppText>
             <AppText variant="body" color="textSecondary">
               Check your connection and try again.
@@ -110,7 +111,7 @@ const CollectionScreen = (props: CollectionProps) => {
                 variant="display"
                 color="title"
                 accessibilityRole="header"
-                style={styles.serif}
+                style={{ fontFamily: theme.fontFamilies.display }}
               >
                 {collection.data.name}
               </AppText>
@@ -124,7 +125,7 @@ const CollectionScreen = (props: CollectionProps) => {
               )}
             </View>
 
-            {badges.isPending ? (
+            {badges.isPending && !badges.isPaused ? (
               <Card
                 color="surfaceMuted"
                 elevation="none"
@@ -137,7 +138,7 @@ const CollectionScreen = (props: CollectionProps) => {
                   Checking your collection progress…
                 </AppText>
               </Card>
-            ) : badges.isError ? (
+            ) : badges.isError || (badges.isPaused && !badges.data) ? (
               <Card
                 color="surfaceMuted"
                 elevation="none"
@@ -146,8 +147,9 @@ const CollectionScreen = (props: CollectionProps) => {
                 style={styles.progressError}
               >
                 <AppText variant="body" color="textSecondary">
-                  Your progress and badge status couldn’t be loaded. The beer
-                  list is still available.
+                  {badges.isPaused
+                    ? "Your progress is waiting for a connection. The beer list is still available."
+                    : "Your progress and badge status couldn’t be loaded. The beer list is still available."}
                 </AppText>
                 <Button
                   label="Retry"
@@ -250,7 +252,7 @@ const CollectionScreen = (props: CollectionProps) => {
               </Card>
             )}
 
-            {beers.isPending ? (
+            {beers.isPending && !beers.isPaused && !beers.isError ? (
               <Card
                 color="surface"
                 elevation="none"
@@ -266,7 +268,7 @@ const CollectionScreen = (props: CollectionProps) => {
                   Loading beers…
                 </AppText>
               </Card>
-            ) : beers.isError ? (
+            ) : beers.isError || (beers.isPaused && !beers.data) ? (
               <Card
                 color="surface"
                 elevation="none"
@@ -275,7 +277,9 @@ const CollectionScreen = (props: CollectionProps) => {
                 style={styles.stateCard}
               >
                 <AppText variant="title" color="title">
-                  The beers in this collection couldn’t be loaded.
+                  {beers.isPaused
+                    ? "The beers in this collection are waiting for a connection."
+                    : "The beers in this collection couldn’t be loaded."}
                 </AppText>
                 <AppText variant="body" color="textSecondary">
                   The collection details are still available. Try loading its
@@ -386,7 +390,7 @@ function CollectionBeerRow({
         />
       </View>
       <View style={styles.beerCopy}>
-        <AppText variant="body" color="title" weight="bold" numberOfLines={2}>
+        <AppText variant="body" color="title" weight="bold">
           {name}
         </AppText>
         <AppText variant="bodySmall" color="textSecondary">
@@ -454,7 +458,6 @@ const styles = StyleSheet.create({
   safeArea: { flex: 1 },
   navigation: { paddingHorizontal: 20 },
   content: { paddingHorizontal: 20, paddingTop: 8, paddingBottom: 36, gap: 20 },
-  serif: { fontFamily: Platform.select({ ios: "Georgia", android: "serif" }) },
   heading: { gap: 8 },
   stateCard: { alignItems: "flex-start", gap: 12 },
   progressCard: { flexDirection: "row", alignItems: "flex-start", gap: 12 },
