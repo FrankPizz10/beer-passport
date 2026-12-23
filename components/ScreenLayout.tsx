@@ -4,6 +4,7 @@ import {
   Platform,
   ScrollView,
   type StyleProp,
+  type ScrollViewProps,
   type ViewStyle,
 } from "react-native";
 import { SafeAreaView, type Edge } from "react-native-safe-area-context";
@@ -16,6 +17,7 @@ interface ScreenLayoutProps {
   edges?: Edge[];
   keyboardAvoiding?: boolean;
   keyboardVerticalOffset?: number;
+  keyboardDismissMode?: ScrollViewProps["keyboardDismissMode"];
   testID?: string;
 }
 
@@ -28,6 +30,7 @@ export function ScreenLayout({
   edges = ["top", "right", "bottom", "left"],
   keyboardAvoiding = true,
   keyboardVerticalOffset = 0,
+  keyboardDismissMode = "on-drag",
   testID,
 }: ScreenLayoutProps) {
   const content = (
@@ -35,7 +38,7 @@ export function ScreenLayout({
       style={[{ flex: 1 }, style]}
       contentContainerStyle={contentContainerStyle}
       keyboardShouldPersistTaps="handled"
-      keyboardDismissMode="on-drag"
+      keyboardDismissMode={keyboardDismissMode}
       testID={testID}
     >
       {children}

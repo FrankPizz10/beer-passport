@@ -24,6 +24,7 @@ export function AuthPage({
       containerStyle={{ backgroundColor: theme.colors.background }}
       style={{ backgroundColor: theme.colors.background }}
       contentContainerStyle={styles.page}
+      keyboardDismissMode="none"
       testID="auth-page-scroll-view"
     >
       <AppText
@@ -31,6 +32,7 @@ export function AuthPage({
         color="title"
         align="center"
         accessibilityRole="header"
+        maxFontSizeMultiplier={1.3}
         style={styles.wordmark}
       >
         Beer Passport
@@ -46,6 +48,7 @@ export function AuthPage({
         color="title"
         align="center"
         accessibilityRole="header"
+        maxFontSizeMultiplier={1.3}
         style={styles.title}
       >
         {title}
@@ -60,11 +63,13 @@ export function AuthField({
   error,
   secureTextEntry,
   keyboardType,
+  inputRef,
   ...props
 }: TextInputProps & {
   label: string;
   error?: string;
   keyboardType?: KeyboardTypeOptions;
+  inputRef?: React.Ref<React.ElementRef<typeof TextInput>>;
 }) {
   const theme = useTheme();
   const [visible, setVisible] = React.useState(false);
@@ -89,6 +94,7 @@ export function AuthField({
       >
         <TextInput
           {...props}
+          ref={inputRef}
           accessibilityLabel={label}
           accessibilityHint={error}
           style={[styles.input, { color: theme.colors.textPrimary }]}

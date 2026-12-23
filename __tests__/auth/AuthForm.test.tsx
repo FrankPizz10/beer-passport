@@ -53,7 +53,7 @@ describe("Heritage auth form", () => {
         ).flex,
       ).toBe(1);
       expect(scrollView.props.keyboardShouldPersistTaps).toBe("handled");
-      expect(scrollView.props.keyboardDismissMode).toBe("on-drag");
+      expect(scrollView.props.keyboardDismissMode).toBe("none");
       expect(
         StyleSheet.flatten(scrollView.props.contentContainerStyle),
       ).toMatchObject({
@@ -63,6 +63,12 @@ describe("Heritage auth form", () => {
       expect(
         StyleSheet.flatten(screen.getByText("Beer Passport").props.style).color,
       ).toBe(themes[appearance].colors.title);
+      expect(
+        screen.getByText("Beer Passport").props.maxFontSizeMultiplier,
+      ).toBe(1.3);
+      expect(screen.getByText("Welcome back").props.maxFontSizeMultiplier).toBe(
+        1.3,
+      );
     },
   );
 

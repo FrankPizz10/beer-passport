@@ -13,6 +13,7 @@ import { Button } from "../../components/Button";
 import { Card } from "../../components/Card";
 import { ContextualBackButton } from "../../components/ContextualBackButton";
 import { ScreenLayout } from "../../components/ScreenLayout";
+import { ResponsiveControlRow } from "../../components/ResponsiveControlRow";
 import { useTheme } from "../../theme/ThemeProvider";
 import {
   EmailAuthProvider,
@@ -272,7 +273,7 @@ const AccountScreen = (props: AccountProps) => {
           SIGN-IN DETAILS
         </AppText>
         <Card style={styles.settingsCard}>
-          <View style={styles.settingRow}>
+          <ResponsiveControlRow testID="account-email-setting-row">
             <View style={styles.settingCopy}>
               <AppText weight="semibold">Email address</AppText>
               <AppText variant="bodySmall" color="textSecondary">
@@ -287,11 +288,11 @@ const AccountScreen = (props: AccountProps) => {
                 setUpdateAccountInfo((s) => ({ ...s, updateEmail: true }))
               }
             />
-          </View>
+          </ResponsiveControlRow>
           <View
             style={[styles.divider, { backgroundColor: theme.colors.divider }]}
           />
-          <View style={styles.settingRow}>
+          <ResponsiveControlRow testID="account-password-setting-row">
             <View style={styles.settingCopy}>
               <AppText weight="semibold">Password</AppText>
               <AppText variant="bodySmall" color="textSecondary">
@@ -306,7 +307,7 @@ const AccountScreen = (props: AccountProps) => {
                 setUpdateAccountInfo((s) => ({ ...s, updatePassword: true }))
               }
             />
-          </View>
+          </ResponsiveControlRow>
         </Card>
         <AppText
           variant="bodySmall"
@@ -317,7 +318,7 @@ const AccountScreen = (props: AccountProps) => {
           SESSION
         </AppText>
         <Card style={styles.settingsCard}>
-          <View style={styles.settingRow}>
+          <ResponsiveControlRow testID="account-session-setting-row">
             <View style={styles.settingCopy}>
               <AppText weight="semibold">Sign out</AppText>
               <AppText variant="bodySmall" color="textSecondary">
@@ -330,7 +331,7 @@ const AccountScreen = (props: AccountProps) => {
               accessibilityLabel="Sign out of account"
               onPress={handleLogout}
             />
-          </View>
+          </ResponsiveControlRow>
         </Card>
         <AppText
           variant="bodySmall"
@@ -342,7 +343,7 @@ const AccountScreen = (props: AccountProps) => {
         </AppText>
         <Card style={styles.settingsCard}>
           {!deleteAccount ? (
-            <View style={styles.settingRow}>
+            <ResponsiveControlRow testID="account-delete-setting-row">
               <View style={styles.settingCopy}>
                 <AppText weight="semibold" color="danger">
                   Delete account
@@ -357,7 +358,7 @@ const AccountScreen = (props: AccountProps) => {
                 accessibilityLabel="Delete account"
                 onPress={() => setDeleteAccount(true)}
               />
-            </View>
+            </ResponsiveControlRow>
           ) : (
             <View style={styles.deletePanel}>
               <AppText weight="bold" color="danger">
@@ -779,13 +780,6 @@ const styles = StyleSheet.create({
   subtitle: { marginTop: 4, marginBottom: 20 },
   groupLabel: { marginBottom: 8, marginTop: 12, letterSpacing: 1 },
   settingsCard: { width: "100%", marginBottom: 4 },
-  settingRow: {
-    minHeight: 64,
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-    gap: 12,
-  },
   settingCopy: { flex: 1, gap: 2 },
   divider: { height: StyleSheet.hairlineWidth },
   deletePanel: { gap: 12, alignItems: "flex-start" },

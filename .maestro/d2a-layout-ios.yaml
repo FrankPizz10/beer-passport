@@ -19,3 +19,25 @@ appId: com.beerpassport
 - tapOn: "Browse all available collections"
 - assertVisible: "Back to Discover"
 - assertVisible: "Activity"
+- tapOn: "Home"
+- tapOn: "Open your profile"
+- assertVisible: "My profile"
+- scrollUntilVisible:
+    element:
+      text: "Open account settings"
+    direction: DOWN
+    timeout: 20000
+- tapOn: "Open account settings"
+- assertVisible: "Account settings"
+- scrollUntilVisible:
+    element:
+      text: "Sign out of account"
+    direction: DOWN
+    timeout: 20000
+- assertVisible: "Sign out of account"
+- scrollUntilVisible:
+    element:
+      text: "Account settings"
+    direction: UP
+    timeout: 20000
+- assertVisible: "Account settings"
