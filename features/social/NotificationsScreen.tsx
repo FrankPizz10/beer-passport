@@ -99,7 +99,7 @@ const NotificationsScreen = (props: NotificationsProps) => {
         </AppText>
         <Button
           label="Friends"
-          accessibilityLabel="Open friends and friend requests"
+          accessibilityLabel="Open friends"
           variant="ghost"
           onPress={() => navigation.navigate("Friends")}
           style={{ marginBottom: theme.spacing.xl }}

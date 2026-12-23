@@ -81,7 +81,7 @@ it("shows Activity, provides Friends access, and routes supported notification k
   expect(screen.getByText("Activity")).toBeTruthy();
   expect(screen.getByText("Notifications")).toBeTruthy();
   expect(screen.getAllByRole("header")).toHaveLength(1);
-  fireEvent.press(screen.getByLabelText("Open friends and friend requests"));
+  fireEvent.press(screen.getByLabelText("Open friends"));
   expect(mockNavigate).toHaveBeenLastCalledWith("Friends");
   mockNavigate.mockClear();
   fireEvent.press(screen.getByText("Badge earned"));

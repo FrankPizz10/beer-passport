@@ -14,8 +14,12 @@ appId: com.beerpassport
 - assertVisible: "Activity"
 - tapOn: "Activity"
 - assertVisible: "Notifications"
-- tapOn: "Open friends and friend requests"
+- tapOn: "Open friends"
 - assertVisible: "Go back"
+- assertVisible:
+    text: "Activity"
+    above:
+      text: "Find friends"
 - tapOn: "Find friends"
 - assertVisible: "Search usernames"
 - tapOn: "Go back"
@@ -26,7 +30,10 @@ appId: com.beerpassport
 - assertVisible: "Browse all available collections"
 - tapOn: "Activity"
 - assertVisible: "Go back"
-- tapOn: "Go back"
+- tapOn:
+    text: "Activity"
+    above:
+      text: "Find friends"
 - assertVisible: "Notifications"
 - openLink: "beerpassport://beers/1"
 - extendedWaitUntil:
