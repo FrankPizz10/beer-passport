@@ -95,7 +95,16 @@ const HomeScreen = (props: HomeProps) => {
       | "Notifications"
       | "Profile",
   ) => {
-    navigation.navigate(screen);
+    if (screen === "SearchBeers")
+      navigation.navigate("DiscoverTab", { screen: "SearchBeers", pop: true });
+    else if (screen === "YourBeers")
+      navigation.navigate("PassportTab", { screen: "YourBeers", pop: true });
+    else if (screen === "Notifications")
+      navigation.navigate("ActivityTab", {
+        screen: "Notifications",
+        pop: true,
+      });
+    else navigation.navigate(screen);
   };
 
   const handleVerifyEmail = async () => {

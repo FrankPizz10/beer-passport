@@ -172,7 +172,12 @@ const ProfileScreen = (props: ProfileProps) => {
             accessibilityLabel="Open tried beers and favorites"
             icon="beer-outline"
             label="Tried & favorites"
-            onPress={() => navigation.navigate("YourBeers")}
+            onPress={() =>
+              navigation.navigate("PassportTab", {
+                screen: "YourBeers",
+                pop: true,
+              })
+            }
           />
           <DestinationRow
             accessibilityLabel="Open collections"

@@ -1,122 +1,79 @@
-import type { NavigatorScreenParams } from "@react-navigation/native";
+import type {
+  CompositeScreenProps,
+  NavigatorScreenParams,
+} from "@react-navigation/native";
+import type { BottomTabScreenProps } from "@react-navigation/bottom-tabs";
 import type { NativeStackScreenProps } from "@react-navigation/native-stack";
 
-export type PrimaryTabs = {
+export type AuthenticatedStackParamList = {
   Home: undefined;
   SearchBeers: undefined;
   YourBeers: undefined;
-};
-
-export type RootStackParamList = PrimaryTabs & {
-  Login: undefined;
   Category: { cat_id: number };
   Beer: { beer_id: number; collection_id?: number };
   Brewery: { brewery_id: number };
-  CreateNewAccount: undefined;
-  CompleteProfile: undefined;
   YourBadges: undefined;
   AllCollections: undefined;
   Collection: { collection_id: number };
   Friends: undefined;
-  AddFriends: undefined;
   FriendProfile: { friend_id: number };
-  BottomTabNavigator: NavigatorScreenParams<PrimaryTabs> | undefined;
   Notifications: undefined;
   SearchUsers: undefined;
   Profile: undefined;
   Account: undefined;
 };
 
+export type PrimaryTabs = {
+  HomeTab: NavigatorScreenParams<AuthenticatedStackParamList> | undefined;
+  DiscoverTab: NavigatorScreenParams<AuthenticatedStackParamList> | undefined;
+  ActivityTab: NavigatorScreenParams<AuthenticatedStackParamList> | undefined;
+  PassportTab: NavigatorScreenParams<AuthenticatedStackParamList> | undefined;
+};
+
+// The outer stack contains only authentication and the authenticated shell.
+export type RootStackParamList = {
+  Login: undefined;
+  CreateNewAccount: undefined;
+  CompleteProfile: undefined;
+  BottomTabNavigator: NavigatorScreenParams<PrimaryTabs> | undefined;
+};
+
+// Shared detail screens run in the current tab's native stack. Their
+// navigation can also address the parent tabs and the outer auth stack.
+type AuthenticatedScreenProps<Name extends keyof AuthenticatedStackParamList> =
+  CompositeScreenProps<
+    NativeStackScreenProps<AuthenticatedStackParamList, Name>,
+    CompositeScreenProps<
+      BottomTabScreenProps<PrimaryTabs>,
+      NativeStackScreenProps<RootStackParamList>
+    >
+  >;
+
 export interface CommonNavButtonProps {
-  navigation: NativeStackScreenProps<
-    RootStackParamList,
-    "Account" | "Friends"
-  >["navigation"];
+  navigation: AuthenticatedScreenProps<"Account" | "Friends">["navigation"];
 }
 
 export type LoginProps = NativeStackScreenProps<RootStackParamList, "Login">;
-export type HomeProps = NativeStackScreenProps<RootStackParamList, "Home">;
-export type CategoryProps = NativeStackScreenProps<
-  RootStackParamList,
-  "Category"
->;
-export type BeerProps = NativeStackScreenProps<RootStackParamList, "Beer">;
-export type BreweryProps = NativeStackScreenProps<
-  RootStackParamList,
-  "Brewery"
->;
-
 export type CreateAccountProps = NativeStackScreenProps<
   RootStackParamList,
   "CreateNewAccount"
 >;
-
 export type CompleteProfileProps = NativeStackScreenProps<
   RootStackParamList,
   "CompleteProfile"
 >;
-
-export type YourBeersProps = NativeStackScreenProps<
-  RootStackParamList,
-  "YourBeers"
->;
-
-export type SearchBeersProps = NativeStackScreenProps<
-  RootStackParamList,
-  "SearchBeers"
->;
-
-export type YourBadgesProps = NativeStackScreenProps<
-  RootStackParamList,
-  "YourBadges"
->;
-
-export type AllCollectionsProps = NativeStackScreenProps<
-  RootStackParamList,
-  "AllCollections"
->;
-
-export type CollectionProps = NativeStackScreenProps<
-  RootStackParamList,
-  "Collection"
->;
-
-export type FriendsProps = NativeStackScreenProps<
-  RootStackParamList,
-  "Friends"
->;
-
-export type AddFriendsProps = NativeStackScreenProps<
-  RootStackParamList,
-  "AddFriends"
->;
-
-export type FriendProfileProps = NativeStackScreenProps<
-  RootStackParamList,
-  "FriendProfile"
->;
-
-export type NotificationsProps = NativeStackScreenProps<
-  RootStackParamList,
-  "Notifications"
->;
-
-export type SearchUsersProps = NativeStackScreenProps<
-  RootStackParamList,
-  "SearchUsers"
->;
-
-export type ProfileProps = NativeStackScreenProps<
-  RootStackParamList,
-  "Profile"
->;
-
-export type AccountProps = NativeStackScreenProps<
-  RootStackParamList,
-  "Account"
->;
-
-export type BottomTabNaviagtorProps = NativeStackScreenProps<
-  RootStackParamList,
-  "BottomTabNavigator"
->;
+export type HomeProps = AuthenticatedScreenProps<"Home">;
+export type CategoryProps = AuthenticatedScreenProps<"Category">;
+export type BeerProps = AuthenticatedScreenProps<"Beer">;
+export type BreweryProps = AuthenticatedScreenProps<"Brewery">;
+export type YourBeersProps = AuthenticatedScreenProps<"YourBeers">;
+export type SearchBeersProps = AuthenticatedScreenProps<"SearchBeers">;
+export type YourBadgesProps = AuthenticatedScreenProps<"YourBadges">;
+export type AllCollectionsProps = AuthenticatedScreenProps<"AllCollections">;
+export type CollectionProps = AuthenticatedScreenProps<"Collection">;
+export type FriendsProps = AuthenticatedScreenProps<"Friends">;
+export type FriendProfileProps = AuthenticatedScreenProps<"FriendProfile">;
+export type NotificationsProps = AuthenticatedScreenProps<"Notifications">;
+export type SearchUsersProps = AuthenticatedScreenProps<"SearchUsers">;
+export type ProfileProps = AuthenticatedScreenProps<"Profile">;
+export type AccountProps = AuthenticatedScreenProps<"Account">;

@@ -14,6 +14,7 @@
  */
 import { createContext } from "react";
 import type { ProfileState } from "../../auth/profile";
+import type { SessionState } from "../../auth/session";
 
 export interface MockFirebaseUser {
   uid: string;
@@ -21,6 +22,7 @@ export interface MockFirebaseUser {
 }
 
 export const mockAuthUiState: {
+  session: SessionState;
   user: MockFirebaseUser | null;
   serverConnected: boolean;
   profile: ProfileState;
@@ -32,6 +34,7 @@ export const mockAuthUiState: {
   linkNotice: string | null;
   dismissLinkNoticeCalls: number;
 } = {
+  session: { status: "signedOut" },
   user: null,
   serverConnected: true,
   profile: { status: "idle" },
@@ -45,6 +48,7 @@ export const mockAuthUiState: {
 };
 
 export function resetMockAuthUiState(): void {
+  mockAuthUiState.session = { status: "signedOut" };
   mockAuthUiState.user = null;
   mockAuthUiState.serverConnected = true;
   mockAuthUiState.profile = { status: "idle" };
@@ -59,6 +63,7 @@ export function resetMockAuthUiState(): void {
 
 const contextValue: Record<string, unknown> = {};
 for (const key of [
+  "session",
   "user",
   "serverConnected",
   "profile",
@@ -71,7 +76,6 @@ for (const key of [
     enumerable: true,
   });
 }
-contextValue.session = { status: "signedOut" };
 contextValue.retryProfile = () => {
   mockAuthUiState.retryProfileCalls += 1;
 };

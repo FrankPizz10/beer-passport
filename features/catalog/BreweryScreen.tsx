@@ -8,7 +8,7 @@ export default function BreweryScreen({ navigation, route }: BreweryProps) {
       id={route.params.brewery_id}
       onBack={() => {
         if (navigation.canGoBack()) navigation.goBack();
-        else navigation.navigate("BottomTabNavigator", { screen: "Home" });
+        else navigation.navigate("HomeTab");
       }}
       onBeer={(beer_id) => navigation.navigate("Beer", { beer_id })}
     />

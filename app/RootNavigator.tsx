@@ -1,19 +1,15 @@
 /**
  * Root navigation (extracted from App.tsx in P0.8).
  *
- * Owns the native-stack route table and the shared headers. The route
- * inventory here is a product contract: routes are added or renamed
- * only deliberately, and the deep-link route table in
- * deepLinks/routes.ts must stay consistent with these names. Screen
- * components live under features/<domain>/; this module only wires
- * them into the stack.
+ * Owns authentication routes, the UID-scoped tab shell, and shared headers.
+ * Authenticated route registration lives in the tab shell; link destinations
+ * in deepLinks/routes.ts must remain consistent with those screen names.
  *
  * Rendered inside `AppProviders` (app/AppProviders.tsx), which
  * supplies the NavigationContainer, the version gate, the auth
  * provider, and the deep-link delivery sink.
  */
-import React from "react";
-import { useNavigation } from "@react-navigation/native";
+import React, { useContext, useEffect } from "react";
 import { createNativeStackNavigator } from "@react-navigation/native-stack";
 import * as Device from "expo-device";
 import { AntDesign } from "@expo/vector-icons";
@@ -29,21 +25,10 @@ import { MainHighlightColor } from "../theme/colors";
 import type { RootStackParamList } from "./navigationTypes";
 import LoginScreen from "../features/auth/LoginScreen";
 import CompleteProfileScreen from "../features/auth/CompleteProfile";
-import CategoryScreen from "../features/catalog/CategoryScreen";
-import BeerScreen from "../features/catalog/BeerScreen";
 import CreatNewAccount from "../features/auth/CreateNewAccount";
-import YourBeersScreen from "../features/library/YourBeersScreen";
-import YourBadgesScreen from "../features/library/YourBadgesScreen";
-import AllCollectionsScreen from "../features/collections/AllCollectionsScreen";
-import CollectionScreen from "../features/collections/CollectionScreen";
-import FriendScreen from "../features/social/FriendScreen";
-import OtherUserScreen from "../features/social/OtherUserScreen";
 import { BottomTabNavigator } from "../features/home/BottomTabNavigator";
-import SearchUsersScreen from "../features/search/SearchUsersScreen";
-import NotificationsScreen from "../features/social/NotificationsScreen";
-import ProfileScreen from "../features/account/ProfileScreen";
-import AccountScreen from "../features/account/AccountScreen";
-import BreweryScreen from "../features/catalog/BreweryScreen";
+import AuthContext from "../auth/AuthContext";
+import { deepLinkCoordinator } from "../deepLinks/coordinator";
 
 if (Device.isDevice && Platform.OS !== "web") {
   void import("expo-notifications").then((Notifications) => {
@@ -71,8 +56,7 @@ const CustomHeader = () => {
   );
 };
 
-const CustomHeaderWithBack = () => {
-  const navigation = useNavigation();
+const CustomHeaderWithBack = ({ onBack }: { onBack: () => void }) => {
   const screenWidth = Dimensions.get("window").width;
   const screenHeight = Dimensions.get("window").height;
   const headerHeight = screenHeight * 0.15;
@@ -81,9 +65,9 @@ const CustomHeaderWithBack = () => {
   return (
     <SafeAreaView style={{ ...styles.headerContainer, height: headerHeight }}>
       <TouchableOpacity
-        onPress={() => {
-          navigation.goBack();
-        }}
+        accessibilityRole="button"
+        accessibilityLabel="Go back"
+        onPress={onBack}
         style={{
           position: "absolute",
           left: backButtonPositionLeft,
@@ -116,12 +100,33 @@ const styles = StyleSheet.create({
 
 const Stack = createNativeStackNavigator<RootStackParamList>();
 
+function AuthenticatedTabs() {
+  // Firebase can resolve before profile completion. Hold inbound links until
+  // the authenticated shell is mounted and can provide a valid Back target.
+  useEffect(() => {
+    deepLinkCoordinator.setNavigationReady(true);
+    return () => deepLinkCoordinator.setNavigationReady(false);
+  }, []);
+
+  return (
+    <BottomTabNavigator
+      header={CustomHeader}
+      backHeader={(onBack) => <CustomHeaderWithBack onBack={onBack} />}
+    />
+  );
+}
+
 export default function RootNavigator() {
+  const auth = useContext(AuthContext);
+  if (!auth) throw new Error("RootNavigator requires AuthProvider");
+  const uid = auth.session.status === "signedIn" ? auth.session.uid : null;
   return (
     <Stack.Navigator
       initialRouteName="Login"
       screenOptions={{
-        header: () => <CustomHeaderWithBack />,
+        header: ({ navigation }) => (
+          <CustomHeaderWithBack onBack={navigation.goBack} />
+        ),
       }}
     >
       <Stack.Screen
@@ -133,42 +138,14 @@ export default function RootNavigator() {
       />
       <Stack.Screen name="CreateNewAccount" component={CreatNewAccount} />
       <Stack.Screen name="CompleteProfile" component={CompleteProfileScreen} />
-      <Stack.Screen
-        name="Category"
-        component={CategoryScreen}
-        options={{ header: () => null }}
-      />
-      <Stack.Screen
-        name="Beer"
-        component={BeerScreen}
-        options={{ header: () => null }}
-      />
-      <Stack.Screen
-        name="Brewery"
-        component={BreweryScreen}
-        options={{ header: () => null }}
-      />
-      <Stack.Screen name="YourBeers" component={YourBeersScreen} />
-      <Stack.Screen name="YourBadges" component={YourBadgesScreen} />
-      <Stack.Screen name="Collection" component={CollectionScreen} />
-      <Stack.Screen name="Notifications" component={NotificationsScreen} />
-      <Stack.Screen name="Friends" component={FriendScreen} />
-      <Stack.Screen name="SearchUsers" component={SearchUsersScreen} />
-      <Stack.Screen name="FriendProfile" component={OtherUserScreen} />
-      <Stack.Screen
-        name="Profile"
-        component={ProfileScreen}
-        options={{ headerShown: false }}
-      />
-      <Stack.Screen name="AllCollections" component={AllCollectionsScreen} />
-      <Stack.Screen
-        name="Account"
-        component={AccountScreen}
-        options={{ headerShown: false }}
-      />
-      <Stack.Screen name="BottomTabNavigator" options={{ headerShown: false }}>
-        {() => <BottomTabNavigator header={CustomHeader} />}
-      </Stack.Screen>
+      {uid !== null && (
+        <Stack.Screen
+          name="BottomTabNavigator"
+          navigationKey={uid}
+          options={{ headerShown: false }}
+          component={AuthenticatedTabs}
+        />
+      )}
     </Stack.Navigator>
   );
 }

@@ -1,4 +1,4 @@
-import React, { useContext, useEffect, useState } from "react";
+import React, { useContext, useEffect, useRef, useState } from "react";
 import { View } from "react-native";
 import { CreateAccountProps } from "../../app/navigationTypes";
 import { useNavigation } from "@react-navigation/native";
@@ -40,6 +40,8 @@ const CreateNewAccount = (props: CreateAccountProps) => {
   >(null);
   const [appleAvailable, setAppleAvailable] = useState(false);
   const [formError, setFormError] = useState("");
+  const [completedUid, setCompletedUid] = useState<string | null>(null);
+  const navigatedUid = useRef<string | null>(null);
 
   const navigation = useNavigation<(typeof props)["navigation"]>();
 
@@ -50,7 +52,23 @@ const CreateNewAccount = (props: CreateAccountProps) => {
     throw new Error("useContext must be used within an AuthProvider");
   }
 
-  const { setCreateUser, setServerConnected, refreshProfile } = authContext;
+  const { setCreateUser, setServerConnected, refreshProfile, session } =
+    authContext;
+
+  // The Firebase observer can report the new identity after provisioning
+  // succeeds. The authenticated navigator is registered only for that UID,
+  // so wait for the observer instead of dropping a premature replace action.
+  useEffect(() => {
+    if (
+      completedUid &&
+      session.status === "signedIn" &&
+      session.uid === completedUid &&
+      navigatedUid.current !== completedUid
+    ) {
+      navigatedUid.current = completedUid;
+      navigation.replace("BottomTabNavigator");
+    }
+  }, [completedUid, navigation, session]);
 
   useEffect(() => {
     let cancelled = false;
@@ -150,7 +168,7 @@ const CreateNewAccount = (props: CreateAccountProps) => {
         // this brand-new identity (its first load raced the create);
         // force a refetch so the app settles on the loaded profile.
         refreshProfile();
-        navigation.replace("BottomTabNavigator");
+        setCompletedUid(userUID);
         return;
       }
       // The Firebase identity exists but the profile step did not
@@ -205,7 +223,7 @@ const CreateNewAccount = (props: CreateAccountProps) => {
           if (outcome.profileStatus === "missing") {
             navigation.replace("CompleteProfile");
           } else {
-            navigation.replace("BottomTabNavigator");
+            setCompletedUid(outcome.uid);
           }
           break;
         case "cancelled":

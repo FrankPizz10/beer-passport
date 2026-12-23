@@ -182,10 +182,18 @@ load-bearing and is pinned by
   fire-and-forget behind the never-throw client. Screen views come
   only from the single listener in `app/AppProviders.tsx`. See
   `docs/analytics.md`.
-- **Navigation**: React Navigation (native-stack + bottom-tabs),
-  retained by decision. The route table is `app/RootNavigator.tsx`;
-  route names are a product contract shared with
-  `deepLinks/routes.ts` — change them together, deliberately.
+- **Navigation**: React Navigation (native-stack + bottom-tabs). The
+  outer stack in `app/RootNavigator.tsx` owns authentication and the
+  UID-scoped authenticated shell. `features/home/BottomTabNavigator.tsx`
+  owns four independent native stacks: Home, Discover, Activity and
+  Passport. Shared detail components are registered in each stack so Back
+  returns to the source and the tabs stay visible. Switching tabs retains
+  each stack; reselecting the active tab uses React Navigation's pop-to-root
+  behavior. Android Back first unwinds the current stack, then tab history.
+  Removing or changing the signed-in UID removes its shell and its histories;
+  the separate query-provider auth listener clears cached data. Route types
+  are in `app/navigationTypes.ts`; link destinations are in
+  `deepLinks/routes.ts` and must remain consistent with the registered screens.
 - **Deep links**: one pipeline (`deepLinks/`): parse → validate →
   coordinate → deliver exactly once, after gate + sign-in allow.
   See `docs/deep-links.md`.

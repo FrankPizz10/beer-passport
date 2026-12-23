@@ -8,10 +8,7 @@ import {
   View,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
-import {
-  getFocusedRouteNameFromRoute,
-  useNavigation,
-} from "@react-navigation/native";
+import { useNavigation } from "@react-navigation/native";
 import { Ionicons } from "@expo/vector-icons";
 import type { AllCollectionsProps } from "../../app/navigationTypes";
 import { AppText } from "../../components/AppText";
@@ -31,10 +28,7 @@ const AllCollectionsScreen = (props: AllCollectionsProps) => {
     .getState()
     .routes.findIndex(({ key }) => key === props.route.key);
   const previous = props.navigation.getState().routes[routeIndex - 1];
-  const previousScreen =
-    previous?.name === "BottomTabNavigator"
-      ? getFocusedRouteNameFromRoute(previous)
-      : previous?.name;
+  const previousScreen = previous?.name;
   const backLabel =
     previousScreen === "SearchBeers"
       ? "Back to Discover"
@@ -56,7 +50,7 @@ const AllCollectionsScreen = (props: AllCollectionsProps) => {
           label={backLabel}
           onPress={() => {
             if (props.navigation.canGoBack()) props.navigation.goBack();
-            else navigation.navigate("BottomTabNavigator", { screen: "Home" });
+            else navigation.navigate("HomeTab");
           }}
         />
       </View>
@@ -135,7 +129,12 @@ const AllCollectionsScreen = (props: AllCollectionsProps) => {
               label="Discover beers"
               accessibilityLabel="Discover beers"
               variant="highlight"
-              onPress={() => navigation.navigate("SearchBeers")}
+              onPress={() =>
+                navigation.navigate("DiscoverTab", {
+                  screen: "SearchBeers",
+                  pop: true,
+                })
+              }
             />
           </Card>
         ) : (

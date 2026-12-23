@@ -63,7 +63,7 @@ it("keeps the list available and the badge server-backed when marking fails", as
   expect(mockInvalidate).not.toHaveBeenCalled();
 });
 
-it("shows one Updates heading and routes supported notification kinds safely", async () => {
+it("shows Activity, provides Friends access, and routes supported notification kinds safely", async () => {
   mockFetchNotifications.mockResolvedValue([
     { id: 4, message: "Badge earned", type: "BADGE_EARNED", viewed: true },
     { id: 5, message: "Friend update", type: "NEW_FRIEND", viewed: false },
@@ -78,7 +78,12 @@ it("shows one Updates heading and routes supported notification kinds safely", a
   const screen = await render(<NotificationsScreen {...props} />);
 
   expect(await screen.findByText("Badge earned")).toBeTruthy();
+  expect(screen.getByText("Activity")).toBeTruthy();
+  expect(screen.getByText("Notifications")).toBeTruthy();
   expect(screen.getAllByRole("header")).toHaveLength(1);
+  fireEvent.press(screen.getByLabelText("Open friends and friend requests"));
+  expect(mockNavigate).toHaveBeenLastCalledWith("Friends");
+  mockNavigate.mockClear();
   fireEvent.press(screen.getByText("Badge earned"));
   expect(mockNavigate).toHaveBeenLastCalledWith("YourBadges");
   fireEvent.press(screen.getByText("Friend update"));

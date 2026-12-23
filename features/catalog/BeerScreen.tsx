@@ -12,13 +12,15 @@ import {
   useWindowDimensions,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
-import { getFocusedRouteNameFromRoute } from "@react-navigation/native";
 import { Ionicons, MaterialCommunityIcons } from "@expo/vector-icons";
 import { AppText } from "../../components/AppText";
 import { Button } from "../../components/Button";
 import { analytics } from "../../analytics";
 import { isApiErrorKind } from "../../api/errors";
-import type { BeerProps, RootStackParamList } from "../../app/navigationTypes";
+import type {
+  BeerProps,
+  AuthenticatedStackParamList,
+} from "../../app/navigationTypes";
 import { useTheme } from "../../theme/ThemeProvider";
 import {
   useBeer,
@@ -38,16 +40,17 @@ const standardPint = require("../../assets/beer-detail/standard-pint.png");
 
 type BeerAction = "try" | "remove" | "like" | "unlike";
 
-const returnLabels: Partial<Record<keyof RootStackParamList, string>> = {
-  Collection: "Back to collection",
-  AllCollections: "Back to collections",
-  Brewery: "Back to brewery",
-  Category: "Back to category",
-  YourBeers: "Back to Passport",
-  SearchBeers: "Back to Discover",
-  Home: "Back to Home",
-  FriendProfile: "Back to profile",
-};
+const returnLabels: Partial<Record<keyof AuthenticatedStackParamList, string>> =
+  {
+    Collection: "Back to collection",
+    AllCollections: "Back to collections",
+    Brewery: "Back to brewery",
+    Category: "Back to category",
+    YourBeers: "Back to Passport",
+    SearchBeers: "Back to Discover",
+    Home: "Back to Home",
+    FriendProfile: "Back to profile",
+  };
 
 const mutationFailures: Record<BeerAction, string> = {
   try: "Couldn’t mark this beer as tried. Try again.",
@@ -105,22 +108,13 @@ function BeerDetail({ navigation, route }: BeerProps) {
   const { routes } = navigation.getState();
   const previous = routes[routes.findIndex(({ key }) => key === route.key) - 1];
   const canGoBack = navigation.canGoBack();
-  const previousTab =
-    previous?.name === "BottomTabNavigator"
-      ? getFocusedRouteNameFromRoute(previous)
-      : undefined;
-  const returnLabel =
-    previousTab === "SearchBeers"
-      ? "Back to Discover"
-      : previousTab === "YourBeers"
-        ? "Back to Passport"
-        : previousTab === "Home" || !canGoBack
-          ? "Back to Home"
-          : (previous && returnLabels[previous.name]) || "Go back";
+  const returnLabel = previous
+    ? returnLabels[previous.name] || "Go back"
+    : "Back to Home";
 
   const leave = () => {
     if (navigation.canGoBack()) navigation.goBack();
-    else navigation.replace("BottomTabNavigator");
+    else navigation.navigate("HomeTab");
   };
 
   const leaveConfirmation = (action: () => void) => {
@@ -130,12 +124,10 @@ function BeerDetail({ navigation, route }: BeerProps) {
   };
 
   const viewPassport = () => {
-    if (previous?.name === "YourBeers" || previousTab === "YourBeers") {
+    if (previous?.name === "YourBeers") {
       leave();
-    } else if (routes.some(({ name }) => name === "BottomTabNavigator")) {
-      navigation.popTo("BottomTabNavigator", { screen: "YourBeers" });
     } else {
-      navigation.replace("BottomTabNavigator", { screen: "YourBeers" });
+      navigation.navigate("PassportTab", { screen: "YourBeers", pop: true });
     }
   };
 

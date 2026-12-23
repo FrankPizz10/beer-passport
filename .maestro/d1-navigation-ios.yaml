@@ -1,0 +1,38 @@
+# Run after npm run ios:simulator:test with the seeded local account.
+appId: com.beerpassport
+---
+- launchApp
+- extendedWaitUntil:
+    visible: "Discover"
+    timeout: 60000
+- assertVisible: "Home"
+- assertVisible: "Activity"
+- assertVisible: "Passport"
+- tapOn: "Discover"
+- tapOn: "Browse all available collections"
+- assertVisible: "Back to Discover"
+- assertVisible: "Activity"
+- tapOn: "Activity"
+- assertVisible: "Notifications"
+- tapOn: "Open friends and friend requests"
+- assertVisible: "Go back"
+- tapOn: "Find friends"
+- assertVisible: "Search usernames"
+- tapOn: "Go back"
+- assertVisible: "Find friends"
+- tapOn: "Discover"
+- assertVisible: "Back to Discover"
+- tapOn: "Discover"
+- assertVisible: "Browse all available collections"
+- tapOn: "Activity"
+- assertVisible: "Go back"
+- tapOn: "Go back"
+- assertVisible: "Notifications"
+- openLink: "beerpassport://beers/1"
+- extendedWaitUntil:
+    visible: "Back to Discover"
+    timeout: 30000
+- assertVisible: "Activity"
+- assertVisible: "Passport"
+- tapOn: "Back to Discover"
+- assertVisible: "Browse all available collections"

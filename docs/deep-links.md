@@ -111,13 +111,18 @@ recorded while the provider was unmounted is delivered on remount.
     the provider remounts, the link resumes exactly once. While the
     optional update prompt shows, the gate reports "allowed" and
     links work normally, before or after dismissal.
-  - **Navigation not mounted yet:** held until the provider marks
-    navigation ready.
+  - **Authenticated shell not mounted yet:** held until the tab shell marks
+    navigation ready. This includes profile completion after Firebase sign-in.
 - Access is coordinated only through public surfaces: the gate's
   render state via `useVersionGateRender()` (versionGate context,
   added in P0.5) and the P0.4 `session` status from AuthContext. The
   pipeline never reads gate or auth internals, and auth semantics are
   unchanged.
+
+The delivery sink routes beer, brewery, category and collection links into
+Discover, and user links into Activity. A newly mounted target stack starts
+with its tab root below the detail, so Back has a destination. Existing tab
+histories remain independent; duplicate intake still uses the same coordinator.
 
 ## Native association configuration
 
