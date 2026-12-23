@@ -172,6 +172,8 @@ verify the installed command and checkout before relying on its capabilities.
 
 ## Before pushing (run the checks)
 
+Resolve the pinned runtime once with hub `./bp runtime mobile`, then use `./bp exec mobile -- <command>` for commands requiring it; select the checked-in Node 24 and npm 10 pins, and never upgrade either. Prefer supported `./bp` commands for status, diagnostics, simulator launch, checks and resumable verification; use direct commands for focused or unsupported operations and record why. Before starting or reusing services, Metro or a native build, confirm health, checkout/revision, mode/account and ownership through `./bp doctor mobile` and the existing launcher safeguards. Preserve the dependency preflight, lockfiles, ownership checks and resumable verifier; do not bypass failed synchronization or reuse checks. For native UI verification, default to iOS. Group synthetic authenticated flows together, then manual authentication and account-switching flows; rerun only scenarios affected by later changes. Preserve Android compatibility, Android Back automated coverage where practical, and applicable CI; investigate Android SDKs, emulators, devices or native builds only when explicitly assigned, and report deferred Android native verification when applicable. Gather context and diagnostics narrowly, use bounded evidence, retry only after investigating a concrete transient or corrected cause, and before publishing verify current remote branch/PR state, review the final diff, complete applicable checks and required iOS verification, then monitor applicable CI.
+
 For authenticated simulator UI testing, use `npm run ios:simulator:test` and
 the reusable `.maestro/authenticated-ios.yaml` flow by default. It signs in a
 seeded local Auth Emulator account, blocks app queries until the authenticated
@@ -233,6 +235,6 @@ claiming it passed.
 
 ## Startup and recovery
 
-From the project hub run `python3 scripts/startup.py mobile --root /absolute/path/to/checkout` with the actual checkout path, or use equivalent Git and GitHub checks. See hub `issues/017-agent-startup.md`. Inspect existing work and PR overlap. Use `--local` for offline evidence. Verify remote state separately before publishing.
+From the hub use `./bp status` and `./bp doctor` for supported local startup checks; set `BP_MOBILE_ROOT` if the checkout is non-default. Follow the agent execution lifecycle in the hub `docs/ENGINEERING_WORKFLOW.md` and exact syntax in `docs/cli.md`. Inspect existing work and PR overlap, and verify remote state separately before publishing. Use direct commands for targeted checks or unsupported operations and record the reason.
 
 Request scoped recovery for the failed operation when available. Continue independent work and required validation while reporting progress. Finish authorized PR delivery or report the exact unresolved dependency, attempted recovery, remaining work and minimum action needed. Preserve other checkouts, running services and user changes.
