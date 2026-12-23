@@ -18,7 +18,34 @@ import RootNavigator from "../../app/RootNavigator";
 import { DeepLinkProvider } from "../../deepLinks/DeepLinkProvider";
 import { deepLinkCoordinator } from "../../deepLinks/coordinator";
 import { ThemeProvider } from "../../theme";
-import type { RootStackParamList } from "../../app/navigationTypes";
+import type {
+  CommonNavButtonProps,
+  RootStackParamList,
+} from "../../app/navigationTypes";
+import type { DeletionState } from "../../auth/deletion";
+import MockDeleteAccountButton from "../../features/account/DeleteAccountButton";
+
+let mockCurrentUid: string | null = "alice";
+let mockDeletionListener: ((state: DeletionState) => void) | undefined;
+const mockStartDeletion = jest.fn<(uid: string) => Promise<void>>();
+
+jest.mock("../../auth/firebase", () => ({
+  getAuthInstance: () => ({
+    currentUser: mockCurrentUid ? { uid: mockCurrentUid } : null,
+  }),
+}));
+jest.mock("../../auth/deletionClient", () => ({
+  createAccountDeletionFlow: () => ({
+    getState: () => ({ status: "idle" }),
+    subscribe: (listener: (state: DeletionState) => void) => {
+      mockDeletionListener = listener;
+      return () => {
+        mockDeletionListener = undefined;
+      };
+    },
+    start: (uid: string) => mockStartDeletion(uid),
+  }),
+}));
 
 jest.mock("../../auth/AuthContext", () => {
   const React = jest.requireActual<typeof import("react")>("react");
@@ -111,6 +138,13 @@ function mockScreen(
         onPress={() => navigation.navigate("Friends")}
       >
         <Text>Open friends</Text>
+      </Pressable>
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={`${name} open account`}
+        onPress={() => navigation.navigate("Account")}
+      >
+        <Text>Open account</Text>
       </Pressable>
       <Pressable
         accessibilityRole="button"
@@ -242,7 +276,14 @@ jest.mock("../../features/account/ProfileScreen", () => ({
 jest.mock("../../features/account/AccountScreen", () => ({
   __esModule: true,
   default: function MockAccount(props: never) {
-    return mockScreen("Account", props);
+    return (
+      <>
+        {mockScreen("Account", props)}
+        <MockDeleteAccountButton
+          navigation={(props as CommonNavButtonProps).navigation}
+        />
+      </>
+    );
   },
 }));
 
@@ -413,6 +454,42 @@ it.each(["sign-out", "account deletion"])(
     expect(ref.canGoBack()).toBe(false);
   },
 );
+
+it("clears the previous navigation history when the deletion UI completes", async () => {
+  mockCurrentUid = "alice";
+  mockStartDeletion.mockReset().mockResolvedValue(undefined);
+  const screen = await render(tree("alice"));
+  await fireEvent.press(screen.getByLabelText("Login enter app"));
+  await fireEvent.press(screen.getByLabelText("Home open beer"));
+  await fireEvent.press(screen.getByLabelText("Beer open account"));
+  await fireEvent.press(screen.getByText("Confirm Delete"));
+  expect(mockStartDeletion).toHaveBeenCalledWith("alice");
+
+  mockCurrentUid = null;
+  await act(() => mockDeletionListener?.({ status: "complete" }));
+  await waitFor(() => expect(ref.getCurrentRoute()?.name).toBe("Login"));
+  expect(ref.canGoBack()).toBe(false);
+  await screen.rerender(tree(null));
+
+  mockCurrentUid = "bob";
+  await screen.rerender(tree("bob"));
+  await fireEvent.press(screen.getByLabelText("Login enter app"));
+  await waitFor(() => expect(ref.getCurrentRoute()?.name).toBe("Home"));
+  expect(ref.canGoBack()).toBe(false);
+});
+
+it("does not navigate away if a different account exists when deletion completes", async () => {
+  mockCurrentUid = "alice";
+  mockStartDeletion.mockReset().mockResolvedValue(undefined);
+  const screen = await render(tree("alice"));
+  await fireEvent.press(screen.getByLabelText("Login enter app"));
+  await fireEvent.press(screen.getByLabelText("Home open account"));
+  await fireEvent.press(screen.getByText("Confirm Delete"));
+
+  mockCurrentUid = "bob";
+  await act(() => mockDeletionListener?.({ status: "complete" }));
+  expect(ref.getCurrentRoute()?.name).toBe("Account");
+});
 
 it("drops the prior account's tab stacks when Firebase switches identities", async () => {
   const screen = await render(tree("alice"));
