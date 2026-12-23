@@ -16,12 +16,13 @@ import { AntDesign } from "@expo/vector-icons";
 import {
   Text,
   StyleSheet,
-  SafeAreaView,
   TouchableOpacity,
   Dimensions,
   Platform,
 } from "react-native";
+import { SafeAreaView } from "react-native-safe-area-context";
 import { MainHighlightColor } from "../theme/colors";
+import { useTheme } from "../theme/ThemeProvider";
 import type { RootStackParamList } from "./navigationTypes";
 import LoginScreen from "../features/auth/LoginScreen";
 import CompleteProfileScreen from "../features/auth/CompleteProfile";
@@ -49,14 +50,13 @@ const CustomHeader = () => {
   const headerHeight = screenHeight * 0.155;
   return (
     <SafeAreaView style={{ ...styles.headerContainer, height: headerHeight }}>
-      <Text style={styles.headerTitle} maxFontSizeMultiplier={1}>
-        BEER PASSPORT
-      </Text>
+      <Text style={styles.headerTitle}>BEER PASSPORT</Text>
     </SafeAreaView>
   );
 };
 
 const CustomHeaderWithBack = ({ onBack }: { onBack: () => void }) => {
+  const theme = useTheme();
   const screenWidth = Dimensions.get("window").width;
   const screenHeight = Dimensions.get("window").height;
   const headerHeight = screenHeight * 0.15;
@@ -72,13 +72,15 @@ const CustomHeaderWithBack = ({ onBack }: { onBack: () => void }) => {
           position: "absolute",
           left: backButtonPositionLeft,
           top: backButtonPositionTop,
+          minWidth: theme.sizing.minTouchTarget,
+          minHeight: theme.sizing.minTouchTarget,
+          alignItems: "center",
+          justifyContent: "center",
         }}
       >
         <AntDesign name="left" size={30} color="white" />
       </TouchableOpacity>
-      <Text style={styles.headerTitle} maxFontSizeMultiplier={1}>
-        BEER PASSPORT
-      </Text>
+      <Text style={styles.headerTitle}>BEER PASSPORT</Text>
     </SafeAreaView>
   );
 };

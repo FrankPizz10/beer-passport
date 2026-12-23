@@ -320,6 +320,10 @@ the shared-component boundary.
   and weight). Color is a semantic role key; weight is a token key.
 - **`Card`** — surface role + elevation preset + radius/spacing
   keys. Its defaults reproduce the legacy `basicCard` treatment.
+- **`ScreenLayout`** — shared safe-area scroll surface for form and
+  settings screens. It keeps taps available while the keyboard is
+  open, dismisses on drag, and avoids the keyboard on iOS. The app
+  mounts `SafeAreaProvider` once at the root.
 - No text-field primitive exists yet: inputs are screen-local in
   the auth screens today, and the migrated slice needed none. The
   `inputBorder` / `inputPlaceholder` roles exist for the auth
