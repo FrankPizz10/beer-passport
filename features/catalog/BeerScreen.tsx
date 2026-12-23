@@ -2,7 +2,6 @@ import React, { useEffect, useRef, useState } from "react";
 import {
   ActivityIndicator,
   Image,
-  Platform,
   Pressable,
   ScrollView,
   Share,
@@ -262,7 +261,10 @@ function BeerDetail({ navigation, route }: BeerProps) {
               variant="display"
               color="title"
               align="center"
-              style={styles.recoveryTitle}
+              style={[
+                styles.recoveryTitle,
+                { fontFamily: theme.fontFamilies.display },
+              ]}
               accessibilityRole="header"
             >
               We couldn’t load this beer
@@ -307,7 +309,10 @@ function BeerDetail({ navigation, route }: BeerProps) {
               <AppText
                 variant="display"
                 color="title"
-                style={styles.title}
+                style={[
+                  styles.title,
+                  { fontFamily: theme.fontFamilies.display },
+                ]}
                 accessibilityRole="header"
               >
                 {beer.name}
@@ -595,8 +600,6 @@ const styles = StyleSheet.create({
   pint: { width: "300%", height: "100%" },
   details: { paddingHorizontal: 20, paddingTop: 8 },
   title: {
-    fontFamily: Platform.select({ ios: "Georgia", android: "serif" }),
-    fontSize: 36,
     marginBottom: 12,
   },
   detailRow: {
@@ -640,8 +643,6 @@ const styles = StyleSheet.create({
   recovery: { alignItems: "center", paddingHorizontal: 20, gap: 12 },
   recoveryTitle: {
     maxWidth: 330,
-    fontFamily: Platform.select({ ios: "Georgia", android: "serif" }),
-    fontSize: 32,
   },
   recoveryMessage: { maxWidth: 280 },
   recoveryActions: { alignSelf: "stretch", gap: 12, marginTop: 24 },

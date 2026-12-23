@@ -3,7 +3,6 @@ import {
   ActivityIndicator,
   Image,
   Keyboard,
-  Platform,
   Pressable,
   ScrollView,
   StatusBar,
@@ -87,6 +86,7 @@ const SearchScreen = (props: SearchBeersProps) => {
   const [debouncedQuery, setDebouncedQuery] = useState("");
   const [categoryId, setCategoryId] = useState<number>();
   const [styleId, setStyleId] = useState<number>();
+  const [sortByName, setSortByName] = useState(false);
   const [showAllNewest, setShowAllNewest] = useState(false);
   const scrollRef = useRef<React.ComponentRef<typeof ScrollView>>(null);
   const [expandedBrowse, setExpandedBrowse] = useState<BrowseSection>();
@@ -114,6 +114,13 @@ const SearchScreen = (props: SearchBeersProps) => {
   const newest =
     newestShelf?.id === "newest_additions" ? newestShelf.items : [];
   const results = search.data?.pages.flatMap((page) => page.results) ?? [];
+  const orderedResults = sortByName
+    ? [...results].sort((first, second) =>
+        first.name.localeCompare(second.name, undefined, {
+          sensitivity: "base",
+        }),
+      )
+    : results;
   const isBrowsing =
     searchInput.trim().length === 0 &&
     categoryId === undefined &&
@@ -285,7 +292,7 @@ const SearchScreen = (props: SearchBeersProps) => {
           variant="display"
           color="title"
           accessibilityRole="header"
-          style={styles.title}
+          style={[styles.title, { fontFamily: theme.fontFamilies.display }]}
         >
           Discover
         </AppText>
@@ -310,7 +317,6 @@ const SearchScreen = (props: SearchBeersProps) => {
             returnKeyType="search"
             style={[styles.searchInput, { color: theme.colors.textPrimary }]}
             value={searchInput}
-            maxFontSizeMultiplier={1.3}
           />
           {searchInput.length > 0 && (
             <Pressable
@@ -360,14 +366,14 @@ const SearchScreen = (props: SearchBeersProps) => {
 
         {isBrowsing ? (
           <>
-            {browse.isPending ? (
+            {browse.isPending && !browse.isPaused ? (
               <View style={styles.status} accessibilityLabel="Loading catalog">
                 <ActivityIndicator
                   color={theme.colors.highlight}
                   size="large"
                 />
               </View>
-            ) : browse.isError ? (
+            ) : browse.isError || (browse.isPaused && !browse.data) ? (
               <Card
                 color="surfaceMuted"
                 elevation="none"
@@ -376,7 +382,9 @@ const SearchScreen = (props: SearchBeersProps) => {
                 style={styles.messageCard}
               >
                 <AppText variant="body" color="textSecondary">
-                  We could not load the catalog.
+                  {browse.isPaused
+                    ? "The catalog is waiting for a connection. Reconnect and try again."
+                    : "We could not load the catalog."}
                 </AppText>
                 <Button
                   label="Try again"
@@ -496,7 +504,8 @@ const SearchScreen = (props: SearchBeersProps) => {
           <>
             {categoryFilters()}
             <View style={styles.resultsBlock}>
-              {searchInput.trim() !== debouncedQuery || search.isPending ? (
+              {searchInput.trim() !== debouncedQuery ||
+              (search.isPending && !search.isPaused) ? (
                 <View style={styles.status}>
                   <ActivityIndicator
                     color={theme.colors.highlight}
@@ -510,7 +519,7 @@ const SearchScreen = (props: SearchBeersProps) => {
                     Finding your match…
                   </AppText>
                 </View>
-              ) : search.isError ? (
+              ) : search.isError || (search.isPaused && !search.data) ? (
                 <Card
                   color="surfaceMuted"
                   elevation="none"
@@ -523,14 +532,18 @@ const SearchScreen = (props: SearchBeersProps) => {
                     color="title"
                     accessibilityRole="header"
                   >
-                    Search is taking a break
+                    {search.isPaused
+                      ? "Search is waiting for a connection"
+                      : "Search is taking a break"}
                   </AppText>
                   <AppText
                     variant="body"
                     color="textSecondary"
                     style={styles.messageCopy}
                   >
-                    Check your connection and try again.
+                    {search.isPaused
+                      ? "Reconnect, then try again."
+                      : "Check your connection and try again."}
                   </AppText>
                   <Button
                     label="Try again"
@@ -585,7 +598,24 @@ const SearchScreen = (props: SearchBeersProps) => {
                       beers
                     </AppText>
                   </View>
-                  {results.map((beer) => (
+                  <View style={styles.sortControls}>
+                    <AppText variant="bodySmall" color="textSecondary">
+                      Sort
+                    </AppText>
+                    <FilterChip
+                      label="Best match"
+                      accessibilityLabel="Sort loaded search results by best match"
+                      selected={!sortByName}
+                      onPress={() => setSortByName(false)}
+                    />
+                    <FilterChip
+                      label="Name A to Z"
+                      accessibilityLabel="Sort loaded search results by name A to Z"
+                      selected={sortByName}
+                      onPress={() => setSortByName(true)}
+                    />
+                  </View>
+                  {orderedResults.map((beer) => (
                     <BeerResultRow
                       key={beer.id}
                       beer={beer}
@@ -802,12 +832,7 @@ function BeerResultRow({
       ]}
     >
       <View style={styles.beerCopy}>
-        <AppText
-          variant="body"
-          color="title"
-          weight="bold"
-          style={styles.beerName}
-        >
+        <AppText variant="title" color="title" weight="bold">
           {beer.name}
         </AppText>
         {primaryMetadata && (
@@ -858,11 +883,7 @@ export default SearchScreen;
 const styles = StyleSheet.create({
   safeArea: { flex: 1 },
   content: { flexGrow: 1 },
-  title: {
-    fontFamily: Platform.select({ ios: "Georgia", android: "serif" }),
-    fontSize: 42,
-    marginBottom: 16,
-  },
+  title: { marginBottom: 16 },
   searchBox: {
     alignItems: "center",
     borderRadius: 16,
@@ -917,6 +938,13 @@ const styles = StyleSheet.create({
     justifyContent: "space-between",
     marginBottom: 4,
   },
+  sortControls: {
+    alignItems: "center",
+    flexDirection: "row",
+    flexWrap: "wrap",
+    gap: 8,
+    marginBottom: 8,
+  },
   resultRow: {
     alignItems: "center",
     borderBottomWidth: StyleSheet.hairlineWidth,
@@ -927,7 +955,6 @@ const styles = StyleSheet.create({
     paddingRight: 6,
   },
   beerCopy: { flex: 1, gap: 1 },
-  beerName: { fontSize: 19, lineHeight: 24 },
   beerArtwork: {
     alignItems: "center",
     justifyContent: "center",

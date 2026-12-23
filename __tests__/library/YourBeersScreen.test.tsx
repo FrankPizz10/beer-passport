@@ -1,0 +1,105 @@
+import React from "react";
+import { beforeEach, expect, it, jest } from "@jest/globals";
+import { fireEvent, render, screen } from "@testing-library/react-native";
+import type { YourBeersProps } from "../../app/navigationTypes";
+import YourBeersScreen from "../../features/library/YourBeersScreen";
+
+const mockNavigate = jest.fn();
+const mockRetry = jest.fn();
+const longBeerName = "A Very Long Harbor Brewery Anniversary Imperial Stout";
+const mockTriedQuery: {
+  data: { id: number; name: string; brewery: { name: string } }[] | undefined;
+  isPending: boolean;
+  isPaused: boolean;
+  isError: boolean;
+  isSuccess: boolean;
+  refetch: typeof mockRetry;
+} = {
+  data: [
+    {
+      id: 1,
+      name: longBeerName,
+      brewery: { name: "Harbor Brewing Company" },
+    },
+  ],
+  isPending: false,
+  isPaused: false,
+  isError: false,
+  isSuccess: true,
+  refetch: mockRetry,
+};
+const mockLikedQuery = {
+  data: [] as { id: number; name: string }[] | undefined,
+  isPending: false,
+  isPaused: false,
+  isError: false,
+  isSuccess: true,
+  refetch: mockRetry,
+};
+const mockProfile = {
+  status: "loaded" as "loaded" | "error" | "loading",
+  profile: { id: 20 },
+  message: "Profile unavailable.",
+};
+
+jest.mock("@react-navigation/native", () => ({
+  useNavigation: () => ({ navigate: mockNavigate }),
+}));
+jest.mock("@expo/vector-icons", () => ({ Ionicons: () => null }));
+jest.mock("../../auth/AuthContext", () => ({
+  useAuthContext: () => ({ profile: mockProfile, retryProfile: mockRetry }),
+}));
+jest.mock("../../features/library/useYourBeers", () => ({
+  useYourBeers: () => ({
+    triedQuery: mockTriedQuery,
+    likedQuery: mockLikedQuery,
+    triedBeers: mockTriedQuery.data,
+    likedBeers: mockLikedQuery.data,
+  }),
+}));
+jest.mock("../../features/library/PassportCollectionsSections", () => ({
+  PassportCollectionsSections: () => null,
+}));
+
+const props = {} as YourBeersProps;
+
+beforeEach(() => {
+  jest.clearAllMocks();
+  mockProfile.status = "loaded";
+  mockTriedQuery.data = [
+    { id: 1, name: longBeerName, brewery: { name: "Harbor Brewing Company" } },
+  ];
+  mockTriedQuery.isPending = false;
+  mockTriedQuery.isPaused = false;
+  mockTriedQuery.isError = false;
+  mockTriedQuery.isSuccess = true;
+  mockLikedQuery.data = [];
+  mockLikedQuery.isPending = false;
+  mockLikedQuery.isPaused = false;
+  mockLikedQuery.isError = false;
+  mockLikedQuery.isSuccess = true;
+});
+
+it("keeps long beer and brewery names fully readable", async () => {
+  await render(<YourBeersScreen {...props} />);
+
+  expect(screen.getByText(longBeerName).props.numberOfLines).toBeUndefined();
+  expect(
+    screen.getByText("Harbor Brewing Company").props.numberOfLines,
+  ).toBeUndefined();
+});
+
+it("shows a retryable offline state for the selected Passport list", async () => {
+  mockTriedQuery.data = undefined;
+  mockTriedQuery.isPending = true;
+  mockTriedQuery.isPaused = true;
+  await render(<YourBeersScreen {...props} />);
+
+  expect(
+    screen.getByText(
+      "Your tried beers could not be loaded. Check your connection and try again.",
+    ),
+  ).toBeTruthy();
+  fireEvent.press(screen.getByLabelText("Retry loading tried beers"));
+  expect(mockRetry).toHaveBeenCalledTimes(1);
+});

@@ -1,5 +1,5 @@
 import { Ionicons, MaterialCommunityIcons } from "@expo/vector-icons";
-import { Platform, ScrollView, StyleSheet, View } from "react-native";
+import { ScrollView, StyleSheet, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { AppText } from "../../components/AppText";
 import { Button } from "../../components/Button";
@@ -20,7 +20,7 @@ export function PassportSaved({
   onReturn: () => void;
   onViewPassport: () => void;
 }) {
-  const { colors, spacing } = useTheme();
+  const { colors, spacing, fontFamilies } = useTheme();
 
   return (
     <SafeAreaView
@@ -33,7 +33,11 @@ export function PassportSaved({
           color={colors.accentEarnedLine}
           accessible={false}
         />
-        <AppText variant="title" color="title" style={styles.serif}>
+        <AppText
+          variant="title"
+          color="title"
+          style={{ fontFamily: fontFamilies.display }}
+        >
           BeerPassport
         </AppText>
       </View>
@@ -111,7 +115,7 @@ export function PassportSaved({
               color="title"
               align="center"
               accessibilityRole="header"
-              style={[styles.serif, styles.title]}
+              style={[{ fontFamily: fontFamilies.display }, styles.title]}
             >
               Added to your passport
             </AppText>
@@ -221,7 +225,6 @@ function CollectionProgress({
 const styles = StyleSheet.create({
   screen: { flex: 1 },
   header: { minHeight: 56, flexDirection: "row", alignItems: "center", gap: 8 },
-  serif: { fontFamily: Platform.select({ ios: "Georgia", android: "serif" }) },
   content: { flexGrow: 1, paddingTop: 32, paddingBottom: 20 },
   reward: { alignItems: "center", gap: 26 },
   illustration: { flexDirection: "row", alignItems: "center", gap: 14 },
@@ -244,7 +247,7 @@ const styles = StyleSheet.create({
     justifyContent: "center",
   },
   message: { alignItems: "center", gap: 12 },
-  title: { fontSize: 38, lineHeight: 43, maxWidth: 350 },
+  title: { maxWidth: "100%" },
   card: { borderWidth: 1, flexDirection: "row", gap: 12 },
   cardCopy: { flex: 1, gap: 5 },
   track: {

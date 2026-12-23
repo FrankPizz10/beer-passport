@@ -2,25 +2,31 @@ import { beforeEach, expect, it, jest } from "@jest/globals";
 import React from "react";
 import { fireEvent, render, screen } from "@testing-library/react-native";
 import { ApiError } from "../../api/errors";
-import { CatalogScreen } from "../../features/catalog/CatalogScreen";
+import {
+  CatalogScreen,
+  catalogReturnLabel,
+} from "../../features/catalog/CatalogScreen";
 import { ThemeProvider } from "../../theme/ThemeProvider";
 
 const detail = {
-  data: { title: "Harbor", location: "Portland" },
+  data: undefined as { title: string; location: string } | undefined,
   isPending: false,
+  isPaused: false,
   isError: false,
   error: null as Error | null,
   refetch: jest.fn(),
 };
 const beers = {
-  data: [{ id: 7, name: "Harbor Ale" }],
+  data: undefined as { id: number; name: string }[] | undefined,
   isPending: false,
+  isPaused: false,
   isError: false,
   refetch: jest.fn(),
 };
 jest.mock("../../features/catalog/hooks", () => ({
   useCatalog: () => ({ detail: mockDetail, beers: mockBeers }),
 }));
+jest.mock("@expo/vector-icons", () => ({ Ionicons: () => null }));
 const mockDetail = detail;
 const mockBeers = beers;
 const onBeer = jest.fn();
@@ -34,10 +40,12 @@ function show(kind: "breweries" | "categories" = "breweries") {
 beforeEach(() => {
   detail.data = { title: "Harbor", location: "Portland" };
   detail.isPending = false;
+  detail.isPaused = false;
   detail.isError = false;
   detail.error = null;
   beers.data = [{ id: 7, name: "Harbor Ale" }];
   beers.isPending = false;
+  beers.isPaused = false;
   beers.isError = false;
   jest.clearAllMocks();
 });
@@ -78,6 +86,31 @@ it("retries a failed beer list", async () => {
   expect(beers.refetch).toHaveBeenCalled();
 });
 
+it("shows retryable offline states instead of indefinite loading", async () => {
+  detail.data = undefined;
+  detail.isPending = true;
+  detail.isPaused = true;
+  await show();
+
+  expect(
+    screen.getByText("Waiting for a connection to load this brewery."),
+  ).toBeTruthy();
+  fireEvent.press(screen.getByLabelText("Retry Brewery"));
+  expect(detail.refetch).toHaveBeenCalledTimes(1);
+});
+
+it("shows retryable offline beer results instead of indefinite loading", async () => {
+  beers.data = undefined;
+  beers.isPending = true;
+  beers.isPaused = true;
+  await show();
+  expect(
+    screen.getByText("Waiting for a connection to load beers."),
+  ).toBeTruthy();
+  fireEvent.press(screen.getByLabelText("Retry beers"));
+  expect(beers.refetch).toHaveBeenCalledTimes(1);
+});
+
 it.each([
   ["breweries", "Brewery"],
   ["categories", "Category"],
@@ -92,3 +125,12 @@ it.each([
     expect(detail.refetch).toHaveBeenCalledTimes(1);
   },
 );
+
+it.each([
+  ["SearchBeers", "Back to Discover"],
+  ["Beer", "Back to beer"],
+  ["Collection", "Back to collection"],
+  [undefined, "Back to Home"],
+] as const)("keeps catalog return context from %s", (source, label) => {
+  expect(catalogReturnLabel(source)).toBe(label);
+});
