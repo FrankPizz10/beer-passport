@@ -23,6 +23,9 @@ import { useCollection, useCollectionBeers } from "./hooks";
 const CollectionScreen = (props: CollectionProps) => {
   const navigation = useNavigation<(typeof props)["navigation"]>();
   const theme = useTheme();
+  const routes = props.navigation.getState().routes;
+  const previous =
+    routes[routes.findIndex(({ key }) => key === props.route.key) - 1]?.name;
   const collectionId = props.route.params.collection_id;
   const collection = useCollection(collectionId);
   const beers = useCollectionBeers(collectionId);
@@ -46,7 +49,7 @@ const CollectionScreen = (props: CollectionProps) => {
     >
       <View style={styles.navigation}>
         <ContextualBackButton
-          label="Back"
+          label={previous === "SearchBeers" ? "Back to Discover" : "Back"}
           onPress={() => {
             if (props.navigation.canGoBack()) props.navigation.goBack();
             else navigation.navigate("HomeTab");

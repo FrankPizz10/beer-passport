@@ -110,6 +110,15 @@ jest.mock("@react-navigation/native", () => ({
     addListener: () => () => {},
   }),
 }));
+jest.mock("../../features/collections/hooks", () => ({
+  useCollections: () => ({ isSuccess: true, data: [], isPending: false }),
+}));
+jest.mock("../../features/library/useYourBadges", () => ({
+  useYourBadges: () => ({ isSuccess: true, data: [], isPending: false }),
+}));
+jest.mock("../../features/social/notificationHooks", () => ({
+  useUnreadNotifications: () => ({ data: { unViewedCount: 2 } }),
+}));
 jest.mock("../../analytics", () => ({
   analytics: { log: jest.fn() },
 }));
@@ -164,7 +173,6 @@ describe("Discover", () => {
     await user.press(screen.getByLabelText("Show all new additions"));
     await user.press(screen.getByLabelText("View Fourth Ale"));
     expect(mockNavigate).toHaveBeenLastCalledWith("Beer", { beer_id: 4 });
-    await user.press(screen.getByLabelText("Browse breweries"));
     await user.press(screen.getByLabelText("Browse Harbor Brewing"));
     expect(mockNavigate).toHaveBeenLastCalledWith("Brewery", {
       brewery_id: 12,
@@ -173,41 +181,41 @@ describe("Discover", () => {
     expect(mockNavigate).toHaveBeenLastCalledWith("AllCollections");
   });
 
-  it("opens one browser at a time and collapses the selected shortcut", async () => {
+  it("opens the brewery directory and styles and categories", async () => {
     const screen = await render(screenContent());
     const user = userEvent.setup();
-
-    expect(screen.queryByText("Popular breweries")).toBeNull();
-    expect(screen.queryByText("Browse by category")).toBeNull();
-    const breweries = () =>
-      screen.getByRole("button", { name: "Browse breweries" });
-    const styles = () => screen.getByRole("button", { name: "Browse styles" });
-
-    await user.press(breweries());
-    expect(breweries().props.accessibilityState.expanded).toBe(true);
+    await user.press(screen.getByLabelText("Browse breweries"));
     expect(screen.getByText("Popular breweries")).toBeTruthy();
-    await user.press(breweries());
-    expect(screen.queryByText("Popular breweries")).toBeNull();
-
-    await user.press(breweries());
-    await user.press(styles());
-    expect(styles().props.accessibilityState.expanded).toBe(true);
-    expect(breweries().props.accessibilityState.expanded).toBe(false);
+    await user.press(screen.getByLabelText("Browse styles and categories"));
     expect(screen.getByText("All styles")).toBeTruthy();
     expect(screen.getByText("Browse by category")).toBeTruthy();
     expect(screen.queryByText("Popular breweries")).toBeNull();
-    await user.press(styles());
+    await user.press(screen.getByLabelText("Browse styles and categories"));
     expect(screen.queryByText("All styles")).toBeNull();
+  });
+
+  it("opens notifications with the existing tab destination", async () => {
+    const screen = await render(screenContent());
+    await userEvent
+      .setup()
+      .press(screen.getByLabelText("Notifications, 2 unread"));
+    expect(mockNavigate).toHaveBeenLastCalledWith("ActivityTab", {
+      screen: "Notifications",
+      pop: true,
+    });
   });
 
   it("prioritizes known style families and uses the real style ID for a display alias", async () => {
     const screen = await render(screenContent());
 
+    const chips = screen
+      .getAllByRole("button")
+      .map((button) => button.props.accessibilityLabel);
     expect(
-      screen
-        .getAllByText(/^(Pale Ale|American IPA|Other)$/)
-        .map((chip) => chip.props.children),
-    ).toEqual(["Pale Ale", "American IPA", "Other"]);
+      chips.filter((label) =>
+        ["Pale Ale", "American-Style India Pale Ale", "Other"].includes(label),
+      ),
+    ).toEqual(["American-Style India Pale Ale", "Pale Ale", "Other"]);
     await userEvent
       .setup()
       .press(
@@ -231,7 +239,7 @@ describe("Discover", () => {
     expect(mockSearchQuery).toHaveBeenLastCalledWith("", {});
     expect(screen.getByText("Fresh in the catalog")).toBeTruthy();
 
-    await user.press(screen.getByLabelText("Browse styles"));
+    await user.press(screen.getByLabelText("Browse styles and categories"));
     await user.press(screen.getByRole("button", { name: "Beer" }));
     expect(mockSearchQuery).toHaveBeenLastCalledWith("", { categoryId: 4 });
     expect(screen.getByText("Browse by category")).toBeTruthy();
@@ -286,7 +294,7 @@ describe("Discover", () => {
       ],
     };
     const screen = await render(screenContent());
-    fireEvent.changeText(
+    await fireEvent.changeText(
       screen.getByLabelText("Search beers, breweries, and styles"),
       "Harbor",
     );
