@@ -7,6 +7,8 @@ import {
   jest,
 } from "@jest/globals";
 import React from "react";
+import { StyleSheet } from "react-native";
+import { darkTheme } from "../../theme/theme";
 import {
   act,
   cleanup,
@@ -66,6 +68,9 @@ const mockRefreshProgress =
   jest.fn<(origin?: number) => Promise<SavedCollectionProgress>>();
 const mockProgress = {
   names: [] as string[],
+  memberCollections: [] as { id: number; name: string }[],
+  progressUnavailable: false,
+  retryProgress: jest.fn(),
   progress: undefined as
     import("../../api/schemas/userBadge").UserBadgeResponse[] | undefined,
   shouldRefresh: false,
@@ -127,6 +132,8 @@ beforeEach(() => {
   mockIsFocused.mockReturnValue(true);
   mockProgress.shouldRefresh = false;
   mockProgress.progress = undefined;
+  mockProgress.memberCollections = [];
+  mockProgress.progressUnavailable = false;
   beerRoute.params = { beer_id: 17 };
   mockRefreshProgress.mockReset();
   mockGetState.mockReturnValue({
@@ -544,15 +551,65 @@ it("opens real brewery, category and collection relationships", async () => {
     },
   ];
   const screen = await renderBeer();
-  fireEvent.press(
+  await fireEvent.press(
     screen.getByRole("button", { name: "View Brewery: Harbor Brewery" }),
   );
   expect(mockNavigate).toHaveBeenCalledWith("Brewery", { brewery_id: 9 });
-  fireEvent.press(screen.getByRole("button", { name: "View Category: Ale" }));
+  await fireEvent.press(
+    screen.getByRole("button", { name: "View Category: Ale" }),
+  );
   expect(mockNavigate).toHaveBeenCalledWith("Category", { cat_id: 4 });
   expect(screen.getByText("50% complete")).toBeTruthy();
-  fireEvent.press(
+  await fireEvent.press(
     screen.getByRole("button", { name: "View collection Coastal beers" }),
   );
   expect(mockNavigate).toHaveBeenCalledWith("Collection", { collection_id: 7 });
+});
+
+it("shows and opens a known collection without a badge row", async () => {
+  mockProgress.memberCollections = [{ id: 4, name: "Local Classics" }];
+  mockProgress.progress = [];
+  const screen = await renderBeer();
+  expect(screen.queryByText(/% complete/)).toBeNull();
+  expect(screen.queryByText("Completed")).toBeNull();
+  await userEvent
+    .setup()
+    .press(
+      screen.getByRole("button", { name: "View collection Local Classics" }),
+    );
+  expect(mockNavigate).toHaveBeenCalledWith("Collection", { collection_id: 4 });
+});
+
+it("keeps membership navigation when progress is unavailable", async () => {
+  mockProgress.memberCollections = [{ id: 4, name: "Local Classics" }];
+  mockProgress.progressUnavailable = true;
+  const screen = await renderBeer();
+  expect(
+    screen.getByRole("button", { name: "View collection Local Classics" }),
+  ).toBeTruthy();
+  expect(
+    screen.getByText("Collection progress is temporarily unavailable."),
+  ).toBeTruthy();
+  await userEvent
+    .setup()
+    .press(screen.getByRole("button", { name: "Retry collection progress" }));
+  expect(mockProgress.retryProgress).toHaveBeenCalled();
+});
+
+it("draws a visible boundary around the Night Tried action", async () => {
+  Object.assign(mockUserBeerQuery, { data: { id: 1, liked: false } });
+  const screen = await render(
+    <ThemeProvider appearance="dark">
+      <BeerScreen {...props} />
+    </ThemeProvider>,
+  );
+  const button = screen.getByRole("button", {
+    name: "Remove beer from tried list",
+  });
+  expect(StyleSheet.flatten(button.props.style)).toEqual(
+    expect.objectContaining({
+      borderWidth: 1,
+      borderColor: darkTheme.colors.accentEarnedLine,
+    }),
+  );
 });

@@ -62,14 +62,11 @@ export function useSavedCollectionProgress(beerId: number, hasBeer: boolean) {
     memberships.data?.map(({ collection_id }) => collection_id),
   );
   const collections = useCollections(ids.size > 0);
-  const names = [
-    ...new Set(
-      (collections.data ?? [])
-        .filter(({ id }) => ids.has(id))
-        .sort((a, b) => a.id - b.id)
-        .map(({ name }) => name),
-    ),
-  ];
+  // Memberships come from the catalog links, independently of badge progress.
+  const memberCollections = (collections.data ?? [])
+    .filter(({ id }) => ids.has(id))
+    .sort((a, b) => a.id - b.id);
+  const names = [...new Set(memberCollections.map(({ name }) => name))];
 
   const badgeOptions = userBadgeQueryOptions(uid ?? SIGNED_OUT_UID);
   const badges = useQuery({
@@ -156,6 +153,7 @@ export function useSavedCollectionProgress(beerId: number, hasBeer: boolean) {
 
   return {
     names,
+    memberCollections,
     progress,
     progressUnavailable,
     retryProgress,

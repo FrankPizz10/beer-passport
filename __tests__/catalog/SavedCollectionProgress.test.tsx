@@ -14,6 +14,7 @@ import {
 } from "../../features/catalog/useSavedCollectionProgress";
 
 const mockBadges = jest.fn<() => Promise<UserBadgeResponse[]>>();
+const mockCollections = [{ id: 4, name: "Local Classics" }];
 const mockMembership = { id: 1, beer_id: 17, collection_id: 4 };
 
 jest.mock("../../api/auth", () => ({
@@ -21,10 +22,13 @@ jest.mock("../../api/auth", () => ({
   firebaseAuthTokenProvider: { getCurrentUserId: () => "local-user" },
 }));
 jest.mock("../../features/beers/hooks", () => ({
-  useBeerCollectionMemberships: () => ({ data: [mockMembership] }),
+  useBeerCollectionMemberships: () => ({
+    data: [mockMembership],
+    isSuccess: true,
+  }),
 }));
 jest.mock("../../features/collections/hooks", () => ({
-  useCollections: () => ({ data: [] }),
+  useCollections: () => ({ data: mockCollections }),
 }));
 jest.mock("../../features/library/useYourBadges", () => ({
   userBadgeQueryOptions: (uid: string) => ({
@@ -171,4 +175,25 @@ describe("saved collection progress", () => {
     await unmount();
     client.clear();
   });
+});
+
+it("retains catalog memberships when the server returns no badge rows", async () => {
+  const client = new QueryClient({
+    defaultOptions: { queries: { retry: false } },
+  });
+  mockBadges.mockReset().mockResolvedValue([]);
+  const wrapper = ({ children }: PropsWithChildren) => (
+    <QueryClientProvider client={client}>{children}</QueryClientProvider>
+  );
+  const { result, unmount } = await renderHook(
+    () => useSavedCollectionProgress(17, true),
+    { wrapper },
+  );
+  await waitFor(() => expect(result.current.progress).toEqual([]));
+  expect(result.current.memberCollections).toEqual([
+    { id: 4, name: "Local Classics" },
+  ]);
+  expect(result.current.progressUnavailable).toBe(false);
+  await unmount();
+  client.clear();
 });

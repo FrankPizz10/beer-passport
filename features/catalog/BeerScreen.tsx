@@ -216,15 +216,24 @@ function BeerDetail({ navigation, route }: BeerProps) {
     isApiErrorKind(beerQuery.error, "network") ||
     isApiErrorKind(beerQuery.error, "timeout");
 
-  const progress = collection.progress;
-  const orderedProgress = progress
-    ? [...progress].sort(
-        (a, b) =>
-          Number(b.collection.id === route.params.collection_id) -
-            Number(a.collection.id === route.params.collection_id) ||
-          a.collection.id - b.collection.id,
-      )
-    : [];
+  // A missing badge row can mean zero progress. Keep the catalog membership
+  // visible and show progress only when the server supplied a matching badge.
+  const badgesByCollection = new Map(
+    (collection.progress ?? []).map((badge) => [badge.collection.id, badge]),
+  );
+  const membersById = new Map(
+    collection.memberCollections.map(({ id, name }) => [id, { id, name }]),
+  );
+  for (const badge of badgesByCollection.values()) {
+    if (!membersById.has(badge.collection.id)) {
+      membersById.set(badge.collection.id, badge.collection);
+    }
+  }
+  const orderedCollections = [...membersById.values()].sort(
+    (a, b) =>
+      Number(b.id === route.params.collection_id) -
+        Number(a.id === route.params.collection_id) || a.id - b.id,
+  );
 
   return (
     <SafeAreaView
@@ -399,59 +408,67 @@ function BeerDetail({ navigation, route }: BeerProps) {
                 />
               </View>
             )}
-            {orderedProgress.length > 0 && (
+            {orderedCollections.length > 0 && (
               <View style={styles.section}>
                 <AppText
                   variant="title"
                   color="title"
                   accessibilityRole="header"
                 >
-                  Collection progress
+                  Collections
                 </AppText>
-                {orderedProgress.map((badge) => (
-                  <Pressable
-                    key={badge.collection.id}
-                    accessibilityRole="button"
-                    accessibilityLabel={`View collection ${badge.collection.name}`}
-                    onPress={() =>
-                      navigation.navigate("Collection", {
-                        collection_id: badge.collection.id,
-                      })
-                    }
-                    style={[
-                      styles.progressCard,
-                      {
-                        backgroundColor: theme.colors.surface,
-                        borderColor: theme.colors.borderMuted,
-                      },
-                    ]}
-                  >
-                    <AppText weight="semibold" color="title">
-                      {badge.collection.name}
-                    </AppText>
-                    <View
+                {orderedCollections.map((member) => {
+                  const badge = badgesByCollection.get(member.id);
+                  return (
+                    <Pressable
+                      key={member.id}
+                      accessibilityRole="button"
+                      accessibilityLabel={`View collection ${member.name}`}
+                      onPress={() =>
+                        navigation.navigate("Collection", {
+                          collection_id: member.id,
+                        })
+                      }
                       style={[
-                        styles.track,
-                        { backgroundColor: theme.colors.surfaceMuted },
+                        styles.progressCard,
+                        {
+                          backgroundColor: theme.colors.surface,
+                          borderColor: theme.colors.borderMuted,
+                        },
                       ]}
                     >
-                      <View
-                        style={[
-                          styles.fill,
-                          {
-                            backgroundColor: theme.colors.accentEarnedLine,
-                            width: `${Math.min(1, Math.max(0, badge.progress)) * 100}%`,
-                          },
-                        ]}
-                      />
-                    </View>
-                    <AppText variant="bodySmall" color="textSecondary">
-                      {badge.earned
-                        ? "Completed"
-                        : `${Math.min(99, Math.round(Math.max(0, badge.progress) * 100))}% complete`}
-                    </AppText>
-                  </Pressable>
-                ))}
+                      <AppText weight="semibold" color="title">
+                        {member.name}
+                      </AppText>
+                      {badge && (
+                        <>
+                          <View
+                            style={[
+                              styles.track,
+                              { backgroundColor: theme.colors.surfaceMuted },
+                            ]}
+                          >
+                            <View
+                              style={[
+                                styles.fill,
+                                {
+                                  backgroundColor:
+                                    theme.colors.accentEarnedLine,
+                                  width: `${Math.min(1, Math.max(0, badge.progress)) * 100}%`,
+                                },
+                              ]}
+                            />
+                          </View>
+                          <AppText variant="bodySmall" color="textSecondary">
+                            {badge.earned
+                              ? "Completed"
+                              : `${Math.min(99, Math.round(Math.max(0, badge.progress) * 100))}% complete`}
+                          </AppText>
+                        </>
+                      )}
+                    </Pressable>
+                  );
+                })}
               </View>
             )}
             {collection.progressUnavailable && (
@@ -522,6 +539,11 @@ function BeerDetail({ navigation, route }: BeerProps) {
         >
           <Button
             variant="highlight"
+            style={
+              tried
+                ? { borderWidth: 1, borderColor: theme.colors.accentEarnedLine }
+                : undefined
+            }
             label={tried ? "Tried" : "Mark as tried"}
             onPress={() => void submit(tried ? "remove" : "try")}
             disabled={mutationsDisabled}
