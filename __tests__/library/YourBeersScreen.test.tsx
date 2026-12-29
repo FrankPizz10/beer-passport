@@ -1,4 +1,5 @@
 import React from "react";
+import { ScrollView } from "react-native";
 import { beforeEach, expect, it, jest } from "@jest/globals";
 import { fireEvent, render, screen } from "@testing-library/react-native";
 import type { YourBeersProps } from "../../app/navigationTypes";
@@ -118,6 +119,27 @@ it("opens the requested Likes section and updates the route when switching", asy
   ).toBe(true);
   fireEvent.press(screen.getByRole("tab", { name: /Tried/ }));
   expect(mockSetParams).toHaveBeenCalledWith({ section: "tried" });
+});
+
+it("waits for both layouts before scrolling and uses updated positions after relayout", async () => {
+  const scrollTo = jest.spyOn(ScrollView.prototype, "scrollTo");
+  await render(<YourBeersScreen {...props} />);
+  const tabs = screen.getByLabelText("Passport beer collections");
+  const list = screen.getByTestId("passport-beer-list");
+
+  await fireEvent.press(screen.getByRole("tab", { name: /Likes/ }));
+  expect(scrollTo).not.toHaveBeenCalled();
+  await fireEvent(list, "layout", { nativeEvent: { layout: { y: 600 } } });
+  expect(scrollTo).not.toHaveBeenCalled();
+  await fireEvent(tabs, "layout", { nativeEvent: { layout: { height: 60 } } });
+  expect(scrollTo).toHaveBeenLastCalledWith({ y: 540, animated: true });
+
+  await fireEvent(list, "layout", { nativeEvent: { layout: { y: 840 } } });
+  await fireEvent(tabs, "layout", { nativeEvent: { layout: { height: 72 } } });
+  await fireEvent.press(screen.getByRole("tab", { name: /Tried/ }));
+  expect(scrollTo).toHaveBeenLastCalledWith({ y: 768, animated: true });
+  expect(scrollTo).toHaveBeenCalledTimes(2);
+  scrollTo.mockRestore();
 });
 
 it("uses the approved paper plane and preserves the selected list across appearance changes", async () => {

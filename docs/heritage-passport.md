@@ -3,7 +3,7 @@
 The approved revised direction supersedes the earlier Heritage plan where they differ.
 
 - Use the Fraunces “My passport” heading and approved UI-02 paper plane.
-- Show clean collection rows with thin gold progress bars and percentages. Unfinished progress rounds down to a maximum displayed 99%.
+- Show clean collection rows with thin gold progress bars and percentages. Unfinished progress is capped at a displayed 99%; only the server's earned flag confirms completion.
 - Use “Passport stamps” and approved perforated VISA-01 generic artwork for server-confirmed earned collections. Omit the empty next-visa slot.
 - Keep Tried and Likes accessible through the sticky selector. Collections and stamps precede the beer list. Selecting a tab scrolls to the beer list.
 - Preserve collection and beer navigation, query ownership and server-confirmed achievements.

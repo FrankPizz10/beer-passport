@@ -28,14 +28,26 @@ const YourBeersScreen = (props: YourBeersProps) => {
   const { profile, retryProfile } = useAuthContext();
   const selection = props.route?.params?.section ?? "tried";
   const scroll = useRef<React.ComponentRef<typeof ScrollView>>(null);
-  const beerListY = useRef(0);
-  const tabsHeight = useRef(0);
-  const setSelection = (section: "tried" | "liked") => {
-    navigation.setParams({ section });
+  const beerListY = useRef<number | undefined>(undefined);
+  const tabsHeight = useRef<number | undefined>(undefined);
+  const pendingScroll = useRef(false);
+  const scrollToBeerList = () => {
+    if (beerListY.current === undefined || tabsHeight.current === undefined) {
+      pendingScroll.current = true;
+      return;
+    }
+    pendingScroll.current = false;
     scroll.current?.scrollTo({
       y: Math.max(0, beerListY.current - tabsHeight.current),
       animated: true,
     });
+  };
+  const finishPendingScroll = () => {
+    if (pendingScroll.current) scrollToBeerList();
+  };
+  const setSelection = (section: "tried" | "liked") => {
+    navigation.setParams({ section });
+    scrollToBeerList();
   };
   const userId = profile.status === "loaded" ? profile.profile.id : undefined;
   const { triedQuery, likedQuery, triedBeers, likedBeers } =
@@ -96,6 +108,7 @@ const YourBeersScreen = (props: YourBeersProps) => {
           style={[styles.page, { backgroundColor: theme.colors.background }]}
           onLayout={({ nativeEvent }) => {
             tabsHeight.current = nativeEvent.layout.height;
+            finishPendingScroll();
           }}
           accessibilityRole="tablist"
           accessibilityLabel="Passport beer collections"
@@ -127,9 +140,11 @@ const YourBeersScreen = (props: YourBeersProps) => {
         </View>
 
         <View
+          testID="passport-beer-list"
           style={[styles.page, styles.beers]}
           onLayout={({ nativeEvent }) => {
             beerListY.current = nativeEvent.layout.y;
+            finishPendingScroll();
           }}
         >
           <AppText
