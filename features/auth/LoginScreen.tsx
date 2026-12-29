@@ -272,7 +272,7 @@ const LoginScreen = (props: LoginProps) => {
             {notice}
           </AppText>
         )}
-        <View style={authStyles.actions}>
+        <View style={[authStyles.actions, styles.actions]}>
           <Button
             variant={theme.mode === "dark" ? "earned" : "highlight"}
             label={busyMethod === "email" ? "Signing in…" : "Log in"}
@@ -402,11 +402,13 @@ export default LoginScreen;
 const styles = StyleSheet.create({
   page: {
     flexGrow: 1,
-    justifyContent: "center",
+    justifyContent: "flex-start",
     paddingHorizontal: 24,
-    paddingVertical: 24,
-    gap: 20,
+    paddingTop: 8,
+    paddingBottom: 12,
+    gap: 12,
   },
+  actions: { marginTop: 4 },
   heading: {
     width: "100%",
     maxWidth: 440,

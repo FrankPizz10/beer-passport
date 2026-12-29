@@ -170,7 +170,7 @@ export default function RootNavigator() {
         name="Login"
         component={LoginScreen}
         options={{
-          header: () => <CustomHeader />,
+          headerShown: false,
         }}
       />
       <Stack.Screen name="CreateNewAccount" component={CreatNewAccount} />
