@@ -5,6 +5,10 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 SIMULATOR_TEST_MODE="${1:-}"
 SIMULATOR_TEST_ACCOUNT="${IOS_SIMULATOR_TEST_ACCOUNT:-alex}"
+SIMULATOR_DEV_LAUNCH_PARAMS=""
+if [[ "$SIMULATOR_TEST_MODE" == "test" ]]; then
+  SIMULATOR_DEV_LAUNCH_PARAMS="&__expo_disable_fab=1"
+fi
 if [[ "$SIMULATOR_TEST_MODE" != "" && "$SIMULATOR_TEST_MODE" != "test" ]]; then
   echo "Unknown simulator launcher mode: $SIMULATOR_TEST_MODE" >&2
   exit 2
@@ -456,7 +460,7 @@ fi
 xcrun simctl install "$SIMULATOR_ID" "$APP_PATH"
 
 if [[ -n "${METRO_ADMITTED_PID:-}" ]]; then
-  xcrun simctl openurl "$SIMULATOR_ID" 'exp+beerpassport://?__expo_url=http%3A%2F%2F127.0.0.1%3A8081'
+  xcrun simctl openurl "$SIMULATOR_ID" "exp+beerpassport://?__expo_url=http%3A%2F%2F127.0.0.1%3A8081$SIMULATOR_DEV_LAUNCH_PARAMS"
   echo "Keep this terminal open for the local services; press Ctrl+C to stop services started here."
   while kill -0 "$METRO_ADMITTED_PID" 2>/dev/null; do sleep 2; done
   echo "The reused Metro process stopped. Run npm run ios:simulator again."
@@ -481,6 +485,6 @@ else
     echo "Metro did not become ready with a recordable listener; no ownership metadata was written." >&2
     exit 1
   fi
-  xcrun simctl openurl "$SIMULATOR_ID" 'exp+beerpassport://?__expo_url=http%3A%2F%2F127.0.0.1%3A8081'
+  xcrun simctl openurl "$SIMULATOR_ID" "exp+beerpassport://?__expo_url=http%3A%2F%2F127.0.0.1%3A8081$SIMULATOR_DEV_LAUNCH_PARAMS"
   wait "$METRO_LAUNCH_PID"
 fi

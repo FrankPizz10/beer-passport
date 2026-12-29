@@ -14,14 +14,15 @@ import { createNativeStackNavigator } from "@react-navigation/native-stack";
 import * as Device from "expo-device";
 import { AntDesign } from "@expo/vector-icons";
 import {
-  Text,
   StyleSheet,
-  SafeAreaView,
   TouchableOpacity,
-  Dimensions,
+  View,
   Platform,
+  useWindowDimensions,
 } from "react-native";
-import { MainHighlightColor } from "../theme/colors";
+import { SafeAreaView } from "react-native-safe-area-context";
+import { AppText } from "../components/AppText";
+import { useTheme } from "../theme/ThemeProvider";
 import type { RootStackParamList } from "./navigationTypes";
 import LoginScreen from "../features/auth/LoginScreen";
 import CompleteProfileScreen from "../features/auth/CompleteProfile";
@@ -44,57 +45,94 @@ if (Device.isDevice && Platform.OS !== "web") {
   });
 }
 
-const CustomHeader = () => {
-  const screenHeight = Dimensions.get("window").height;
-  const headerHeight = screenHeight * 0.155;
+export const CustomHeader = () => {
+  const { colors } = useTheme();
   return (
-    <SafeAreaView style={{ ...styles.headerContainer, height: headerHeight }}>
-      <Text style={styles.headerTitle} maxFontSizeMultiplier={1}>
-        BEER PASSPORT
-      </Text>
+    <SafeAreaView
+      style={[styles.headerContainer, { backgroundColor: colors.primary }]}
+    >
+      <HeaderTitle />
     </SafeAreaView>
   );
 };
 
-const CustomHeaderWithBack = ({ onBack }: { onBack: () => void }) => {
-  const screenWidth = Dimensions.get("window").width;
-  const screenHeight = Dimensions.get("window").height;
-  const headerHeight = screenHeight * 0.15;
-  const backButtonPositionTop = headerHeight * 0.5;
-  const backButtonPositionLeft = screenWidth * 0.03;
+function HeaderTitle() {
   return (
-    <SafeAreaView style={{ ...styles.headerContainer, height: headerHeight }}>
-      <TouchableOpacity
-        accessibilityRole="button"
-        accessibilityLabel="Go back"
-        onPress={onBack}
-        style={{
-          position: "absolute",
-          left: backButtonPositionLeft,
-          top: backButtonPositionTop,
-        }}
+    <AppText
+      variant="display"
+      color="primaryText"
+      accessibilityRole="header"
+      align="center"
+      style={styles.headerTitle}
+    >
+      BEER PASSPORT
+    </AppText>
+  );
+}
+
+export const CustomHeaderWithBack = ({ onBack }: { onBack: () => void }) => {
+  const theme = useTheme();
+  const { fontScale } = useWindowDimensions();
+  const stacked = fontScale >= 1.5;
+  const target = theme.sizing.minTouchTarget;
+  return (
+    <SafeAreaView
+      style={[
+        styles.headerContainer,
+        { backgroundColor: theme.colors.primary },
+      ]}
+    >
+      <View
+        testID="header-navigation-row"
+        style={[styles.headerRow, stacked && styles.headerStack]}
       >
-        <AntDesign name="left" size={30} color="white" />
-      </TouchableOpacity>
-      <Text style={styles.headerTitle} maxFontSizeMultiplier={1}>
-        BEER PASSPORT
-      </Text>
+        <TouchableOpacity
+          accessibilityRole="button"
+          accessibilityLabel="Go back"
+          onPress={onBack}
+          style={[
+            styles.backButton,
+            stacked && styles.backButtonStacked,
+            { minWidth: target, minHeight: target },
+          ]}
+        >
+          <AntDesign
+            name="left"
+            size={30}
+            color={theme.colors.primaryText}
+            accessible={false}
+          />
+        </TouchableOpacity>
+        <HeaderTitle />
+        {!stacked && <View style={{ width: target }} />}
+      </View>
     </SafeAreaView>
   );
 };
 
 const styles = StyleSheet.create({
   headerContainer: {
-    backgroundColor: MainHighlightColor, // Your desired background color
     padding: 10,
     alignItems: "center",
     justifyContent: "center",
-    flexDirection: "row",
   },
+  headerRow: {
+    width: "100%",
+    flexDirection: "row",
+    alignItems: "center",
+  },
+  headerStack: {
+    flexDirection: "column",
+    alignItems: "stretch",
+  },
+  backButton: {
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  backButtonStacked: { alignSelf: "flex-start" },
   headerTitle: {
-    fontSize: Dimensions.get("window").width * 0.09,
-    fontWeight: "bold",
-    color: "white",
+    flexShrink: 1,
+    flexGrow: 1,
   },
 });
 

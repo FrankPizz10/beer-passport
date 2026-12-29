@@ -137,9 +137,11 @@ const HomeScreen = (props: HomeProps) => {
                 style={styles.brandIcon}
                 accessible={false}
               />
+              {/* Decorative brand wordmark, not user-facing content. */}
               <AppText
                 variant="title"
                 color="bannerText"
+                maxFontSizeMultiplier={1}
                 style={styles.wordmark}
               >
                 BeerPassport

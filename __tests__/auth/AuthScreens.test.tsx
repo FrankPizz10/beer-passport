@@ -146,6 +146,17 @@ beforeEach(() => {
 });
 
 describe("LoginScreen", () => {
+  it("moves keyboard focus from email to password and keeps Go as submit", async () => {
+    const screen = await renderLogin();
+    const email = screen.getByLabelText("Email address");
+    const password = screen.getByLabelText("Password");
+
+    expect(email.props.returnKeyType).toBe("next");
+    expect(email.props.onSubmitEditing).toBeInstanceOf(Function);
+    expect(password.props.returnKeyType).toBe("go");
+    expect(password.props.onSubmitEditing).toBeInstanceOf(Function);
+  });
+
   it("keeps password entry masked until the accessible visibility control is pressed", async () => {
     const user = userEvent.setup();
     const screen = await renderLogin();

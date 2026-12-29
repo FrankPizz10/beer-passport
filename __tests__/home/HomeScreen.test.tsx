@@ -165,6 +165,12 @@ describe("HomeScreen email verification modal", () => {
     mockAuthState.emailVerified = true;
     const screen = await render(<HomeScreen {...props} />);
     expect(await screen.findByText("Welcome back!")).toBeTruthy();
+    expect(screen.getByText("BeerPassport").props.maxFontSizeMultiplier).toBe(
+      1,
+    );
+    expect(
+      screen.getByText("Welcome back!").props.maxFontSizeMultiplier,
+    ).toBeUndefined();
     expect(screen.queryByText("Keep your account safe")).toBeNull();
   });
 

@@ -217,15 +217,10 @@ const AllCollectionsScreen = (props: AllCollectionsProps) => {
                           variant="title"
                           color="title"
                           style={styles.serif}
-                          numberOfLines={2}
                         >
                           {collection.name}
                         </AppText>
-                        <AppText
-                          variant="bodySmall"
-                          color="textSecondary"
-                          numberOfLines={2}
-                        >
+                        <AppText variant="bodySmall" color="textSecondary">
                           {collection.description}
                         </AppText>
                         <View style={styles.metadata}>

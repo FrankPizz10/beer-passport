@@ -1,0 +1,70 @@
+# D2a: compact-screen scroll reachability at maximum Dynamic Type.
+# Run after `npm run ios:simulator:test` with the seeded local account.
+appId: com.beerpassport
+---
+- extendedWaitUntil:
+    visible: "Discover"
+    timeout: 60000
+- assertVisible: "Home"
+- assertVisible: "Activity"
+- assertVisible: "Passport"
+- tapOn: "Discover"
+- runFlow:
+    when:
+      visible: "Back to Discover"
+    commands:
+      - tapOn: "Back to Discover"
+- scrollUntilVisible:
+    element:
+      text: "Browse all available collections"
+    direction: DOWN
+    timeout: 20000
+- assertVisible: "Browse all available collections"
+- tapOn: "Browse all available collections"
+- assertVisible: "Back to Discover"
+- assertVisible: "Activity"
+- tapOn: "Home"
+- runFlow:
+    when:
+      visible: "Account settings"
+    commands:
+      - tapOn: "Profile"
+      - scrollUntilVisible:
+          element:
+            text: "My profile"
+          direction: UP
+          timeout: 20000
+      - extendedWaitUntil:
+          visible: "My profile"
+          timeout: 20000
+- runFlow:
+    when:
+      visible: "My profile"
+    commands:
+      - tapOn: "Back"
+- scrollUntilVisible:
+    element:
+      text: "Open your profile"
+    direction: DOWN
+    timeout: 20000
+- tapOn: "Open your profile"
+- assertVisible: "My profile"
+- scrollUntilVisible:
+    element:
+      text: "Open account settings"
+    direction: DOWN
+    timeout: 20000
+- tapOn: "Open account settings"
+- assertVisible: "Account settings"
+- scrollUntilVisible:
+    element:
+      text: "Sign out of account"
+    direction: DOWN
+    timeout: 20000
+- assertVisible: "Sign out of account"
+- scrollUntilVisible:
+    element:
+      text: "Account settings"
+    direction: UP
+    timeout: 20000
+- assertVisible: "Account settings"

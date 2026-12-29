@@ -1,6 +1,5 @@
 import React, { type ReactNode } from "react";
 import {
-  ScrollView,
   StyleSheet,
   TextInput,
   Pressable,
@@ -10,6 +9,7 @@ import {
 } from "react-native";
 import { useTheme } from "../../theme/ThemeProvider";
 import { AppText } from "../../components/AppText";
+import { ScreenLayout } from "../../components/ScreenLayout";
 
 export function AuthPage({
   title,
@@ -20,17 +20,20 @@ export function AuthPage({
 }) {
   const theme = useTheme();
   return (
-    <ScrollView
-      style={{ flex: 1, backgroundColor: theme.colors.background }}
+    <ScreenLayout
+      containerStyle={{ backgroundColor: theme.colors.background }}
+      style={{ backgroundColor: theme.colors.background }}
       contentContainerStyle={styles.page}
-      keyboardShouldPersistTaps="handled"
-      keyboardDismissMode="on-drag"
+      keyboardDismissMode="none"
+      testID="auth-page-scroll-view"
     >
+      {/* Decorative wordmark stays compact; the meaningful title below scales. */}
       <AppText
         variant="display"
         color="title"
         align="center"
         accessibilityRole="header"
+        maxFontSizeMultiplier={1.3}
         style={styles.wordmark}
       >
         Beer Passport
@@ -51,7 +54,7 @@ export function AuthPage({
         {title}
       </AppText>
       {children}
-    </ScrollView>
+    </ScreenLayout>
   );
 }
 
@@ -60,11 +63,13 @@ export function AuthField({
   error,
   secureTextEntry,
   keyboardType,
+  inputRef,
   ...props
 }: TextInputProps & {
   label: string;
   error?: string;
   keyboardType?: KeyboardTypeOptions;
+  inputRef?: React.Ref<React.ElementRef<typeof TextInput>>;
 }) {
   const theme = useTheme();
   const [visible, setVisible] = React.useState(false);
@@ -89,6 +94,7 @@ export function AuthField({
       >
         <TextInput
           {...props}
+          ref={inputRef}
           accessibilityLabel={label}
           accessibilityHint={error}
           style={[styles.input, { color: theme.colors.textPrimary }]}
@@ -102,6 +108,7 @@ export function AuthField({
         />
         {secureTextEntry && (
           <Pressable
+            style={styles.togglePressable}
             onPress={() => setVisible(!visible)}
             accessibilityRole="button"
             accessibilityLabel={`${visible ? "Hide" : "Show"} ${label.toLowerCase()}`}
@@ -125,7 +132,7 @@ export function AuthField({
 export const authStyles = StyleSheet.create({
   actions: { width: "100%", gap: 8, marginTop: 12 },
   body: { width: "100%", maxWidth: 440, alignSelf: "center", gap: 12 },
-  link: { minHeight: 44, alignItems: "center", justifyContent: "center" },
+  link: { minHeight: 48, alignItems: "center", justifyContent: "center" },
   notice: { padding: 12, borderRadius: 8 },
 });
 
@@ -151,5 +158,11 @@ const styles = StyleSheet.create({
     paddingHorizontal: 12,
   },
   input: { flex: 1, minHeight: 48, paddingVertical: 10, fontSize: 16 },
-  toggle: { minWidth: 44, textAlign: "center", paddingVertical: 8 },
+  togglePressable: {
+    minWidth: 48,
+    minHeight: 48,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  toggle: { textAlign: "center" },
 });

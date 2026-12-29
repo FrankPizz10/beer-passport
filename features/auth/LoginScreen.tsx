@@ -1,5 +1,5 @@
-import React, { useContext, useEffect, useState } from "react";
-import { Modal, StyleSheet, View } from "react-native";
+import React, { useContext, useEffect, useRef, useState } from "react";
+import { Modal, StyleSheet, TextInput, View } from "react-native";
 import { auth } from "../../auth/firebase";
 import {
   signInWithEmailAndPassword,
@@ -33,6 +33,7 @@ const LoginScreen = (props: LoginProps) => {
   const [busyMethod, setBusyMethod] = useState<BusyMethod | null>(null);
   const [notice, setNotice] = useState("");
   const [appleAvailable, setAppleAvailable] = useState(false);
+  const passwordInputRef = useRef<React.ElementRef<typeof TextInput>>(null);
   const navigation = useNavigation<(typeof props)["navigation"]>();
   const theme = useTheme();
 
@@ -209,6 +210,7 @@ const LoginScreen = (props: LoginProps) => {
           textContentType="emailAddress"
           autoComplete="email"
           returnKeyType="next"
+          onSubmitEditing={() => passwordInputRef.current?.focus()}
         />
         <AuthField
           label="Password"
@@ -219,6 +221,7 @@ const LoginScreen = (props: LoginProps) => {
           autoComplete="current-password"
           returnKeyType="go"
           onSubmitEditing={handleLogin}
+          inputRef={passwordInputRef}
         />
         {notice.length > 0 && (
           <AppText

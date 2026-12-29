@@ -61,6 +61,12 @@ booted-first simulator selector, with fallback only when no explicit
 simulator name was requested. Matching warm launches keep Metro and
 retain the existing native build signature path.
 
+For Heritage UI verification, use the iPhone 17e as the primary compact
+acceptance device. Check standard and maximum accessibility text sizes in
+both Light and Dark appearance, including clipped text, wrapping, overlap,
+truncated labels, horizontal overflow and control reachability. Reuse an
+installed build only when `bp doctor mobile` confirms it is safe to reuse.
+
 ## CI job map (`.github/workflows/ci.yml`)
 
 Runs on pull requests targeting `release/2.0` and on pushes to

@@ -25,7 +25,13 @@ export function ContextualBackButton({
         color={colors.title}
         accessible={false}
       />
-      <AppText variant="bodySmall" weight="semibold" color="title">
+      <AppText
+        variant="bodySmall"
+        weight="semibold"
+        color="title"
+        maxFontSizeMultiplier={1.3}
+      >
+        {/* Navigation chrome stays readable without taking over the content. */}
         {label}
       </AppText>
     </Pressable>

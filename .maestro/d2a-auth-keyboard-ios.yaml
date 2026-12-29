@@ -1,0 +1,18 @@
+# Run after `npm run ios:simulator` with the app signed out.
+appId: com.beerpassport
+---
+- extendedWaitUntil:
+    visible: "Welcome back"
+    timeout: 60000
+- scrollUntilVisible:
+    element:
+      text: "Email address"
+    direction: DOWN
+    timeout: 20000
+- tapOn:
+    text: "Email address"
+    index: 1
+- assertVisible: "Next"
+- tapOn: "Next"
+- assertVisible: "Password"
+- assertVisible: "Go"
