@@ -1,5 +1,5 @@
 import React, { useContext, useEffect, useRef, useState } from "react";
-import { Modal, StyleSheet, TextInput, View } from "react-native";
+import { Modal, Pressable, StyleSheet, TextInput, View } from "react-native";
 import { auth } from "../../auth/firebase";
 import {
   signInWithEmailAndPassword,
@@ -20,7 +20,11 @@ import { analytics } from "../../analytics";
 import { AppText } from "../../components/AppText";
 import { Button } from "../../components/Button";
 import { useTheme } from "../../theme/ThemeProvider";
-import { AuthField, AuthPage, authStyles } from "./AuthForm";
+import { AuthField, authStyles } from "./AuthForm";
+import { ScreenLayout } from "../../components/ScreenLayout";
+import { HomeArtwork } from "../home/HomeArtwork";
+import { LoginArtwork } from "./LoginArtwork";
+import { LoginProviderButton } from "./LoginProviderButton";
 
 type BusyMethod = "email" | SocialProviderId;
 
@@ -186,7 +190,35 @@ const LoginScreen = (props: LoginProps) => {
   const anyBusy = busyMethod !== null;
 
   return (
-    <AuthPage title="Welcome back">
+    <ScreenLayout
+      containerStyle={{ backgroundColor: theme.colors.background }}
+      style={{ backgroundColor: theme.colors.background }}
+      contentContainerStyle={styles.page}
+      keyboardDismissMode="none"
+      testID="login-page"
+    >
+      <View style={styles.heading}>
+        <View
+          style={styles.artRow}
+          accessibilityElementsHidden
+          importantForAccessibility="no-hide-descendants"
+        >
+          <HomeArtwork name="compass" size={40} />
+          <HomeArtwork name="ship" size={100} />
+        </View>
+        <AppText
+          variant="display"
+          color="title"
+          align="center"
+          accessibilityRole="header"
+          style={{ fontFamily: theme.fontFamilies.display }}
+        >
+          Beer Passport
+        </AppText>
+        <AppText color="textSecondary" align="center">
+          Explore new beers and build your personal beer passport.
+        </AppText>
+      </View>
       <View style={authStyles.body}>
         {!serverConnected && (
           <AppText
@@ -203,6 +235,7 @@ const LoginScreen = (props: LoginProps) => {
         )}
         <AuthField
           label="Email address"
+          leading={<LoginArtwork name="mail" />}
           value={email}
           onChangeText={setEmail}
           error={emailError}
@@ -214,6 +247,8 @@ const LoginScreen = (props: LoginProps) => {
         />
         <AuthField
           label="Password"
+          leading={<LoginArtwork name="lock" />}
+          visibilityIcon={<LoginArtwork name="eye" />}
           value={password}
           onChangeText={setPassword}
           secureTextEntry
@@ -237,29 +272,39 @@ const LoginScreen = (props: LoginProps) => {
         )}
         <View style={authStyles.actions}>
           <Button
-            label={busyMethod === "email" ? "Signing in…" : "Sign in"}
+            variant={theme.mode === "dark" ? "earned" : "highlight"}
+            label={busyMethod === "email" ? "Signing in…" : "Log in"}
             accessibilityLabel="Sign in with email and password"
             onPress={handleLogin}
             loading={busyMethod === "email"}
             disabled={anyBusy}
           />
-          <Button
-            variant="ghost"
-            label="Forgot password?"
+          <Pressable
+            accessibilityRole="link"
             accessibilityLabel="Recover password"
-            onPress={() => setForgotPassword(true)}
-          />
-          <View
-            style={[styles.divider, { borderColor: theme.colors.divider }]}
-          />
-          <Button
-            variant="highlight"
-            label={
-              busyMethod === "google.com"
-                ? "Connecting…"
-                : "Continue with Google"
-            }
-            accessibilityLabel="Continue with Google"
+            onPress={() => {
+              setEmailError("");
+              setForgotPassword(true);
+            }}
+            style={styles.link}
+          >
+            <AppText color="accentEarnedLine" weight="semibold">
+              Forgot password?
+            </AppText>
+          </Pressable>
+          <View style={styles.dividerRow}>
+            <View
+              style={[styles.divider, { borderColor: theme.colors.divider }]}
+            />
+            <AppText variant="bodySmall" color="textSecondary">
+              or
+            </AppText>
+            <View
+              style={[styles.divider, { borderColor: theme.colors.divider }]}
+            />
+          </View>
+          <LoginProviderButton
+            provider="google"
             onPress={() => handleProviderSignIn("google.com")}
             disabled={anyBusy || !googleConfigured}
             loading={busyMethod === "google.com"}
@@ -274,29 +319,27 @@ const LoginScreen = (props: LoginProps) => {
             </AppText>
           )}
           {appleAvailable && (
-            <Button
-              variant="highlight"
-              label={
-                busyMethod === "apple.com"
-                  ? "Connecting…"
-                  : "Continue with Apple"
-              }
-              accessibilityLabel="Continue with Apple"
+            <LoginProviderButton
+              provider="apple"
               onPress={() => handleProviderSignIn("apple.com")}
               disabled={anyBusy}
               loading={busyMethod === "apple.com"}
             />
           )}
-          <AppText align="center" color="textSecondary">
-            New to Beer Passport?
-          </AppText>
-          <Button
-            variant="ghost"
-            label="Create an account"
-            accessibilityLabel="Create an account"
-            onPress={handleSignUp}
-            disabled={anyBusy}
-          />
+          <View style={styles.registration}>
+            <AppText color="textSecondary">New here?</AppText>
+            <Pressable
+              accessibilityRole="link"
+              accessibilityLabel="Create an account"
+              onPress={handleSignUp}
+              disabled={anyBusy}
+              style={styles.link}
+            >
+              <AppText color="accentEarnedLine" weight="semibold">
+                Create account
+              </AppText>
+            </Pressable>
+          </View>
         </View>
       </View>
       <Modal
@@ -348,14 +391,42 @@ const LoginScreen = (props: LoginProps) => {
           </View>
         </View>
       </Modal>
-    </AuthPage>
+    </ScreenLayout>
   );
 };
 
 export default LoginScreen;
 
 const styles = StyleSheet.create({
-  divider: { borderTopWidth: StyleSheet.hairlineWidth, marginVertical: 6 },
+  page: {
+    flexGrow: 1,
+    justifyContent: "center",
+    paddingHorizontal: 24,
+    paddingVertical: 24,
+    gap: 20,
+  },
+  heading: {
+    width: "100%",
+    maxWidth: 440,
+    alignSelf: "center",
+    alignItems: "center",
+    gap: 8,
+  },
+  artRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 8,
+  },
+  link: { minHeight: 48, alignItems: "center", justifyContent: "center" },
+  dividerRow: { flexDirection: "row", alignItems: "center", gap: 12 },
+  divider: { flex: 1, borderTopWidth: StyleSheet.hairlineWidth },
+  registration: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 6,
+  },
   scrim: { flex: 1, justifyContent: "center", padding: 24 },
   modalView: {
     width: "100%",

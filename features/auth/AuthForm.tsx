@@ -64,15 +64,20 @@ export function AuthField({
   secureTextEntry,
   keyboardType,
   inputRef,
+  leading,
+  visibilityIcon,
   ...props
 }: TextInputProps & {
   label: string;
   error?: string;
   keyboardType?: KeyboardTypeOptions;
   inputRef?: React.Ref<React.ElementRef<typeof TextInput>>;
+  leading?: ReactNode;
+  visibilityIcon?: ReactNode;
 }) {
   const theme = useTheme();
   const [visible, setVisible] = React.useState(false);
+  const [focused, setFocused] = React.useState(false);
   return (
     <View style={styles.field}>
       <AppText
@@ -88,10 +93,15 @@ export function AuthField({
           styles.inputWrap,
           {
             backgroundColor: theme.colors.surface,
-            borderColor: error ? theme.colors.danger : theme.colors.inputBorder,
+            borderColor: error
+              ? theme.colors.danger
+              : focused
+                ? theme.colors.accentEarnedLine
+                : theme.colors.inputBorder,
           },
         ]}
       >
+        {leading}
         <TextInput
           {...props}
           ref={inputRef}
@@ -105,6 +115,14 @@ export function AuthField({
           autoCorrect={false}
           returnKeyType={props.returnKeyType ?? "next"}
           selectionColor={theme.colors.title}
+          onFocus={(event) => {
+            setFocused(true);
+            props.onFocus?.(event);
+          }}
+          onBlur={(event) => {
+            setFocused(false);
+            props.onBlur?.(event);
+          }}
         />
         {secureTextEntry && (
           <Pressable
@@ -114,9 +132,11 @@ export function AuthField({
             accessibilityLabel={`${visible ? "Hide" : "Show"} ${label.toLowerCase()}`}
             accessibilityState={{ selected: visible }}
           >
-            <AppText color="title" style={styles.toggle}>
-              {visible ? "Hide" : "Show"}
-            </AppText>
+            {visibilityIcon ?? (
+              <AppText color="title" style={styles.toggle}>
+                {visible ? "Hide" : "Show"}
+              </AppText>
+            )}
           </Pressable>
         )}
       </View>
