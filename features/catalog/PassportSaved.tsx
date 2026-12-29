@@ -1,9 +1,10 @@
-import { Ionicons, MaterialCommunityIcons } from "@expo/vector-icons";
-import { ScrollView, StyleSheet, View } from "react-native";
+import { Ionicons } from "@expo/vector-icons";
+import { Image, ScrollView, StyleSheet, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { AppText } from "../../components/AppText";
 import { Button } from "../../components/Button";
 import { Card } from "../../components/Card";
+import { HomeArtwork } from "../home/HomeArtwork";
 import { useTheme } from "../../theme/ThemeProvider";
 import type { SavedCollectionProgress } from "./useSavedCollectionProgress";
 
@@ -20,19 +21,14 @@ export function PassportSaved({
   onReturn: () => void;
   onViewPassport: () => void;
 }) {
-  const { colors, spacing, fontFamilies } = useTheme();
+  const { colors, spacing, fontFamilies, mode } = useTheme();
 
   return (
     <SafeAreaView
       style={[styles.screen, { backgroundColor: colors.background }]}
     >
       <View style={[styles.header, { paddingHorizontal: spacing.xl }]}>
-        <MaterialCommunityIcons
-          name="hops"
-          size={28}
-          color={colors.accentEarnedLine}
-          accessible={false}
-        />
+        <HomeArtwork name="compass" size={32} />
         <AppText
           variant="title"
           color="title"
@@ -54,56 +50,23 @@ export function PassportSaved({
             accessibilityElementsHidden
             importantForAccessibility="no-hide-descendants"
           >
-            <View style={styles.rays}>
-              {[-25, 0, 25].map((angle) => (
-                <View
-                  key={angle}
-                  style={[
-                    styles.ray,
-                    {
-                      backgroundColor: colors.accentEarnedLine,
-                      transform: [{ rotate: `${angle}deg` }],
-                    },
-                  ]}
-                />
-              ))}
-            </View>
-            <View
-              style={[
-                styles.stamp,
-                {
-                  backgroundColor: colors.surfaceMuted,
-                  borderColor: colors.accentEarnedLine,
-                },
-              ]}
-            >
-              <View
-                style={[
-                  styles.stampBorder,
-                  { borderColor: colors.accentEarnedLine },
-                ]}
-              >
-                <MaterialCommunityIcons
-                  name="hops"
-                  size={65}
-                  color={colors.accentEarnedLine}
-                />
-              </View>
-            </View>
-            <View style={styles.rays}>
-              {[25, 0, -25].map((angle) => (
-                <View
-                  key={angle}
-                  style={[
-                    styles.ray,
-                    {
-                      backgroundColor: colors.accentEarnedLine,
-                      transform: [{ rotate: `${angle}deg` }],
-                    },
-                  ]}
-                />
-              ))}
-            </View>
+            {progress.state === "ready" &&
+            progress.newlyEarned &&
+            progress.badge.earned ? (
+              <Image
+                testID="earned-collection-stamp"
+                source={
+                  mode === "dark"
+                    ? require("../../assets/heritage/passport/stamp-night.png")
+                    : require("../../assets/heritage/passport/stamp-day.png")
+                }
+                resizeMode="contain"
+                accessible={false}
+                style={styles.earnedStamp}
+              />
+            ) : (
+              <HomeArtwork name="tried" size={112} />
+            )}
           </View>
           <View
             accessibilityRole="alert"
@@ -228,6 +191,7 @@ const styles = StyleSheet.create({
   content: { flexGrow: 1, paddingTop: 32, paddingBottom: 20 },
   reward: { alignItems: "center", gap: 26 },
   illustration: { flexDirection: "row", alignItems: "center", gap: 14 },
+  earnedStamp: { width: 112, height: 140 },
   rays: { gap: 13 },
   ray: { width: 22, height: 2, borderRadius: 1 },
   stamp: {

@@ -1,19 +1,21 @@
 import React, { useEffect, useRef, useState } from "react";
 import {
   ActivityIndicator,
-  Image,
   Pressable,
   ScrollView,
   Share,
   StyleSheet,
-  TouchableOpacity,
   View,
-  useWindowDimensions,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { Ionicons, MaterialCommunityIcons } from "@expo/vector-icons";
 import { AppText } from "../../components/AppText";
 import { Button } from "../../components/Button";
+import { Card } from "../../components/Card";
+import { BeerArtwork } from "../../components/BeerArtwork";
+import { HomeArtwork } from "../home/HomeArtwork";
+import { DiscoverArtwork } from "../search/DiscoverArtwork";
+import { BeerDetailArtwork } from "./BeerDetailArtwork";
 import { analytics } from "../../analytics";
 import { isApiErrorKind } from "../../api/errors";
 import type {
@@ -33,9 +35,6 @@ import {
   useSavedCollectionProgress,
   type SavedCollectionProgress,
 } from "./useSavedCollectionProgress";
-
-const lighthouseCoast = require("../../assets/beer-detail/lighthouse-coast-day.png");
-const standardPint = require("../../assets/beer-detail/standard-pint.png");
 
 type BeerAction = "try" | "remove" | "like" | "unlike";
 
@@ -106,7 +105,6 @@ function BeerDetail({ navigation, route }: BeerProps) {
 
   const { routes } = navigation.getState();
   const previous = routes[routes.findIndex(({ key }) => key === route.key) - 1];
-  const canGoBack = navigation.canGoBack();
   const returnLabel = previous
     ? returnLabels[previous.name] || "Go back"
     : "Back to Home";
@@ -212,34 +210,69 @@ function BeerDetail({ navigation, route }: BeerProps) {
   }
 
   const loading = !beer && beerQuery.isPending && !beerQuery.isPaused;
-  const recovery = beerQuery.isError || (!beer && !loading);
+  const recovery = !beer && !loading;
   const connectionProblem =
     beerQuery.isPaused ||
     isApiErrorKind(beerQuery.error, "network") ||
     isApiErrorKind(beerQuery.error, "timeout");
 
+  // A missing badge row can mean zero progress. Keep the catalog membership
+  // visible and show progress only when the server supplied a matching badge.
+  const badgesByCollection = new Map(
+    (collection.progress ?? []).map((badge) => [badge.collection.id, badge]),
+  );
+  const membersById = new Map(
+    collection.memberCollections.map(({ id, name }) => [id, { id, name }]),
+  );
+  for (const badge of badgesByCollection.values()) {
+    if (!membersById.has(badge.collection.id)) {
+      membersById.set(badge.collection.id, badge.collection);
+    }
+  }
+  const orderedCollections = [...membersById.values()].sort(
+    (a, b) =>
+      Number(b.id === route.params.collection_id) -
+        Number(a.id === route.params.collection_id) || a.id - b.id,
+  );
+
   return (
     <SafeAreaView
       style={[styles.safeArea, { backgroundColor: theme.colors.background }]}
     >
-      <View style={styles.navigation}>
-        <TouchableOpacity
+      <View
+        style={[styles.navigation, { borderBottomColor: theme.colors.divider }]}
+      >
+        <Pressable
           onPress={leave}
-          style={styles.backButton}
+          style={styles.iconButton}
           accessibilityRole="button"
           accessibilityLabel={returnLabel}
         >
-          <Ionicons name="chevron-back" size={20} color={theme.colors.title} />
-          <AppText variant="bodySmall" weight="semibold" color="title">
-            {recovery || !canGoBack ? returnLabel : "Back"}
-          </AppText>
-        </TouchableOpacity>
+          <BeerDetailArtwork name="back" size={30} />
+        </Pressable>
+        <HomeArtwork name="compass" size={34} />
+        <AppText
+          variant="title"
+          color="title"
+          style={[styles.wordmark, { fontFamily: theme.fontFamilies.display }]}
+        >
+          Beer Passport
+        </AppText>
+        {beer && (
+          <Pressable
+            onPress={() => void customShare()}
+            style={styles.iconButton}
+            accessibilityRole="button"
+            accessibilityLabel="Share beer"
+          >
+            <BeerDetailArtwork name="share" size={30} />
+          </Pressable>
+        )}
       </View>
       <ScrollView
         contentContainerStyle={[
           styles.content,
           (loading || recovery) && styles.centeredContent,
-          recovery && styles.recoveryContent,
         ]}
       >
         {loading && (
@@ -256,24 +289,16 @@ function BeerDetail({ navigation, route }: BeerProps) {
               color={theme.colors.title}
               accessible={false}
             />
-            <CoastArtwork />
             <AppText
               variant="display"
               color="title"
               align="center"
-              style={[
-                styles.recoveryTitle,
-                { fontFamily: theme.fontFamilies.display },
-              ]}
+              style={{ fontFamily: theme.fontFamilies.display }}
               accessibilityRole="header"
             >
               We couldn’t load this beer
             </AppText>
-            <AppText
-              align="center"
-              color="textSecondary"
-              style={styles.recoveryMessage}
-            >
+            <AppText align="center" color="textSecondary">
               {connectionProblem
                 ? "Check your connection, then try again."
                 : "The beer details are unavailable right now. Please try again."}
@@ -286,158 +311,269 @@ function BeerDetail({ navigation, route }: BeerProps) {
                 onPress={() => void beerQuery.refetch({ cancelRefetch: false })}
                 accessibilityLabel="Retry loading beer"
                 loadingAccessibilityLabel="Retrying beer details"
-                style={styles.primaryAction}
               />
               <Button
                 variant="ghost"
                 label={returnLabel}
                 accessibilityLabel={returnLabel}
                 onPress={leave}
-                style={[
-                  styles.outlineAction,
-                  { borderColor: theme.colors.border },
-                ]}
               />
             </View>
           </View>
         )}
         {!recovery && beer && (
-          <View>
-            <CoastArtwork showPint />
-
-            <View style={styles.details}>
-              <AppText
-                variant="display"
-                color="title"
-                style={[
-                  styles.title,
-                  { fontFamily: theme.fontFamilies.display },
-                ]}
-                accessibilityRole="header"
-              >
-                {beer.name}
-              </AppText>
-
-              {beer.brewery?.name ? (
-                <DetailRow icon="business" label={beer.brewery.name} />
-              ) : null}
-              {beer.style?.style_name ? (
-                <DetailRow icon="beer" label={beer.style.style_name} />
-              ) : null}
-              {beer.abv != null ? (
-                <DetailRow icon="water" label={`${beer.abv}% ABV`} />
-              ) : null}
-              {beer.descript && (
+          <>
+            <Card
+              color="surface"
+              elevation="none"
+              radius="xl"
+              padding="lg"
+              style={[styles.hero, { borderColor: theme.colors.borderMuted }]}
+            >
+              <BeerArtwork size={104} />
+              <View style={styles.heroCopy}>
+                {beer.style?.style_name && (
+                  <View
+                    style={[
+                      styles.chip,
+                      { borderColor: theme.colors.borderMuted },
+                    ]}
+                  >
+                    <AppText variant="bodySmall" color="textSecondary">
+                      {beer.style.style_name}
+                    </AppText>
+                  </View>
+                )}
+                <AppText
+                  variant="display"
+                  color="title"
+                  accessibilityRole="header"
+                  style={{ fontFamily: theme.fontFamilies.display }}
+                >
+                  {beer.name}
+                </AppText>
+                {beer.brewery?.name && (
+                  <AppText color="textSecondary">{beer.brewery.name}</AppText>
+                )}
+              </View>
+            </Card>
+            <View style={styles.info}>
+              {beer.style?.style_name && (
+                <DetailRow
+                  label="Style"
+                  value={beer.style.style_name}
+                  icon="style"
+                />
+              )}
+              {beer.brewery?.name && (
+                <DetailRow
+                  label="Brewery"
+                  value={beer.brewery.name}
+                  icon="brewery"
+                  onPress={() =>
+                    navigation.navigate("Brewery", {
+                      brewery_id: beer.brewery!.id,
+                    })
+                  }
+                />
+              )}
+              {beer.category?.cat_name && (
+                <DetailRow
+                  label="Category"
+                  value={beer.category.cat_name}
+                  icon="category"
+                  onPress={() =>
+                    navigation.navigate("Category", {
+                      cat_id: beer.category!.id,
+                    })
+                  }
+                />
+              )}
+              {beer.abv != null && (
+                <DetailRow label="ABV" value={`${beer.abv}% ABV`} icon="abv" />
+              )}
+            </View>
+            {beer.descript && (
+              <View style={styles.section}>
+                <AppText
+                  variant="title"
+                  color="title"
+                  accessibilityRole="header"
+                >
+                  Description
+                </AppText>
                 <BeerDescription
                   key={beer.descript}
                   description={beer.descript}
                 />
-              )}
-              {collection.names.length > 0 && (
-                <AppText color="textSecondary" style={styles.collections}>
-                  In {collection.names.join(", ")}
-                </AppText>
-              )}
-            </View>
-
-            <View style={styles.actions}>
-              {!statusKnown && (
-                <View
-                  style={styles.statusContainer}
-                  accessibilityLiveRegion="polite"
-                >
-                  <AppText color="textSecondary" align="center">
-                    {userBeerQuery.isError || userBeerQuery.isPaused
-                      ? "Your tried and liked status could not be loaded."
-                      : "Loading your tried and liked status…"}
-                  </AppText>
-                  {(userBeerQuery.isError || userBeerQuery.isPaused) && (
-                    <Button
-                      variant="ghost"
-                      label="Retry status"
-                      loading={userBeerQuery.isFetching}
-                      onPress={() =>
-                        void userBeerQuery.refetch({ cancelRefetch: false })
-                      }
-                      accessibilityLabel="Retry loading tried and liked status"
-                    />
-                  )}
-                </View>
-              )}
-              <Button
-                variant="highlight"
-                label={tried ? "Tried" : "Mark tried"}
-                onPress={() => void submit(tried ? "remove" : "try")}
-                disabled={mutationsDisabled}
-                loading={writePending || !!pendingStatus}
-                loadingAccessibilityLabel="Updating your Passport"
-                accessibilityLabel={
-                  tried ? "Remove beer from tried list" : "Mark beer as tried"
-                }
-                style={[
-                  styles.primaryAction,
-                  mutationsDisabled &&
-                    !writePending &&
-                    !pendingStatus &&
-                    styles.unavailableAction,
-                ]}
-              />
-              <View style={styles.secondaryActions}>
-                <TouchableOpacity
-                  style={[
-                    styles.outlineAction,
-                    styles.likeAction,
-                    { borderColor: theme.colors.border },
-                    mutationsDisabled && styles.unavailableAction,
-                  ]}
-                  onPress={() => void submit(liked ? "unlike" : "like")}
-                  disabled={mutationsDisabled}
-                  accessibilityRole="button"
-                  accessibilityState={{
-                    disabled: mutationsDisabled,
-                    selected: liked,
-                  }}
-                  accessibilityLabel={liked ? "Unlike beer" : "Like beer"}
-                >
-                  <Ionicons
-                    name={liked ? "heart" : "heart-outline"}
-                    size={22}
-                    color={theme.colors.title}
-                    accessible={false}
-                  />
-                  <AppText weight="semibold">
-                    {liked ? "Unlike" : "Like"}
-                  </AppText>
-                </TouchableOpacity>
-                <TouchableOpacity
-                  style={[
-                    styles.outlineAction,
-                    styles.shareAction,
-                    { borderColor: theme.colors.border },
-                  ]}
-                  onPress={() => void customShare()}
-                  accessibilityRole="button"
-                  accessibilityLabel="Share beer"
-                >
-                  <Ionicons
-                    name="share-outline"
-                    size={22}
-                    color={theme.colors.title}
-                    accessible={false}
-                  />
-                </TouchableOpacity>
               </View>
-              {failedAction && (
-                <View accessibilityRole="alert">
-                  <AppText color="danger">
-                    {mutationFailures[failedAction]}
-                  </AppText>
-                </View>
-              )}
-            </View>
-          </View>
+            )}
+            {orderedCollections.length > 0 && (
+              <View style={styles.section}>
+                <AppText
+                  variant="title"
+                  color="title"
+                  accessibilityRole="header"
+                >
+                  Collections
+                </AppText>
+                {orderedCollections.map((member) => {
+                  const badge = badgesByCollection.get(member.id);
+                  return (
+                    <Pressable
+                      key={member.id}
+                      accessibilityRole="button"
+                      accessibilityLabel={`View collection ${member.name}`}
+                      onPress={() =>
+                        navigation.navigate("Collection", {
+                          collection_id: member.id,
+                        })
+                      }
+                      style={[
+                        styles.progressCard,
+                        {
+                          backgroundColor: theme.colors.surface,
+                          borderColor: theme.colors.borderMuted,
+                        },
+                      ]}
+                    >
+                      <AppText weight="semibold" color="title">
+                        {member.name}
+                      </AppText>
+                      {badge && (
+                        <>
+                          <View
+                            style={[
+                              styles.track,
+                              { backgroundColor: theme.colors.surfaceMuted },
+                            ]}
+                          >
+                            <View
+                              style={[
+                                styles.fill,
+                                {
+                                  backgroundColor:
+                                    theme.colors.accentEarnedLine,
+                                  width: `${Math.min(1, Math.max(0, badge.progress)) * 100}%`,
+                                },
+                              ]}
+                            />
+                          </View>
+                          <AppText variant="bodySmall" color="textSecondary">
+                            {badge.earned
+                              ? "Completed"
+                              : `${Math.min(99, Math.round(Math.max(0, badge.progress) * 100))}% complete`}
+                          </AppText>
+                        </>
+                      )}
+                    </Pressable>
+                  );
+                })}
+              </View>
+            )}
+            {collection.progressUnavailable && (
+              <View
+                style={styles.statusContainer}
+                accessibilityLiveRegion="polite"
+              >
+                <AppText color="textSecondary">
+                  Collection progress is temporarily unavailable.
+                </AppText>
+                <Button
+                  variant="ghost"
+                  label="Retry progress"
+                  accessibilityLabel="Retry collection progress"
+                  onPress={collection.retryProgress}
+                />
+              </View>
+            )}
+            {!statusKnown && (
+              <View
+                style={styles.statusContainer}
+                accessibilityLiveRegion="polite"
+              >
+                <AppText color="textSecondary" align="center">
+                  {userBeerQuery.isError || userBeerQuery.isPaused
+                    ? "Your tried and liked status could not be loaded."
+                    : "Loading your tried and liked status…"}
+                </AppText>
+                {(userBeerQuery.isError || userBeerQuery.isPaused) && (
+                  <Button
+                    variant="ghost"
+                    label="Retry status"
+                    loading={userBeerQuery.isFetching}
+                    onPress={() =>
+                      void userBeerQuery.refetch({ cancelRefetch: false })
+                    }
+                    accessibilityLabel="Retry loading tried and liked status"
+                  />
+                )}
+              </View>
+            )}
+            {failedAction && (
+              <View accessibilityRole="alert" style={styles.statusContainer}>
+                <AppText color="danger">
+                  {mutationFailures[failedAction]}
+                </AppText>
+                <Button
+                  variant="ghost"
+                  label="Retry action"
+                  accessibilityLabel="Retry beer action"
+                  disabled={mutationsDisabled}
+                  onPress={() => void submit(failedAction)}
+                />
+              </View>
+            )}
+          </>
         )}
       </ScrollView>
+      {!recovery && beer && (
+        <View
+          style={[
+            styles.actions,
+            {
+              backgroundColor: theme.colors.surface,
+              borderTopColor: theme.colors.divider,
+            },
+          ]}
+        >
+          <Button
+            variant="highlight"
+            style={
+              tried
+                ? { borderWidth: 1, borderColor: theme.colors.accentEarnedLine }
+                : undefined
+            }
+            label={tried ? "Tried" : "Mark as tried"}
+            onPress={() => void submit(tried ? "remove" : "try")}
+            disabled={mutationsDisabled}
+            loading={writePending || !!pendingStatus}
+            loadingAccessibilityLabel="Updating your Passport"
+            accessibilityLabel={
+              tried ? "Remove beer from tried list" : "Mark beer as tried"
+            }
+          />
+          {tried && (
+            <View pointerEvents="none" style={styles.triedIcon}>
+              <BeerDetailArtwork name="tried" size={28} />
+            </View>
+          )}
+          <Pressable
+            style={[styles.likeAction, { borderColor: theme.colors.border }]}
+            onPress={() => void submit(liked ? "unlike" : "like")}
+            disabled={mutationsDisabled}
+            accessibilityRole="button"
+            accessibilityState={{
+              disabled: mutationsDisabled,
+              selected: liked,
+            }}
+            accessibilityLabel={liked ? "Unlike beer" : "Like beer"}
+          >
+            <HomeArtwork name="likes" size={28} />
+            <AppText weight="semibold">{liked ? "Unlike" : "Like"}</AppText>
+          </Pressable>
+        </View>
+      )}
     </SafeAreaView>
   );
 }
@@ -484,81 +620,62 @@ function BeerDescription({ description }: { description: string }) {
   );
 }
 
-function CoastArtwork({ showPint = false }: { showPint?: boolean }) {
-  const theme = useTheme();
-  const { width } = useWindowDimensions();
-  const height = Math.min((width - 40) * 0.48, 200);
-  return (
-    <View
-      style={[styles.artwork, { height: showPint ? height : height * 0.52 }]}
-      accessibilityElementsHidden
-      importantForAccessibility="no-hide-descendants"
-    >
-      <View
-        style={[
-          styles.coastFrame,
-          showPint
-            ? { height: height * 0.55, bottom: height * 0.13 }
-            : styles.recoveryCoast,
-          theme.mode === "dark" && styles.nightArtwork,
-        ]}
-      >
-        <Image
-          source={lighthouseCoast}
-          resizeMode="cover"
-          style={[styles.coast, !showPint && styles.recoveryCoastImage]}
-        />
-      </View>
-      {showPint && (
-        <View
-          style={[
-            styles.pintFrame,
-            { width: height * 0.49, height: height * 0.86 },
-            theme.mode === "dark" && styles.nightArtwork,
-          ]}
-        >
-          <Image
-            source={standardPint}
-            resizeMode="contain"
-            style={styles.pint}
-          />
-        </View>
-      )}
-    </View>
-  );
-}
-
 function DetailRow({
-  icon,
   label,
+  value,
+  icon,
+  onPress,
 }: {
-  icon: "business" | "beer" | "water";
   label: string;
+  value: string;
+  icon: "style" | "brewery" | "category" | "abv";
+  onPress?: () => void;
 }) {
-  const theme = useTheme();
-  return (
-    <View
-      style={[styles.detailRow, { borderBottomColor: theme.colors.divider }]}
-    >
-      {icon === "beer" ? (
-        <MaterialCommunityIcons
-          name="hops"
+  const { colors } = useTheme();
+  const content = (
+    <>
+      {icon === "brewery" ? (
+        <DiscoverArtwork name="brewery" size={32} />
+      ) : icon === "abv" ? (
+        <Ionicons
+          name="water-outline"
+          size={24}
+          color={colors.title}
           accessible={false}
-          size={20}
-          color={theme.colors.title}
         />
       ) : (
+        <BeerDetailArtwork name={icon} size={32} />
+      )}
+      <View style={styles.rowCopy}>
+        <AppText variant="bodySmall" color="textSecondary">
+          {label}
+        </AppText>
+        <AppText color="title" weight="semibold">
+          {value}
+        </AppText>
+      </View>
+      {onPress && (
         <Ionicons
-          name={icon === "business" ? "business-outline" : "water-outline"}
+          name="chevron-forward"
+          size={18}
+          color={colors.textSecondary}
           accessible={false}
-          size={20}
-          color={theme.colors.title}
         />
       )}
-      <AppText variant="bodySmall" weight="semibold" style={styles.detailText}>
-        {label}
-      </AppText>
-    </View>
+    </>
+  );
+  const style = [styles.detailRow, { borderBottomColor: colors.divider }];
+  return onPress ? (
+    <Pressable
+      style={style}
+      onPress={onPress}
+      accessibilityRole="button"
+      accessibilityLabel={`View ${label}: ${value}`}
+    >
+      {content}
+    </Pressable>
+  ) : (
+    <View style={style}>{content}</View>
   );
 }
 
@@ -566,52 +683,44 @@ export default BeerScreen;
 
 const styles = StyleSheet.create({
   safeArea: { flex: 1 },
-  content: { paddingBottom: 24 },
-  centeredContent: { flexGrow: 1, justifyContent: "center" },
-  recoveryContent: { paddingBottom: 80 },
-  navigation: { paddingHorizontal: 16 },
-  backButton: {
-    alignSelf: "flex-start",
-    minHeight: 48,
+  navigation: {
+    minHeight: 56,
+    paddingHorizontal: 16,
     flexDirection: "row",
     alignItems: "center",
-    gap: 4,
-  },
-  artwork: { marginHorizontal: 20, alignSelf: "stretch" },
-  coastFrame: {
-    position: "absolute",
-    left: 0,
-    right: 0,
-    borderRadius: 16,
-    overflow: "hidden",
-  },
-  coast: { width: "100%", height: "100%" },
-  recoveryCoast: { top: 0, bottom: 0, left: "8%", right: "8%" },
-  recoveryCoastImage: { position: "absolute", right: 0, width: "148%" },
-  nightArtwork: { opacity: 0.88 },
-  pintFrame: {
-    alignSelf: "center",
-    justifyContent: "center",
-    alignItems: "center",
-    overflow: "hidden",
-    borderRadius: 24,
-    marginRight: "12%",
-  },
-  pint: { width: "300%", height: "100%" },
-  details: { paddingHorizontal: 20, paddingTop: 8 },
-  title: {
-    marginBottom: 12,
-  },
-  detailRow: {
-    minHeight: 40,
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 14,
-    paddingVertical: 7,
+    gap: 8,
     borderBottomWidth: StyleSheet.hairlineWidth,
   },
-  detailText: { flex: 1 },
-  description: { marginTop: 12 },
+  iconButton: {
+    width: 48,
+    height: 48,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  wordmark: { flex: 1 },
+  content: { padding: 20, gap: 20 },
+  centeredContent: { flexGrow: 1, justifyContent: "center" },
+  hero: { flexDirection: "row", alignItems: "center", gap: 16, borderWidth: 1 },
+  heroCopy: { flex: 1, gap: 5 },
+  chip: {
+    alignSelf: "flex-start",
+    borderWidth: 1,
+    borderRadius: 12,
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+  },
+  info: { gap: 0 },
+  detailRow: {
+    minHeight: 56,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 12,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    paddingVertical: 6,
+  },
+  rowCopy: { flex: 1 },
+  section: { gap: 8 },
+  description: { marginTop: 4 },
   descriptionMeasurement: {
     position: "absolute",
     left: 0,
@@ -623,27 +732,26 @@ const styles = StyleSheet.create({
     minHeight: 48,
     justifyContent: "center",
   },
-  collections: { marginTop: 8 },
   statusContainer: { alignItems: "center", gap: 8 },
-  actions: { gap: 12, paddingHorizontal: 20, paddingTop: 20 },
-  primaryAction: { minHeight: 56, borderRadius: 14 },
-  outlineAction: { minHeight: 52, borderRadius: 14, borderWidth: 1 },
-  secondaryActions: { flexDirection: "row", gap: 10 },
+  progressCard: { borderWidth: 1, borderRadius: 14, padding: 14, gap: 8 },
+  track: { height: 8, borderRadius: 4, overflow: "hidden" },
+  fill: { height: "100%", borderRadius: 4 },
+  actions: {
+    paddingHorizontal: 20,
+    paddingVertical: 12,
+    gap: 8,
+    borderTopWidth: StyleSheet.hairlineWidth,
+  },
   likeAction: {
-    flex: 1,
+    minHeight: 48,
+    borderWidth: 1,
+    borderRadius: 14,
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "center",
     gap: 8,
-    paddingVertical: 10,
-    paddingHorizontal: 12,
   },
-  shareAction: { width: 68, alignItems: "center", justifyContent: "center" },
-  unavailableAction: { opacity: 0.55 },
+  triedIcon: { position: "absolute", left: 36, top: 24 },
   recovery: { alignItems: "center", paddingHorizontal: 20, gap: 12 },
-  recoveryTitle: {
-    maxWidth: 330,
-  },
-  recoveryMessage: { maxWidth: 280 },
   recoveryActions: { alignSelf: "stretch", gap: 12, marginTop: 24 },
 });

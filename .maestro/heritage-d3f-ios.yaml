@@ -1,0 +1,40 @@
+appId: com.beerpassport
+---
+- openLink:
+    link: "beerpassport://categories/1"
+- tapOn:
+    text: "Open"
+    optional: true
+- extendedWaitUntil:
+    visible: "Local Demo Category"
+    timeout: 60000
+- tapOn: "Open Local Demo IPA"
+- extendedWaitUntil:
+    visible: "Local Demo IPA"
+    timeout: 30000
+- assertVisible: "Share beer"
+- assertVisible: "Like beer|Unlike beer"
+- runFlow:
+    when:
+      visible: "Like beer"
+    commands:
+      - tapOn: "Like beer"
+      - extendedWaitUntil:
+          visible: "Unlike beer"
+          timeout: 30000
+      - tapOn: "Unlike beer"
+      - extendedWaitUntil:
+          visible: "Like beer"
+          timeout: 30000
+- runFlow:
+    when:
+      visible: "Unlike beer"
+    commands:
+      - tapOn: "Unlike beer"
+      - extendedWaitUntil:
+          visible: "Like beer"
+          timeout: 30000
+      - tapOn: "Like beer"
+      - extendedWaitUntil:
+          visible: "Unlike beer"
+          timeout: 30000

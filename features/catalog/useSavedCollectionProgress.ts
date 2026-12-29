@@ -62,14 +62,11 @@ export function useSavedCollectionProgress(beerId: number, hasBeer: boolean) {
     memberships.data?.map(({ collection_id }) => collection_id),
   );
   const collections = useCollections(ids.size > 0);
-  const names = [
-    ...new Set(
-      (collections.data ?? [])
-        .filter(({ id }) => ids.has(id))
-        .sort((a, b) => a.id - b.id)
-        .map(({ name }) => name),
-    ),
-  ];
+  // Memberships come from the catalog links, independently of badge progress.
+  const memberCollections = (collections.data ?? [])
+    .filter(({ id }) => ids.has(id))
+    .sort((a, b) => a.id - b.id);
+  const names = [...new Set(memberCollections.map(({ name }) => name))];
 
   const badgeOptions = userBadgeQueryOptions(uid ?? SIGNED_OUT_UID);
   const badges = useQuery({
@@ -141,5 +138,26 @@ export function useSavedCollectionProgress(beerId: number, hasBeer: boolean) {
     }
   };
 
-  return { names, shouldRefresh, refresh };
+  // Progress is displayed only from a successful server response for a known membership.
+  const progress =
+    memberships.isSuccess && badges.isSuccess && !badges.isPaused
+      ? badges.data.filter(({ collection }) => ids.has(collection.id))
+      : undefined;
+
+  const progressUnavailable =
+    memberships.isError || (ids.size > 0 && badges.isError);
+  const retryProgress = () => {
+    if (memberships.isError) void memberships.refetch({ cancelRefetch: false });
+    else if (badges.isError) void badges.refetch({ cancelRefetch: false });
+  };
+
+  return {
+    names,
+    memberCollections,
+    progress,
+    progressUnavailable,
+    retryProgress,
+    shouldRefresh,
+    refresh,
+  };
 }
