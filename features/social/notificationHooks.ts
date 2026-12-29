@@ -9,6 +9,7 @@ const unreadSchema = z.object({
 });
 
 export const notificationKeys = {
+  list: (uid: string) => ["user", uid, "notifications", "list"] as const,
   unread: (uid: string) => ["user", uid, "notifications", "unread"] as const,
 };
 

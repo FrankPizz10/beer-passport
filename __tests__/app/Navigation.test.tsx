@@ -36,6 +36,10 @@ let mockCurrentUid: string | null = "alice";
 let mockDeletionListener: ((state: DeletionState) => void) | undefined;
 const mockStartDeletion = jest.fn<(uid: string) => Promise<void>>();
 
+jest.mock("../../features/social/notificationHooks", () => ({
+  useUnreadNotifications: () => ({ data: { unViewedCount: 0 } }),
+}));
+
 jest.mock("../../auth/firebase", () => ({
   getAuthInstance: () => ({
     currentUser: mockCurrentUid ? { uid: mockCurrentUid } : null,
@@ -327,7 +331,7 @@ it("shows four tabs after authentication and keeps details within the selected t
   const screen = await render(tree("alice"));
   await fireEvent.press(screen.getByLabelText("Login enter app"));
   await waitFor(() => expect(ref.getCurrentRoute()?.name).toBe("Home"));
-  for (const label of ["Home", "Discover", "Activity", "Passport"])
+  for (const label of ["Home", "Discover", "Updates", "Passport"])
     expect(screen.getByLabelText(label)).toBeTruthy();
   expect(
     screen
@@ -337,7 +341,7 @@ it("shows four tabs after authentication and keeps details within the selected t
   await fireEvent.press(screen.getByLabelText("Discover"));
   await fireEvent.press(screen.getByLabelText("SearchBeers open beer"));
   await waitFor(() => expect(ref.getCurrentRoute()?.name).toBe("Beer"));
-  expect(screen.getByLabelText("Activity")).toBeTruthy();
+  expect(screen.getByLabelText("Updates")).toBeTruthy();
   await fireEvent.press(screen.getByLabelText("Beer back"));
   await waitFor(() => expect(ref.getCurrentRoute()?.name).toBe("SearchBeers"));
 });
@@ -345,7 +349,7 @@ it("shows four tabs after authentication and keeps details within the selected t
 it("opens Notifications from Home even when Activity was left in Friends", async () => {
   const screen = await render(tree("alice"));
   await fireEvent.press(screen.getByLabelText("Login enter app"));
-  await fireEvent.press(screen.getByLabelText("Activity"));
+  await fireEvent.press(screen.getByLabelText("Updates"));
   await fireEvent.press(screen.getByLabelText("Notifications open friends"));
   await fireEvent.press(screen.getByLabelText("Home"));
   await fireEvent.press(screen.getByLabelText("Home open notifications"));
@@ -364,7 +368,7 @@ it("preserves separate tab histories and returns only the reselected tab to its 
   await fireEvent.changeText(screen.getByLabelText("Discover search"), "lager");
   await fireEvent.press(screen.getByLabelText("SearchBeers open beer"));
   await waitFor(() => expect(ref.getCurrentRoute()?.name).toBe("Beer"));
-  await fireEvent.press(screen.getByLabelText("Activity"));
+  await fireEvent.press(screen.getByLabelText("Updates"));
   expect(ref.getCurrentRoute()?.name).toBe("Notifications");
   await fireEvent.press(screen.getByLabelText("Notifications open friends"));
   await fireEvent.press(screen.getByLabelText("Friends open search users"));
@@ -375,7 +379,7 @@ it("preserves separate tab histories and returns only the reselected tab to its 
   expect(ref.getCurrentRoute()?.name).toBe("Collection");
   await fireEvent.press(screen.getByLabelText("Home"));
   await waitFor(() => expect(ref.getCurrentRoute()?.name).toBe("Home"));
-  await fireEvent.press(screen.getByLabelText("Activity"));
+  await fireEvent.press(screen.getByLabelText("Updates"));
   expect(ref.getCurrentRoute()?.name).toBe("SearchUsers");
   const goBack = screen.getByLabelText("Go back");
   expect(StyleSheet.flatten(goBack.props.style)).toMatchObject({

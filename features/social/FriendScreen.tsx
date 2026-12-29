@@ -22,7 +22,7 @@ export default function FriendScreen(props: FriendsProps) {
   const previous = routes[currentIndex - 1]?.name;
   const backLabel =
     previous === "Notifications"
-      ? "Activity"
+      ? "Updates"
       : previous === "Profile"
         ? "Profile"
         : previous === "Home"

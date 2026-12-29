@@ -22,7 +22,7 @@ afterEach(() => {
 });
 
 it.each([
-  ["Notifications", "Activity"],
+  ["Notifications", "Updates"],
   ["Profile", "Profile"],
   ["Home", "Home"],
   ["SearchUsers", "Back"],
