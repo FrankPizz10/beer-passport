@@ -29,6 +29,6 @@ The existing authenticated mutations and save confirmation remain in use. Collec
 
 The iPhone 18 Pro Max synthetic Alex session passed Day and Night navigation and reversible like interactions. The cached native build was reused. The existing D3e session was replaced with owner approval.
 
-Simulator and in-flow screenshot captures showed the splash screen. The selected Xcode Simulator app bundle could not be opened. Visual acceptance remains pending. Dedicated iPhone 17e and Android acceptance remain deferred.
+Initial simulator and in-flow screenshot captures showed the splash screen. A later Maestro capture and primary-display simctl captures showed Beer Detail in both appearances, consistent with the accessibility hierarchy; the cause of the earlier captures remains unconfirmed. The Night capture must be taken after the appearance transition settles. In Night, the Tried action shares its background color with the action panel. The selected Xcode installation has no Simulator app bundle, although CoreSimulator and Maestro work. Dedicated iPhone 17e and Android acceptance remain deferred.
 
 The local mobile check passed lint, formatting, TypeScript, all scripted suites and 236 Jest tests across 39 suites. An initial check stopped on three unused declarations, which were removed before the successful run.
