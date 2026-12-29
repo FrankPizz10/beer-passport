@@ -73,7 +73,7 @@ export function AuthField({
   keyboardType?: KeyboardTypeOptions;
   inputRef?: React.Ref<React.ElementRef<typeof TextInput>>;
   leading?: ReactNode;
-  visibilityIcon?: ReactNode;
+  visibilityIcon?: (visible: boolean) => ReactNode;
 }) {
   const theme = useTheme();
   const [visible, setVisible] = React.useState(false);
@@ -132,7 +132,9 @@ export function AuthField({
             accessibilityLabel={`${visible ? "Hide" : "Show"} ${label.toLowerCase()}`}
             accessibilityState={{ selected: visible }}
           >
-            {visibilityIcon ?? (
+            {visibilityIcon ? (
+              visibilityIcon(visible)
+            ) : (
               <AppText color="title" style={styles.toggle}>
                 {visible ? "Hide" : "Show"}
               </AppText>

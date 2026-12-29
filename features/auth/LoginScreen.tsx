@@ -23,7 +23,7 @@ import { useTheme } from "../../theme/ThemeProvider";
 import { AuthField, authStyles } from "./AuthForm";
 import { ScreenLayout } from "../../components/ScreenLayout";
 import { HomeArtwork } from "../home/HomeArtwork";
-import { LoginArtwork } from "./LoginArtwork";
+import { LoginArtwork, PasswordVisibilityArtwork } from "./LoginArtwork";
 import { LoginProviderButton } from "./LoginProviderButton";
 
 type BusyMethod = "email" | SocialProviderId;
@@ -248,7 +248,9 @@ const LoginScreen = (props: LoginProps) => {
         <AuthField
           label="Password"
           leading={<LoginArtwork name="lock" />}
-          visibilityIcon={<LoginArtwork name="eye" />}
+          visibilityIcon={(visible) => (
+            <PasswordVisibilityArtwork visible={visible} />
+          )}
           value={password}
           onChangeText={setPassword}
           secureTextEntry

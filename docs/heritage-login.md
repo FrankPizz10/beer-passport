@@ -14,3 +14,9 @@ The [approved handoff](https://drive.google.com/file/d/18FkZQLhEgrVjjiemKg52sBEE
 Provider controls use the official native Google button icon and Apple authentication button when their optional modules are available. Authentication, linking and cancellation remain in the existing provider flow. Registration and recovery retain their existing behavior.
 
 Focused render and interaction tests cover both appearances, password visibility, recovery, registration and provider states. Native acceptance requires a normal-auth simulator session. The existing synthetic-auth session automatically signs in and gates the login screen, so it cannot establish visual acceptance of Login. Dedicated iPhone 17e and Android native checks remain deferred. Provider sheets require configured native accounts.
+
+## Acceptance follow-up
+
+The original full `bp check mobile` retry passed all suites, including 233 Jest tests. All five CI jobs on commit `620faff` passed. The follow-up adds a slash to the approved LG-03 eye when the password is visible, with the existing Show/Hide accessibility labels retained. Focused Login tests cover both states.
+
+The normal-auth `bp up mobile` request was rejected with “active mobile session belongs to a different checkout, revision or mode; preserving it”. The existing session uses synthetic authentication and the launcher owns the single Metro port 8081. It was left running. The doctor reported a compatible cached native build, but an isolated normal-auth session and Login screenshots could not be established through the supported launcher. Native layout, keyboard and provider sheets remain unverified. No native rebuilds were performed. iPhone 17e and Android remain deferred.

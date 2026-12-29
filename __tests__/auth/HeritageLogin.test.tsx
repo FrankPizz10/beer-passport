@@ -44,11 +44,26 @@ describe("Heritage Login", () => {
         await screen.findByLabelText("Continue with Apple"),
       ).toBeOnTheScreen();
       const user = userEvent.setup();
+      expect(
+        screen.getByTestId("password-hidden-art", {
+          includeHiddenElements: true,
+        }),
+      ).toBeOnTheScreen();
       await user.press(screen.getByLabelText("Show password"));
+      expect(
+        screen.getByTestId("password-visible-art", {
+          includeHiddenElements: true,
+        }),
+      ).toBeOnTheScreen();
       expect(screen.getByLabelText("Password").props.secureTextEntry).toBe(
         false,
       );
       await user.press(screen.getByLabelText("Hide password"));
+      expect(
+        screen.getByTestId("password-hidden-art", {
+          includeHiddenElements: true,
+        }),
+      ).toBeOnTheScreen();
       expect(screen.getByLabelText("Password").props.secureTextEntry).toBe(
         true,
       );

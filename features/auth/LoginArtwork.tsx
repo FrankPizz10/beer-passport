@@ -1,5 +1,5 @@
 import React from "react";
-import { Image } from "react-native";
+import { Image, View } from "react-native";
 import { useTheme } from "../../theme/ThemeProvider";
 
 const art = {
@@ -26,5 +26,32 @@ export function LoginArtwork({ name }: { name: keyof typeof art }) {
       resizeMode="contain"
       style={{ width: 32, height: 32 }}
     />
+  );
+}
+
+export function PasswordVisibilityArtwork({ visible }: { visible: boolean }) {
+  const theme = useTheme();
+  return (
+    <View
+      testID={visible ? "password-visible-art" : "password-hidden-art"}
+      accessibilityElementsHidden
+      importantForAccessibility="no-hide-descendants"
+    >
+      <LoginArtwork name="eye" />
+      {visible && (
+        <View
+          style={{
+            position: "absolute",
+            top: 15,
+            left: 3,
+            width: 26,
+            height: 2,
+            borderRadius: theme.radii.sm,
+            backgroundColor: theme.colors.title,
+            transform: [{ rotate: "-45deg" }],
+          }}
+        />
+      )}
+    </View>
   );
 }
