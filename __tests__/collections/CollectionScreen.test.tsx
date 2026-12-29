@@ -13,6 +13,7 @@ const mockCollection = {
     difficulty: 2,
   },
   isPending: false,
+  isPaused: false,
   isError: false,
   refetch: jest.fn(),
 };
@@ -33,6 +34,7 @@ const mockBeers = {
       }[]
     | undefined,
   isPending: false,
+  isPaused: false,
   isError: false,
   refetch: jest.fn(),
 };
@@ -53,6 +55,7 @@ const mockBadges = {
       }[]
     | undefined,
   isPending: false,
+  isPaused: false,
   isError: false,
   refetch: jest.fn(),
 };
@@ -116,6 +119,7 @@ beforeEach(() => {
     },
   ];
   mockBeers.isPending = false;
+  mockBeers.isPaused = false;
   mockBeers.isError = false;
   mockBadges.data = [
     {
@@ -126,19 +130,26 @@ beforeEach(() => {
     },
   ];
   mockBadges.isPending = false;
+  mockBadges.isPaused = false;
   mockBadges.isError = false;
   mockTriedQuery.isSuccess = true;
 });
 
 it("opens a collection beer with its collection_id and marks server-tried beers", async () => {
   await render(<CollectionScreen {...props} />);
-  fireEvent.press(screen.getByLabelText("View Harbor Ale, tried"));
+  await fireEvent.press(screen.getByLabelText("View Harbor Ale, tried"));
 
   expect(screen.getByLabelText("Collection progress 0%")).toBeTruthy();
   expect(mockNavigate).toHaveBeenCalledWith("Beer", {
     beer_id: 17,
     collection_id: 4,
   });
+});
+
+it("uses an origin-neutral accessible back control", async () => {
+  await render(<CollectionScreen {...props} />);
+  await fireEvent.press(screen.getByRole("button", { name: "Back" }));
+  expect(props.navigation.goBack).toHaveBeenCalled();
 });
 
 it("updates the displayed state when refreshed server progress changes", async () => {
@@ -186,7 +197,7 @@ it("does not show a tried mark or open a missing catalog membership", async () =
 
   expect(screen.getByLabelText("Beer 99 details unavailable")).toBeTruthy();
   expect(screen.queryByText("Tried")).toBeNull();
-  fireEvent.press(screen.getByLabelText("Beer 99 details unavailable"));
+  await fireEvent.press(screen.getByLabelText("Beer 99 details unavailable"));
   expect(mockNavigate).not.toHaveBeenCalled();
 
   mockBeers.data = [
@@ -200,4 +211,51 @@ it("does not show a tried mark or open a missing catalog membership", async () =
   mockTriedQuery.isSuccess = false;
   await view.rerender(<CollectionScreen {...props} />);
   expect(screen.queryByText("Tried")).toBeNull();
+});
+
+it("shows retry for collection progress while offline", async () => {
+  mockBadges.isPaused = true;
+  mockBadges.data = undefined;
+  await render(<CollectionScreen {...props} />);
+
+  expect(
+    screen.getByText(
+      "Your progress is waiting for a connection. The beer list is still available.",
+    ),
+  ).toBeTruthy();
+  await fireEvent.press(
+    screen.getByLabelText("Retry loading collection progress"),
+  );
+  expect(mockBadges.refetch).toHaveBeenCalledTimes(1);
+});
+
+it("shows retry for collection beers while offline", async () => {
+  mockBeers.isPaused = true;
+  mockBeers.data = undefined;
+  mockBeers.isPending = true;
+  await render(<CollectionScreen {...props} />);
+  expect(
+    screen.getByText(
+      "The beers in this collection are waiting for a connection.",
+    ),
+  ).toBeTruthy();
+  await fireEvent.press(
+    screen.getByLabelText("Retry loading beers in this collection"),
+  );
+  expect(mockBeers.refetch).toHaveBeenCalledTimes(1);
+});
+
+it("allows long collection beer names to wrap without truncation", async () => {
+  const name = "A Very Long Harbor Brewery Anniversary Imperial Stout";
+  mockBeers.data = [
+    {
+      id: 11,
+      collection_id: 4,
+      beer_id: 21,
+      beer: { id: 21, name },
+    },
+  ];
+  await render(<CollectionScreen {...props} />);
+
+  expect(screen.getByText(name).props.numberOfLines).toBeUndefined();
 });

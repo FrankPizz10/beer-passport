@@ -29,9 +29,8 @@ export function ContextualBackButton({
         variant="bodySmall"
         weight="semibold"
         color="title"
-        maxFontSizeMultiplier={1.3}
+        style={styles.label}
       >
-        {/* Navigation chrome stays readable without taking over the content. */}
         {label}
       </AppText>
     </Pressable>
@@ -46,4 +45,5 @@ const styles = StyleSheet.create({
     alignItems: "center",
     gap: 4,
   },
+  label: { flexShrink: 1 },
 });

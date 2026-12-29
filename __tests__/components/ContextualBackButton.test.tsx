@@ -6,7 +6,7 @@ import { ContextualBackButton } from "../../components/ContextualBackButton";
 jest.mock("@expo/vector-icons", () => ({ Ionicons: () => null }));
 
 describe("ContextualBackButton", () => {
-  it("caps navigation chrome while retaining its accessible button label", async () => {
+  it("lets navigation labels wrap at large text sizes", async () => {
     const rendered = await render(
       <ContextualBackButton label="Back to Discover" onPress={jest.fn()} />,
     );
@@ -16,6 +16,9 @@ describe("ContextualBackButton", () => {
     ).toBeTruthy();
     expect(
       rendered.getByText("Back to Discover").props.maxFontSizeMultiplier,
-    ).toBe(1.3);
+    ).toBeUndefined();
+    expect(rendered.getByText("Back to Discover").props.style).toEqual(
+      expect.arrayContaining([expect.objectContaining({ flexShrink: 1 })]),
+    );
   });
 });

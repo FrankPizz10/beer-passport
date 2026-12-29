@@ -31,7 +31,9 @@ const YourBeersScreen = (props: YourBeersProps) => {
   const selectedQuery = selection === "tried" ? triedQuery : likedQuery;
   const isLoading =
     profile.status === "loading" ||
-    (profile.status === "loaded" && selectedQuery.isPending);
+    (profile.status === "loaded" &&
+      selectedQuery.isPending &&
+      !selectedQuery.isPaused);
 
   const openBeer = (beerId: number) =>
     navigation.navigate("Beer", { beer_id: beerId });
@@ -107,7 +109,8 @@ const YourBeersScreen = (props: YourBeersProps) => {
               style={styles.retryButton}
             />
           </Card>
-        ) : selectedQuery.isError ? (
+        ) : selectedQuery.isError ||
+          (selectedQuery.isPaused && !selectedQuery.data) ? (
           <Card color="surfaceMuted" elevation="none" radius="lg" padding="xxl">
             <AppText
               variant="body"
@@ -243,6 +246,7 @@ function SegmentButton({
         variant="bodySmall"
         color={selected ? "highlightText" : "textSecondary"}
         weight="semibold"
+        style={styles.segmentLabel}
       >
         {count === undefined ? label : label + " · " + count}
       </AppText>
@@ -283,15 +287,10 @@ function PassportBeerRow({
           </AppText>
         </View>
         <View style={styles.beerCopy}>
-          <AppText
-            variant="body"
-            color="title"
-            weight="semibold"
-            numberOfLines={2}
-          >
+          <AppText variant="body" color="title" weight="semibold">
             {beer.name}
           </AppText>
-          <AppText variant="bodySmall" color="textSecondary" numberOfLines={1}>
+          <AppText variant="bodySmall" color="textSecondary">
             {beer.brewery?.name ?? beer.style?.style_name ?? "Beer"}
           </AppText>
         </View>
@@ -323,13 +322,15 @@ const styles = StyleSheet.create({
     borderRadius: 11,
     flex: 1,
     justifyContent: "center",
-    minHeight: 44,
+    minHeight: 48,
     paddingHorizontal: 10,
     flexDirection: "row",
+    flexWrap: "wrap",
     gap: 7,
     borderWidth: 1,
     borderColor: "transparent",
   },
+  segmentLabel: { flexShrink: 1, textAlign: "center" },
   list: { gap: 10 },
   beerRow: {
     alignItems: "center",
