@@ -72,6 +72,7 @@ const mockSummary = {
   data: { triedCount: 3, likedCount: 1, badgeCount: 0 },
   isPending: false,
   isError: false,
+  fetchStatus: "idle" as "idle" | "fetching" | "paused",
   refetch: jest.fn(),
 };
 
@@ -155,6 +156,9 @@ beforeEach(() => {
   mockUnread.unViewedCount = 0;
   mockNavigate.mockClear();
   mockSummary.data = { triedCount: 3, likedCount: 1, badgeCount: 0 };
+  mockSummary.isPending = false;
+  mockSummary.isError = false;
+  mockSummary.fetchStatus = "idle";
   mockBadges.data = [];
   mockBadges.isError = false;
   mockCollections.data = [];
@@ -164,12 +168,12 @@ describe("HomeScreen email verification modal", () => {
   it("never shows the modal to a user whose email is verified", async () => {
     mockAuthState.emailVerified = true;
     const screen = await render(<HomeScreen {...props} />);
-    expect(await screen.findByText("Welcome back!")).toBeTruthy();
-    expect(screen.getByText("BeerPassport").props.maxFontSizeMultiplier).toBe(
-      1,
-    );
+    expect(await screen.findByText("Welcome back")).toBeTruthy();
     expect(
-      screen.getByText("Welcome back!").props.maxFontSizeMultiplier,
+      screen.getByText("Beer Passport").props.maxFontSizeMultiplier,
+    ).toBeUndefined();
+    expect(
+      screen.getByText("Welcome back").props.maxFontSizeMultiplier,
     ).toBeUndefined();
     expect(screen.queryByText("Keep your account safe")).toBeNull();
   });
@@ -237,6 +241,42 @@ it("continues the most-complete available unfinished collection and shows only e
   expect(mockNavigate).toHaveBeenCalledWith("Collection", { collection_id: 1 });
 });
 
+it("never displays or announces 100% for an unfinished collection", async () => {
+  mockCollections.data = [{ id: 1 }, { id: 2 }];
+  mockBadges.data = [
+    {
+      id: "near",
+      earned: false,
+      progress: 0.999,
+      collection: { id: 1, name: "Almost there" },
+    },
+    {
+      id: "earned",
+      earned: true,
+      progress: 1,
+      collection: { id: 2, name: "Finished trail" },
+    },
+  ];
+  const screen = await render(<HomeScreen {...props} />);
+  expect(screen.getByText("99% complete")).toBeTruthy();
+  expect(
+    screen.getByLabelText("Continue Almost there, 99% complete"),
+  ).toBeTruthy();
+  expect(
+    screen.getByLabelText("Collection progress").props.accessibilityValue,
+  ).toEqual({
+    min: 0,
+    max: 100,
+    now: 99,
+    text: "99% complete",
+  });
+  expect(screen.queryByText("100% complete")).toBeNull();
+  expect(screen.queryByLabelText("View earned Almost there badge")).toBeNull();
+  expect(
+    screen.getByLabelText("View earned Finished trail badge"),
+  ).toBeTruthy();
+});
+
 it("offers collections and explains stamps when no progress exists", async () => {
   const screen = await render(<HomeScreen {...props} />);
   expect(screen.getByText("Your first stamp awaits")).toBeTruthy();
@@ -279,15 +319,21 @@ it("uses onboarding copy for a new passport with no activity", async () => {
 it("keeps Passport, Friends and Badges reachable from Home", async () => {
   const screen = await render(<HomeScreen {...props} />);
   const user = userEvent.setup();
-  await user.press(screen.getByText("Tried & favorites"));
+  await user.press(screen.getByLabelText("Tried, 3"));
   expect(mockNavigate).toHaveBeenLastCalledWith("PassportTab", {
     screen: "YourBeers",
+    params: { section: "tried" },
     pop: true,
   });
-  for (const [label, route] of [
-    ["Friends", "Friends"],
-    ["Badges", "YourBadges"],
-  ]) {
+  await user.press(screen.getByLabelText("Likes, 1"));
+  expect(mockNavigate).toHaveBeenLastCalledWith("PassportTab", {
+    screen: "YourBeers",
+    params: { section: "liked" },
+    pop: true,
+  });
+  await user.press(screen.getByLabelText("Badges, 0"));
+  expect(mockNavigate).toHaveBeenLastCalledWith("YourBadges");
+  for (const [label, route] of [["Friends", "Friends"]]) {
     await user.press(screen.getByText(label));
     expect(mockNavigate).toHaveBeenLastCalledWith(route);
   }
@@ -302,4 +348,22 @@ it("confirms when an email verification request is sent", async () => {
   expect(
     await screen.findByText("Check your inbox for the verification link."),
   ).toBeTruthy();
+});
+
+it("shows a reconnect message for paused totals and retries failed totals", async () => {
+  mockSummary.isPending = true;
+  mockSummary.fetchStatus = "paused";
+  const screen = await render(<HomeScreen {...props} />);
+  expect(
+    screen.getByText("Reconnect to load your passport totals."),
+  ).toBeTruthy();
+  expect(screen.queryByLabelText("Loading your passport totals")).toBeNull();
+  mockSummary.isPending = false;
+  mockSummary.fetchStatus = "idle";
+  mockSummary.isError = true;
+  await screen.rerender(<HomeScreen {...props} />);
+  await userEvent
+    .setup()
+    .press(screen.getByLabelText("Retry loading passport totals"));
+  expect(mockSummary.refetch).toHaveBeenCalled();
 });

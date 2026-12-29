@@ -5,6 +5,7 @@ import type { YourBeersProps } from "../../app/navigationTypes";
 import YourBeersScreen from "../../features/library/YourBeersScreen";
 
 const mockNavigate = jest.fn();
+const mockSetParams = jest.fn();
 const mockRetry = jest.fn();
 const longBeerName = "A Very Long Harbor Brewery Anniversary Imperial Stout";
 const mockTriedQuery: {
@@ -43,7 +44,7 @@ const mockProfile = {
 };
 
 jest.mock("@react-navigation/native", () => ({
-  useNavigation: () => ({ navigate: mockNavigate }),
+  useNavigation: () => ({ navigate: mockNavigate, setParams: mockSetParams }),
 }));
 jest.mock("@expo/vector-icons", () => ({ Ionicons: () => null }));
 jest.mock("../../auth/AuthContext", () => ({
@@ -102,4 +103,17 @@ it("shows a retryable offline state for the selected Passport list", async () =>
   ).toBeTruthy();
   fireEvent.press(screen.getByLabelText("Retry loading tried beers"));
   expect(mockRetry).toHaveBeenCalledTimes(1);
+});
+
+it("opens the requested Likes section and updates the route when switching", async () => {
+  const likedProps = {
+    route: { params: { section: "liked" } },
+  } as YourBeersProps;
+  await render(<YourBeersScreen {...likedProps} />);
+  expect(
+    screen.getByRole("tab", { name: /Favorites/ }).props.accessibilityState
+      .selected,
+  ).toBe(true);
+  fireEvent.press(screen.getByRole("tab", { name: /Tried/ }));
+  expect(mockSetParams).toHaveBeenCalledWith({ section: "tried" });
 });
