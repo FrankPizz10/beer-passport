@@ -1,0 +1,14 @@
+# Run with the authenticated iOS simulator test session.
+appId: com.beerpassport
+---
+- launchApp
+- extendedWaitUntil:
+    visible: "My stamps"
+    timeout: 60000
+- tapOn: "Updates"
+- extendedWaitUntil:
+    visible:
+      id: "updates-artwork-plane"
+    timeout: 30000
+- assertVisible: "Open friends"
+- assertVisible: "Recent"

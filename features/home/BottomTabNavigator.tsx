@@ -2,7 +2,9 @@ import React, { type ReactNode } from "react";
 import { createBottomTabNavigator } from "@react-navigation/bottom-tabs";
 import { createNativeStackNavigator } from "@react-navigation/native-stack";
 import { Ionicons } from "@expo/vector-icons";
-import { Text } from "react-native";
+import { Text, View } from "react-native";
+import { DiscoverArtwork } from "../search/DiscoverArtwork";
+import { useUnreadNotifications } from "../social/notificationHooks";
 import type {
   PrimaryTabs,
   AuthenticatedStackParamList,
@@ -113,7 +115,7 @@ const destinations = {
     root: "SearchBeers",
   },
   ActivityTab: {
-    title: "Activity",
+    title: "Updates",
     selected: "notifications",
     idle: "notifications-outline",
     root: "Notifications",
@@ -132,6 +134,7 @@ export const BottomTabNavigator = ({
   backHeader: (onBack: () => void) => ReactNode;
 }) => {
   const { colors } = useTheme();
+  const unread = useUnreadNotifications().data?.unViewedCount ?? 0;
 
   return (
     <Tab.Navigator
@@ -148,13 +151,38 @@ export const BottomTabNavigator = ({
             backgroundColor: colors.surfaceInverse,
             borderTopWidth: 0,
           },
-          tabBarIcon: ({ focused, color, size }) => (
-            <Ionicons
-              name={focused ? destination.selected : destination.idle}
-              size={size}
-              color={color}
-            />
-          ),
+          tabBarBadge:
+            route.name === "ActivityTab" && unread > 0
+              ? unread > 99
+                ? "99+"
+                : unread
+              : undefined,
+          tabBarBadgeStyle: {
+            backgroundColor: colors.accentEarned,
+            color: colors.accentEarnedText,
+          },
+          tabBarIcon: ({ focused, color, size }) =>
+            route.name === "ActivityTab" ? (
+              <View style={{ alignItems: "center" }}>
+                <DiscoverArtwork name="bell" size={size} inverse />
+                {focused && (
+                  <View
+                    style={{
+                      width: 16,
+                      height: 2,
+                      backgroundColor: colors.accentEarned,
+                      borderRadius: 2,
+                    }}
+                  />
+                )}
+              </View>
+            ) : (
+              <Ionicons
+                name={focused ? destination.selected : destination.idle}
+                size={size}
+                color={color}
+              />
+            ),
           // Tab captions are space-constrained navigation chrome; see the
           // documented 130% exception in docs/architecture.md.
           tabBarLabel: ({ focused, color }) => (

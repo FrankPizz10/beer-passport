@@ -31,12 +31,14 @@ import { useTheme } from "../theme/ThemeProvider";
 import type { ThemeColors } from "../theme/theme";
 import { AppText } from "./AppText";
 
-export type ButtonVariant = "primary" | "highlight" | "danger" | "ghost";
+export type ButtonVariant =
+  "primary" | "highlight" | "danger" | "ghost" | "earned";
 
 const VARIANT_COLORS: Record<
   ButtonVariant,
   { background: keyof ThemeColors | null; text: keyof ThemeColors }
 > = {
+  earned: { background: "accentEarned", text: "accentEarnedText" },
   primary: { background: "primary", text: "primaryText" },
   highlight: { background: "highlight", text: "highlightText" },
   danger: { background: "danger", text: "dangerText" },

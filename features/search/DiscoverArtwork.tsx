@@ -24,15 +24,17 @@ const artwork = {
 export function DiscoverArtwork({
   name,
   size,
+  inverse = false,
 }: {
   name: keyof typeof artwork;
   size: number;
+  inverse?: boolean;
 }) {
   const { mode } = useTheme();
   return (
     <Image
       testID={`discover-artwork-${name}`}
-      source={artwork[name][mode]}
+      source={artwork[name][inverse ? "dark" : mode]}
       accessible={false}
       accessibilityElementsHidden
       importantForAccessibility="no"
