@@ -1,10 +1,15 @@
 import React from "react";
-import { ActivityIndicator, Pressable, StyleSheet, View } from "react-native";
+import {
+  ActivityIndicator,
+  Image,
+  Pressable,
+  StyleSheet,
+  View,
+} from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { AppText } from "../../components/AppText";
 import { Button } from "../../components/Button";
 import { Card } from "../../components/Card";
-import { EarnedBadgeStamp } from "../../components/EarnedBadgeStamp";
 import { useTheme } from "../../theme/ThemeProvider";
 import { useCollections } from "../collections/hooks";
 import { useYourBadges } from "./useYourBadges";
@@ -14,6 +19,11 @@ export function PassportCollectionsSections({
 }: {
   onCollectionPress: (collectionId: number) => void;
 }) {
+  const theme = useTheme();
+  const displayStyle = {
+    fontFamily: theme.fontFamilies.display,
+    fontWeight: "normal" as const,
+  };
   const collections = useCollections();
   const badges = useYourBadges();
   const badgeByCollectionId = new Map(
@@ -35,14 +45,14 @@ export function PassportCollectionsSections({
   return (
     <View style={styles.sections}>
       <View style={styles.section}>
-        <View style={styles.heading}>
-          <AppText variant="title" color="title" accessibilityRole="header">
-            My collections
-          </AppText>
-          <AppText variant="bodySmall" color="textSecondary">
-            Your in-progress and not-started collections.
-          </AppText>
-        </View>
+        <AppText
+          variant="title"
+          color="title"
+          accessibilityRole="header"
+          style={displayStyle}
+        >
+          Collections
+        </AppText>
         {collections.data === undefined &&
         collections.isPending &&
         collections.isFetching ? (
@@ -76,84 +86,54 @@ export function PassportCollectionsSections({
             <AppText variant="body" color="textSecondary">
               {collections.data.length === 0
                 ? "There are no collections available yet."
-                : "You’ve completed every available collection. Your earned badges are below."}
+                : "You’ve completed every available collection. Your passport stamps are below."}
             </AppText>
           </Card>
         ) : (
-          <View style={styles.list}>
-            {inProgress.length > 0 && (
-              <View style={styles.group}>
-                <AppText
-                  variant="bodySmall"
-                  color="textSecondary"
-                  weight="semibold"
-                >
-                  IN PROGRESS
-                </AppText>
-                {inProgress.map((collection) => (
-                  <CollectionRow
-                    key={collection.id}
-                    name={collection.name}
-                    progress={badgeByCollectionId.get(collection.id)?.progress}
-                    onPress={() => onCollectionPress(collection.id)}
-                  />
-                ))}
-              </View>
-            )}
-            {notStarted.length > 0 && (
-              <View style={styles.group}>
-                <AppText
-                  variant="bodySmall"
-                  color="textSecondary"
-                  weight="semibold"
-                >
-                  NOT STARTED
-                </AppText>
-                {notStarted.map((collection) => (
-                  <CollectionRow
-                    key={collection.id}
-                    name={collection.name}
-                    onPress={() => onCollectionPress(collection.id)}
-                  />
-                ))}
-              </View>
-            )}
+          <View>
+            {[...inProgress, ...notStarted].map((collection) => (
+              <CollectionRow
+                key={collection.id}
+                name={collection.name}
+                progress={badgeByCollectionId.get(collection.id)?.progress}
+                onPress={() => onCollectionPress(collection.id)}
+              />
+            ))}
           </View>
         )}
       </View>
 
       <View style={styles.section}>
-        <View style={styles.heading}>
-          <AppText variant="title" color="title" accessibilityRole="header">
-            My badges
-          </AppText>
-          <AppText variant="bodySmall" color="textSecondary">
-            Badges the server has confirmed you’ve earned.
-          </AppText>
-        </View>
+        <AppText
+          variant="title"
+          color="title"
+          accessibilityRole="header"
+          style={displayStyle}
+        >
+          Passport stamps
+        </AppText>
         {badges.data === undefined && badges.isPending && badges.isFetching ? (
-          <Loading label="Loading badges…" />
+          <Loading label="Loading passport stamps…" />
         ) : badges.isError || badges.data === undefined ? (
           <RetryCard
             message={
               badges.isPaused
-                ? "Your badges are waiting for a connection. Check your connection and retry."
-                : "Your badges couldn’t be loaded. Check your connection and retry."
+                ? "Your passport stamps are waiting for a connection. Check your connection and retry."
+                : "Your passport stamps couldn’t be loaded. Check your connection and retry."
             }
-            label="Retry loading Passport badges"
+            label="Retry loading Passport stamps"
             onRetry={() => void badges.refetch()}
           />
         ) : earnedBadges.length === 0 ? (
           <Card color="surfaceMuted" elevation="none" radius="lg" padding="lg">
             <AppText variant="body" color="textSecondary">
-              No badges earned yet. Completed collection badges will be kept
-              here.
+              Complete a collection to earn your first passport stamp.
             </AppText>
           </Card>
         ) : (
           <View style={styles.badgeStamps}>
             {earnedBadges.map((badge) => (
-              <EarnedBadgeStamp
+              <PassportStamp
                 key={badge.id}
                 name={badge.collection.name}
                 onPress={() => onCollectionPress(badge.collection.id)}
@@ -215,66 +195,131 @@ function CollectionRow({
   const percent =
     progress === undefined
       ? undefined
-      : Math.round(Math.min(1, Math.max(0, progress)) * 100);
+      : Math.min(99, Math.round(Math.min(1, Math.max(0, progress)) * 100));
   return (
     <Pressable
       accessibilityRole="button"
-      accessibilityLabel={
-        "Open " +
-        name +
-        (percent === undefined ? ", not started" : ", in progress")
-      }
+      accessibilityLabel={`Open ${name}, ${percent === undefined ? "not started" : `in progress, ${percent}%`}`}
       onPress={onPress}
-      style={({ pressed }) => ({ opacity: pressed ? 0.78 : 1 })}
+      style={({ pressed }) => [
+        styles.collectionRow,
+        {
+          borderBottomColor: theme.colors.divider,
+          opacity: pressed ? 0.78 : 1,
+        },
+      ]}
     >
-      <Card
-        color="surface"
-        elevation="none"
-        radius="lg"
-        padding="lg"
-        style={[
-          styles.collectionRow,
-          { borderColor: theme.colors.borderMuted },
-        ]}
-      >
-        <View style={styles.copy}>
-          <AppText variant="body" color="title" weight="semibold">
-            {name}
-          </AppText>
+      <View style={styles.copy}>
+        <AppText
+          variant="body"
+          color={percent === undefined ? "textSecondary" : "title"}
+          weight="semibold"
+        >
+          {name}
+        </AppText>
+        {percent === undefined ? (
           <AppText variant="bodySmall" color="textSecondary">
-            {percent === undefined
-              ? "Not started"
-              : "In progress · " + percent + "%"}
+            Not started
           </AppText>
-        </View>
-        <Ionicons
-          name="chevron-forward"
-          size={19}
-          color={theme.colors.textSecondary}
-        />
-      </Card>
+        ) : (
+          <View
+            style={[
+              styles.track,
+              { backgroundColor: theme.colors.borderMuted },
+            ]}
+          >
+            <View
+              style={[
+                styles.fill,
+                {
+                  backgroundColor: theme.colors.accentEarnedLine,
+                  width: `${percent}%`,
+                },
+              ]}
+            />
+          </View>
+        )}
+      </View>
+      {percent !== undefined && (
+        <AppText
+          variant="bodySmall"
+          color="accentEarnedLine"
+          weight="semibold"
+          align="right"
+          style={styles.percent}
+        >
+          {percent}%
+        </AppText>
+      )}
+      <Ionicons
+        name="chevron-forward"
+        size={18}
+        color={theme.colors.textSecondary}
+      />
+    </Pressable>
+  );
+}
+
+function PassportStamp({
+  name,
+  onPress,
+}: {
+  name: string;
+  onPress: () => void;
+}) {
+  const { mode } = useTheme();
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={`View earned ${name} passport stamp`}
+      onPress={onPress}
+      style={({ pressed }) => [styles.stamp, { opacity: pressed ? 0.76 : 1 }]}
+    >
+      <Image
+        testID="passport-artwork-stamp"
+        source={
+          mode === "dark"
+            ? require("../../assets/heritage/passport/stamp-night.png")
+            : require("../../assets/heritage/passport/stamp-day.png")
+        }
+        accessible={false}
+        resizeMode="contain"
+        style={styles.stampArt}
+      />
+      <AppText
+        variant="bodySmall"
+        color="title"
+        align="center"
+        weight="semibold"
+      >
+        {name}
+      </AppText>
     </Pressable>
   );
 }
 
 const styles = StyleSheet.create({
-  sections: { gap: 28, marginTop: 30 },
-  section: { gap: 14 },
-  heading: { gap: 4 },
-  list: { gap: 12 },
-  group: { gap: 9 },
+  sections: { gap: 24 },
+  section: { gap: 8 },
   loading: { alignItems: "center", gap: 10, padding: 20 },
   retryCopy: { marginBottom: 14 },
   collectionRow: {
     alignItems: "center",
-    borderWidth: 1,
+    borderBottomWidth: StyleSheet.hairlineWidth,
     flexDirection: "row",
     gap: 12,
+    paddingVertical: 12,
+    minHeight: 64,
   },
   badgeStamps: {
     flexDirection: "row",
     flexWrap: "wrap",
     gap: 10,
   },
-  copy: { flex: 1, gap: 3 },
+  copy: { flex: 1, gap: 7 },
+  track: { height: 5, borderRadius: 3, overflow: "hidden" },
+  fill: { height: "100%", borderRadius: 3 },
+  percent: { minWidth: 42 },
+  stamp: { width: "30%", minWidth: 96, alignItems: "center", gap: 3 },
+  stampArt: { width: 96, height: 128 },
 });
