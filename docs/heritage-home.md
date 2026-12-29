@@ -37,3 +37,28 @@ Frank can complete the following after safely reconciling the existing ownership
 - Capture representative compact and large Day/Night screenshots and record any remaining failures. Resume the guarded verifier when ready.
 
 Automated render tests cover artwork selection, navigation, loading and retry behavior. They do not establish rendered-device visual acceptance. Android native verification remains deferred.
+
+## D3a progress freshness and layout review
+
+Home reads the signed-in user's badges through `useYourBadges`. The query key is
+`userKeys.badges(uid)`; the continuation card uses unfinished progress and stamps
+use only the server's `earned` flag. Rounded unfinished percentages are capped
+at 99 for both visible text and accessibility values.
+
+Beer log and unlog mutations invalidate `userKeys.root(uid)`, which includes
+the badge list and count keys. Active queries refetch; inactive queries remain
+invalidated. When a save needs the badge response for its confirmation,
+`refreshOwnBadges` instead invalidates the exact list without refetching, then
+`useSavedCollectionProgress.refresh` cancels any earlier read and fetches the
+same key after the write. Home's `useYourBadges` also refetches on focus even
+when cached data is fresh (`refetchOnMount: false` does not disable that focus
+effect). Thus returning to Home refreshes both the continuation and stamps.
+Home separately invalidates its summary on focus. Collection catalog queries
+contain global metadata, not user progress, and need no log invalidation.
+
+Home stacks the header, hero and totals when width is below 340 or font scale
+exceeds 1.4; otherwise the header can wrap and the content is capped at 760.
+The screen scrolls vertically. These thresholds do not establish actual text
+wrapping or touch target quality on devices. Check compact widths and maximum
+accessibility text in the native acceptance checklist above; no rendered
+evidence is available for changing the thresholds yet.

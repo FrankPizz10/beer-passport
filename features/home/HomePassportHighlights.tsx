@@ -50,6 +50,8 @@ export function HomePassportHighlights({
     .sort(
       (a, b) => b.progress - a.progress || a.collection.id - b.collection.id,
     )[0];
+  // An unfinished collection can round to 100; only the server's earned
+  // flag determines whether it appears among earned stamps.
   const progress = next ? Math.min(99, Math.round(next.progress * 100)) : 0;
   const progressLabel =
     progress > 0 ? progress + "% complete" : "Less than 1% complete";

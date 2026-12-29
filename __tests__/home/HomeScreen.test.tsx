@@ -241,6 +241,42 @@ it("continues the most-complete available unfinished collection and shows only e
   expect(mockNavigate).toHaveBeenCalledWith("Collection", { collection_id: 1 });
 });
 
+it("never displays or announces 100% for an unfinished collection", async () => {
+  mockCollections.data = [{ id: 1 }, { id: 2 }];
+  mockBadges.data = [
+    {
+      id: "near",
+      earned: false,
+      progress: 0.999,
+      collection: { id: 1, name: "Almost there" },
+    },
+    {
+      id: "earned",
+      earned: true,
+      progress: 1,
+      collection: { id: 2, name: "Finished trail" },
+    },
+  ];
+  const screen = await render(<HomeScreen {...props} />);
+  expect(screen.getByText("99% complete")).toBeTruthy();
+  expect(
+    screen.getByLabelText("Continue Almost there, 99% complete"),
+  ).toBeTruthy();
+  expect(
+    screen.getByLabelText("Collection progress").props.accessibilityValue,
+  ).toEqual({
+    min: 0,
+    max: 100,
+    now: 99,
+    text: "99% complete",
+  });
+  expect(screen.queryByText("100% complete")).toBeNull();
+  expect(screen.queryByLabelText("View earned Almost there badge")).toBeNull();
+  expect(
+    screen.getByLabelText("View earned Finished trail badge"),
+  ).toBeTruthy();
+});
+
 it("offers collections and explains stamps when no progress exists", async () => {
   const screen = await render(<HomeScreen {...props} />);
   expect(screen.getByText("Your first stamp awaits")).toBeTruthy();
