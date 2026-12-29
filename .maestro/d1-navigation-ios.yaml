@@ -9,6 +9,11 @@ appId: com.beerpassport
 - assertVisible: "Activity"
 - assertVisible: "Passport"
 - tapOn: "Discover"
+- scrollUntilVisible:
+    element:
+      text: "Browse all available collections"
+    direction: DOWN
+    timeout: 20000
 - tapOn: "Browse all available collections"
 - assertVisible: "Back to Discover"
 - assertVisible: "Activity"

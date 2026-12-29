@@ -8,7 +8,6 @@ appId: com.beerpassport
     visible: "Discover"
     timeout: 60000
 - tapOn: "Discover"
-- tapOn: "Browse breweries"
 - tapOn: "Browse Midnight Sun Brewing Co."
 - extendedWaitUntil:
     visible: "Midnight Sun Brewing Co."
