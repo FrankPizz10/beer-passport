@@ -66,6 +66,8 @@ const mockRefreshProgress =
   jest.fn<(origin?: number) => Promise<SavedCollectionProgress>>();
 const mockProgress = {
   names: [] as string[],
+  progress: undefined as
+    import("../../api/schemas/userBadge").UserBadgeResponse[] | undefined,
   shouldRefresh: false,
   refresh: mockRefreshProgress,
 };
@@ -124,6 +126,7 @@ beforeEach(() => {
   mockCanGoBack.mockReturnValue(true);
   mockIsFocused.mockReturnValue(true);
   mockProgress.shouldRefresh = false;
+  mockProgress.progress = undefined;
   beerRoute.params = { beer_id: 17 };
   mockRefreshProgress.mockReset();
   mockGetState.mockReturnValue({
@@ -517,4 +520,39 @@ describe("BeerScreen description", () => {
     expect(screen.getByText(text).props.numberOfLines).toBe(4);
     expect(screen.queryByRole("button", { name: "Show less" })).toBeNull();
   });
+});
+
+it("opens real brewery, category and collection relationships", async () => {
+  mockBeerQuery.data = {
+    ...mockBeer,
+    brewery: { id: 9, name: "Harbor Brewery" },
+    category: { id: 4, cat_name: "Ale" },
+  } as typeof mockBeer;
+  mockProgress.progress = [
+    {
+      id: "badge",
+      user_id: 1,
+      earned: false,
+      progress: 0.5,
+      updated_at: new Date(),
+      collection: {
+        id: 7,
+        name: "Coastal beers",
+        difficulty: 1,
+        description: "",
+      },
+    },
+  ];
+  const screen = await renderBeer();
+  fireEvent.press(
+    screen.getByRole("button", { name: "View Brewery: Harbor Brewery" }),
+  );
+  expect(mockNavigate).toHaveBeenCalledWith("Brewery", { brewery_id: 9 });
+  fireEvent.press(screen.getByRole("button", { name: "View Category: Ale" }));
+  expect(mockNavigate).toHaveBeenCalledWith("Category", { cat_id: 4 });
+  expect(screen.getByText("50% complete")).toBeTruthy();
+  fireEvent.press(
+    screen.getByRole("button", { name: "View collection Coastal beers" }),
+  );
+  expect(mockNavigate).toHaveBeenCalledWith("Collection", { collection_id: 7 });
 });

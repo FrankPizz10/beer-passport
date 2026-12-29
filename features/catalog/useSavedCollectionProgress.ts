@@ -141,5 +141,25 @@ export function useSavedCollectionProgress(beerId: number, hasBeer: boolean) {
     }
   };
 
-  return { names, shouldRefresh, refresh };
+  // Progress is displayed only from a successful server response for a known membership.
+  const progress =
+    memberships.isSuccess && badges.isSuccess && !badges.isPaused
+      ? badges.data.filter(({ collection }) => ids.has(collection.id))
+      : undefined;
+
+  const progressUnavailable =
+    memberships.isError || (ids.size > 0 && badges.isError);
+  const retryProgress = () => {
+    if (memberships.isError) void memberships.refetch({ cancelRefetch: false });
+    else if (badges.isError) void badges.refetch({ cancelRefetch: false });
+  };
+
+  return {
+    names,
+    progress,
+    progressUnavailable,
+    retryProgress,
+    shouldRefresh,
+    refresh,
+  };
 }
