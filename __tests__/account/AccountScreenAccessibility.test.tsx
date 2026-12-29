@@ -1,11 +1,13 @@
 import { afterEach, describe, expect, it, jest } from "@jest/globals";
 import {
   cleanup,
+  fireEvent,
   render,
   userEvent,
   within,
 } from "@testing-library/react-native";
 import React from "react";
+import { StyleSheet } from "react-native";
 import AccountScreen from "../../features/account/AccountScreen";
 import type { AccountProps } from "../../app/navigationTypes";
 import { ThemeProvider } from "../../theme/ThemeProvider";
@@ -20,7 +22,9 @@ jest.mock("firebase/auth", () => ({
   updateEmail: jest.fn(),
   updatePassword: jest.fn(),
 }));
-jest.mock("../../auth/firebase", () => ({ auth: { currentUser: null } }));
+jest.mock("../../auth/firebase", () => ({
+  auth: { currentUser: { email: "test@example.com" } },
+}));
 jest.mock("../../auth/AuthContext", () => ({ checkUserExists: jest.fn() }));
 jest.mock("../../auth/providersClient", () => ({
   providerSignInFlow: { signOut: jest.fn(async () => undefined) },
@@ -39,6 +43,59 @@ const props = {
 } as unknown as AccountProps;
 
 describe("AccountScreen accessibility scaling", () => {
+  it("keeps password fields, validation and dismissal in one keyboard-aware scroll surface", async () => {
+    const screen = await render(
+      <ThemeProvider appearance="light">
+        <AccountScreen {...props} />
+      </ThemeProvider>,
+    );
+    await fireEvent.press(screen.getByLabelText("Update password"));
+    const keyboard = screen.getByTestId("password-dialog-keyboard");
+    expect(StyleSheet.flatten(keyboard.props.style)).toMatchObject({ flex: 1 });
+    const scroll = screen.getByTestId("password-dialog-scroll");
+    expect(scroll.props.keyboardShouldPersistTaps).toBe("handled");
+    expect(scroll.props.keyboardDismissMode).toBe("none");
+    for (const label of ["Old password", "New password", "Confirm password"]) {
+      expect(within(scroll).getByLabelText(label).props.secureTextEntry).toBe(
+        true,
+      );
+    }
+    const close = within(scroll).getByRole("button", {
+      name: "Close password dialog",
+    });
+    expect(StyleSheet.flatten(close.props.style)).toMatchObject({
+      minWidth: 48,
+      minHeight: 48,
+    });
+    await fireEvent.press(
+      within(scroll).getByRole("button", { name: "Update password" }),
+    );
+    expect(
+      within(scroll).getByText("Please enter your current password"),
+    ).toBeOnTheScreen();
+    await fireEvent.changeText(
+      within(scroll).getByLabelText("Old password"),
+      "old",
+    );
+    await fireEvent.changeText(
+      within(scroll).getByLabelText("New password"),
+      "new",
+    );
+    await fireEvent.changeText(
+      within(scroll).getByLabelText("Confirm password"),
+      "different",
+    );
+    await fireEvent.press(
+      within(scroll).getByRole("button", { name: "Update password" }),
+    );
+    expect(
+      within(scroll).getByText("Passwords do not match"),
+    ).toBeOnTheScreen();
+    await fireEvent.press(close);
+    expect(screen.queryByTestId("password-dialog-scroll")).toBeNull();
+    await fireEvent.press(screen.getByLabelText("Update password"));
+    expect(screen.getByLabelText("Old password").props.value).toBe("");
+  });
   it("lets account information, headings and shared actions scale to 200%", async () => {
     const screen = await render(
       <ThemeProvider appearance="light">

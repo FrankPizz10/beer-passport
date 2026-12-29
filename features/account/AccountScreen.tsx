@@ -7,6 +7,9 @@ import {
   Dimensions,
   Modal,
   TextInput,
+  KeyboardAvoidingView,
+  Platform,
+  ScrollView,
 } from "react-native";
 import { AppText } from "../../components/AppText";
 import { Button } from "../../components/Button";
@@ -406,8 +409,14 @@ const AccountScreen = (props: AccountProps) => {
             <TouchableOpacity
               style={[
                 styles.closeButton,
-                { backgroundColor: theme.colors.highlight },
+                {
+                  backgroundColor: theme.colors.highlight,
+                  minWidth: theme.sizing.minTouchTarget,
+                  minHeight: theme.sizing.minTouchTarget,
+                },
               ]}
+              accessibilityRole="button"
+              accessibilityLabel="Close email dialog"
               onPress={closeModal}
             >
               <Text
@@ -521,8 +530,14 @@ const AccountScreen = (props: AccountProps) => {
             <TouchableOpacity
               style={[
                 styles.closeButton,
-                { backgroundColor: theme.colors.highlight },
+                {
+                  backgroundColor: theme.colors.highlight,
+                  minWidth: theme.sizing.minTouchTarget,
+                  minHeight: theme.sizing.minTouchTarget,
+                },
               ]}
+              accessibilityRole="button"
+              accessibilityLabel="Close username dialog"
               onPress={closeModal}
             >
               <Text
@@ -599,131 +614,146 @@ const AccountScreen = (props: AccountProps) => {
         }
         id="PasswordModal"
       >
-        <View
+        <KeyboardAvoidingView
+          testID="password-dialog-keyboard"
           style={[
-            styles.centeredView,
+            styles.modalOverlay,
             { backgroundColor: theme.colors.overlay },
           ]}
+          behavior={Platform.OS === "ios" ? "padding" : undefined}
         >
-          <View
-            style={[
-              styles.modalView,
-              { backgroundColor: theme.colors.surface },
-            ]}
+          <ScrollView
+            testID="password-dialog-scroll"
+            contentContainerStyle={styles.modalScrollContent}
+            keyboardShouldPersistTaps="handled"
+            keyboardDismissMode="none"
           >
-            <TouchableOpacity
+            <View
               style={[
-                styles.closeButton,
-                { backgroundColor: theme.colors.highlight },
+                styles.modalView,
+                { backgroundColor: theme.colors.surface },
               ]}
-              onPress={closeModal}
             >
-              <Text
+              <TouchableOpacity
                 style={[
-                  styles.closeButtonText,
-                  { color: theme.colors.highlightText },
+                  styles.closeButton,
+                  {
+                    backgroundColor: theme.colors.highlight,
+                    minWidth: theme.sizing.minTouchTarget,
+                    minHeight: theme.sizing.minTouchTarget,
+                  },
                 ]}
+                accessibilityRole="button"
+                accessibilityLabel="Close password dialog"
+                onPress={closeModal}
               >
-                x
-              </Text>
-            </TouchableOpacity>
-            <TextInput
-              accessibilityLabel="Old password"
-              placeholder="Old Password"
-              placeholderTextColor={theme.colors.inputPlaceholder}
-              value={accountDetails.oldPassword}
-              onChangeText={(text) =>
-                setAccountDetails((prevAccountDetails) => ({
-                  ...prevAccountDetails,
-                  oldPassword: text,
-                }))
-              }
-              style={[
-                styles.modalInput,
-                {
-                  color: theme.colors.textPrimary,
-                  borderColor: theme.colors.inputBorder,
-                  backgroundColor: theme.colors.surface,
-                },
-              ]}
-              secureTextEntry
-              maxFontSizeMultiplier={2}
-            />
-            <TextInput
-              accessibilityLabel="New password"
-              placeholder="New Password"
-              placeholderTextColor={theme.colors.inputPlaceholder}
-              value={accountDetails.password}
-              onChangeText={(text) =>
-                setAccountDetails((prevAccountDetails) => ({
-                  ...prevAccountDetails,
-                  password: text,
-                }))
-              }
-              style={[
-                styles.modalInput,
-                {
-                  color: theme.colors.textPrimary,
-                  borderColor: theme.colors.inputBorder,
-                  backgroundColor: theme.colors.surface,
-                },
-              ]}
-              secureTextEntry
-              maxFontSizeMultiplier={2}
-            />
-            <TextInput
-              accessibilityLabel="Confirm password"
-              placeholder="Confirm Password"
-              placeholderTextColor={theme.colors.inputPlaceholder}
-              value={accountDetails.confirmPassword}
-              onChangeText={(text) =>
-                setAccountDetails((prevAccountDetails) => ({
-                  ...prevAccountDetails,
-                  confirmPassword: text,
-                }))
-              }
-              style={[
-                styles.modalInput,
-                {
-                  color: theme.colors.textPrimary,
-                  borderColor: theme.colors.inputBorder,
-                  backgroundColor: theme.colors.surface,
-                },
-              ]}
-              secureTextEntry
-              maxFontSizeMultiplier={2}
-            />
-            {modalErrosMessage.length > 0 && (
-              <Text
+                <Text
+                  style={[
+                    styles.closeButtonText,
+                    { color: theme.colors.highlightText },
+                  ]}
+                >
+                  x
+                </Text>
+              </TouchableOpacity>
+              <TextInput
+                accessibilityLabel="Old password"
+                placeholder="Old Password"
+                placeholderTextColor={theme.colors.inputPlaceholder}
+                value={accountDetails.oldPassword}
+                onChangeText={(text) =>
+                  setAccountDetails((prevAccountDetails) => ({
+                    ...prevAccountDetails,
+                    oldPassword: text,
+                  }))
+                }
                 style={[
-                  styles.modalErrorMessage,
-                  { color: theme.colors.danger },
+                  styles.modalInput,
+                  {
+                    color: theme.colors.textPrimary,
+                    borderColor: theme.colors.inputBorder,
+                    backgroundColor: theme.colors.surface,
+                  },
                 ]}
-              >
-                {modalErrosMessage}
-              </Text>
-            )}
-            <TouchableOpacity
-              style={[
-                styles.modalButton,
-                { backgroundColor: theme.colors.highlight },
-              ]}
-              accessibilityRole="button"
-              accessibilityLabel="Update password"
-              onPress={handleUpdatePassword}
-            >
-              <Text
-                style={[
-                  styles.modalButtonText,
-                  { color: theme.colors.highlightText },
-                ]}
+                secureTextEntry
                 maxFontSizeMultiplier={2}
+              />
+              <TextInput
+                accessibilityLabel="New password"
+                placeholder="New Password"
+                placeholderTextColor={theme.colors.inputPlaceholder}
+                value={accountDetails.password}
+                onChangeText={(text) =>
+                  setAccountDetails((prevAccountDetails) => ({
+                    ...prevAccountDetails,
+                    password: text,
+                  }))
+                }
+                style={[
+                  styles.modalInput,
+                  {
+                    color: theme.colors.textPrimary,
+                    borderColor: theme.colors.inputBorder,
+                    backgroundColor: theme.colors.surface,
+                  },
+                ]}
+                secureTextEntry
+                maxFontSizeMultiplier={2}
+              />
+              <TextInput
+                accessibilityLabel="Confirm password"
+                placeholder="Confirm Password"
+                placeholderTextColor={theme.colors.inputPlaceholder}
+                value={accountDetails.confirmPassword}
+                onChangeText={(text) =>
+                  setAccountDetails((prevAccountDetails) => ({
+                    ...prevAccountDetails,
+                    confirmPassword: text,
+                  }))
+                }
+                style={[
+                  styles.modalInput,
+                  {
+                    color: theme.colors.textPrimary,
+                    borderColor: theme.colors.inputBorder,
+                    backgroundColor: theme.colors.surface,
+                  },
+                ]}
+                secureTextEntry
+                maxFontSizeMultiplier={2}
+              />
+              {modalErrosMessage.length > 0 && (
+                <Text
+                  style={[
+                    styles.modalErrorMessage,
+                    { color: theme.colors.danger },
+                  ]}
+                >
+                  {modalErrosMessage}
+                </Text>
+              )}
+              <TouchableOpacity
+                style={[
+                  styles.modalButton,
+                  { backgroundColor: theme.colors.highlight },
+                ]}
+                accessibilityRole="button"
+                accessibilityLabel="Update password"
+                onPress={handleUpdatePassword}
               >
-                Update Password
-              </Text>
-            </TouchableOpacity>
-          </View>
-        </View>
+                <Text
+                  style={[
+                    styles.modalButtonText,
+                    { color: theme.colors.highlightText },
+                  ]}
+                  maxFontSizeMultiplier={2}
+                >
+                  Update Password
+                </Text>
+              </TouchableOpacity>
+            </View>
+          </ScrollView>
+        </KeyboardAvoidingView>
       </Modal>
       <Modal
         animationType="none"
@@ -747,8 +777,14 @@ const AccountScreen = (props: AccountProps) => {
             <TouchableOpacity
               style={[
                 styles.closeButton,
-                { backgroundColor: theme.colors.highlight },
+                {
+                  backgroundColor: theme.colors.highlight,
+                  minWidth: theme.sizing.minTouchTarget,
+                  minHeight: theme.sizing.minTouchTarget,
+                },
               ]}
+              accessibilityRole="button"
+              accessibilityLabel="Close confirmation dialog"
               onPress={closeModal}
             >
               <Text
@@ -804,6 +840,14 @@ const styles = StyleSheet.create({
     alignItems: "center",
     paddingHorizontal: 20,
   },
+  modalOverlay: { flex: 1 },
+  modalScrollContent: {
+    flexGrow: 1,
+    justifyContent: "center",
+    alignItems: "center",
+    paddingHorizontal: 20,
+    paddingVertical: 12,
+  },
   modalView: {
     width: "100%",
     maxWidth: 440,
@@ -819,11 +863,7 @@ const styles = StyleSheet.create({
     elevation: 5,
   },
   closeButton: {
-    position: "absolute",
-    top: Dimensions.get("window").height / 100,
-    right: Dimensions.get("window").width / 50,
-    width: Dimensions.get("window").width / 12,
-    height: Dimensions.get("window").width / 12,
+    alignSelf: "flex-end",
     borderRadius: 20,
     justifyContent: "center",
     alignItems: "center",
