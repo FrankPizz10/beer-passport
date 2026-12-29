@@ -271,6 +271,7 @@ describe("Discover", () => {
   });
 
   it("sorts loaded search results by relevance or beer name", async () => {
+    mockSearch.hasNextPage = true;
     mockSearch.data = {
       pages: [
         {
@@ -305,6 +306,11 @@ describe("Discover", () => {
       .press(
         screen.getByLabelText("Sort loaded search results by name A to Z"),
       );
+    expect(
+      screen.getByText(
+        "Only loaded results are sorted. Loading more can change their order.",
+      ),
+    ).toBeTruthy();
     expect(names()).toEqual([
       "View First Ale",
       "View Second Ale",
@@ -314,6 +320,19 @@ describe("Discover", () => {
       screen.getByLabelText("Sort loaded search results by name A to Z").props
         .accessibilityState.selected,
     ).toBe(true);
+    await userEvent
+      .setup()
+      .press(screen.getByLabelText("Load more beer search results"));
+    expect(mockLoadMore).toHaveBeenCalledTimes(1);
+    await userEvent
+      .setup()
+      .press(screen.getByLabelText("Sort loaded search results by best match"));
+    expect(names()).toEqual([
+      "View Third Ale",
+      "View First Ale",
+      "View Second Ale",
+    ]);
+    expect(screen.queryByText(/Only loaded results are sorted/)).toBeNull();
   });
 
   it("moves from pending to retryable failure and a successful empty result", async () => {

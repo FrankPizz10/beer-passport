@@ -137,13 +137,19 @@ beforeEach(() => {
 
 it("opens a collection beer with its collection_id and marks server-tried beers", async () => {
   await render(<CollectionScreen {...props} />);
-  fireEvent.press(screen.getByLabelText("View Harbor Ale, tried"));
+  await fireEvent.press(screen.getByLabelText("View Harbor Ale, tried"));
 
   expect(screen.getByLabelText("Collection progress 0%")).toBeTruthy();
   expect(mockNavigate).toHaveBeenCalledWith("Beer", {
     beer_id: 17,
     collection_id: 4,
   });
+});
+
+it("uses an origin-neutral accessible back control", async () => {
+  await render(<CollectionScreen {...props} />);
+  await fireEvent.press(screen.getByRole("button", { name: "Back" }));
+  expect(props.navigation.goBack).toHaveBeenCalled();
 });
 
 it("updates the displayed state when refreshed server progress changes", async () => {
@@ -191,7 +197,7 @@ it("does not show a tried mark or open a missing catalog membership", async () =
 
   expect(screen.getByLabelText("Beer 99 details unavailable")).toBeTruthy();
   expect(screen.queryByText("Tried")).toBeNull();
-  fireEvent.press(screen.getByLabelText("Beer 99 details unavailable"));
+  await fireEvent.press(screen.getByLabelText("Beer 99 details unavailable"));
   expect(mockNavigate).not.toHaveBeenCalled();
 
   mockBeers.data = [
@@ -217,7 +223,9 @@ it("shows retry for collection progress while offline", async () => {
       "Your progress is waiting for a connection. The beer list is still available.",
     ),
   ).toBeTruthy();
-  fireEvent.press(screen.getByLabelText("Retry loading collection progress"));
+  await fireEvent.press(
+    screen.getByLabelText("Retry loading collection progress"),
+  );
   expect(mockBadges.refetch).toHaveBeenCalledTimes(1);
 });
 
@@ -231,7 +239,7 @@ it("shows retry for collection beers while offline", async () => {
       "The beers in this collection are waiting for a connection.",
     ),
   ).toBeTruthy();
-  fireEvent.press(
+  await fireEvent.press(
     screen.getByLabelText("Retry loading beers in this collection"),
   );
   expect(mockBeers.refetch).toHaveBeenCalledTimes(1);

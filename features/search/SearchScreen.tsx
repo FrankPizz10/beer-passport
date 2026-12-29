@@ -600,7 +600,7 @@ const SearchScreen = (props: SearchBeersProps) => {
                   </View>
                   <View style={styles.sortControls}>
                     <AppText variant="bodySmall" color="textSecondary">
-                      Sort
+                      Sort loaded results
                     </AppText>
                     <FilterChip
                       label="Best match"
@@ -615,6 +615,12 @@ const SearchScreen = (props: SearchBeersProps) => {
                       onPress={() => setSortByName(true)}
                     />
                   </View>
+                  {sortByName && search.hasNextPage && (
+                    <AppText variant="bodySmall" color="textSecondary">
+                      Only loaded results are sorted. Loading more can change
+                      their order.
+                    </AppText>
+                  )}
                   {orderedResults.map((beer) => (
                     <BeerResultRow
                       key={beer.id}

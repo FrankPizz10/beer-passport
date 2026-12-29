@@ -43,19 +43,31 @@ export function PassportCollectionsSections({
             Your in-progress and not-started collections.
           </AppText>
         </View>
-        {collections.isPending ? (
+        {collections.data === undefined &&
+        collections.isPending &&
+        collections.isFetching ? (
           <Loading label="Loading your collections…" />
-        ) : collections.isError ? (
+        ) : collections.isError || collections.data === undefined ? (
           <RetryCard
-            message="Collections couldn’t be loaded, so your collection list is unavailable."
+            message={
+              collections.isPaused
+                ? "Your collections are waiting for a connection. Check your connection and retry."
+                : "Collections couldn’t be loaded, so your collection list is unavailable."
+            }
             label="Retry loading Passport collections"
             onRetry={() => void collections.refetch()}
           />
-        ) : badges.isPending ? (
+        ) : badges.data === undefined &&
+          badges.isPending &&
+          badges.isFetching ? (
           <Loading label="Loading collection progress…" />
-        ) : badges.isError ? (
+        ) : badges.isError || badges.data === undefined ? (
           <RetryCard
-            message="Collection progress couldn’t be loaded. Retry before checking which collections you’ve started."
+            message={
+              badges.isPaused
+                ? "Collection progress is waiting for a connection. Check your connection and retry."
+                : "Collection progress couldn’t be loaded. Retry before checking which collections you’ve started."
+            }
             label="Retry loading Passport collection progress"
             onRetry={() => void badges.refetch()}
           />
@@ -119,11 +131,15 @@ export function PassportCollectionsSections({
             Badges the server has confirmed you’ve earned.
           </AppText>
         </View>
-        {badges.isPending ? (
+        {badges.data === undefined && badges.isPending && badges.isFetching ? (
           <Loading label="Loading badges…" />
-        ) : badges.isError ? (
+        ) : badges.isError || badges.data === undefined ? (
           <RetryCard
-            message="Your badges couldn’t be loaded. Check your connection and retry."
+            message={
+              badges.isPaused
+                ? "Your badges are waiting for a connection. Check your connection and retry."
+                : "Your badges couldn’t be loaded. Check your connection and retry."
+            }
             label="Retry loading Passport badges"
             onRetry={() => void badges.refetch()}
           />

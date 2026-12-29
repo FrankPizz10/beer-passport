@@ -40,31 +40,13 @@ const CollectionScreen = (props: CollectionProps) => {
     : 0;
   const progressPercent = Math.round(progressRatio * 100);
 
-  const routeIndex = props.navigation
-    .getState()
-    .routes.findIndex(({ key }) => key === props.route.key);
-  const previous = props.navigation.getState().routes[routeIndex - 1];
-  const previousScreen = previous?.name;
-  const backLabel =
-    previousScreen === "AllCollections"
-      ? "Back to collections"
-      : previousScreen === "YourBeers"
-        ? "Back to Passport"
-        : previousScreen === "SearchBeers"
-          ? "Back to Discover"
-          : previousScreen === "Collection"
-            ? "Back to collection"
-            : previousScreen === "FriendProfile"
-              ? "Back to profile"
-              : "Back to Home";
-
   return (
     <SafeAreaView
       style={[styles.safeArea, { backgroundColor: theme.colors.background }]}
     >
       <View style={styles.navigation}>
         <ContextualBackButton
-          label={backLabel}
+          label="Back"
           onPress={() => {
             if (props.navigation.canGoBack()) props.navigation.goBack();
             else navigation.navigate("HomeTab");
