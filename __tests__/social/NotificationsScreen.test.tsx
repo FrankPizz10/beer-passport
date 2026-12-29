@@ -20,6 +20,7 @@ const mockRespond = jest.fn<(id: number, action: string) => Promise<unknown>>();
 const mockMark = jest.fn(async (_ids: number[]) => {});
 const mockNavigate = jest.fn();
 let mockOffline = false;
+let mockFocused = true;
 
 jest.mock("../../api", () => ({ api: {} }));
 jest.mock("../../api/auth", () => ({ useAuthUid: () => "seed-user" }));
@@ -46,7 +47,7 @@ jest.mock("../../features/social/notificationHooks", () => ({
 }));
 jest.mock("@react-navigation/native", () => ({
   useNavigation: () => ({ navigate: mockNavigate }),
-  useIsFocused: () => true,
+  useIsFocused: () => mockFocused,
 }));
 
 const props = {} as NotificationsProps;
@@ -68,6 +69,8 @@ beforeEach(() => {
   mockRequests.mockReset();
   mockRespond.mockReset();
   mockOffline = false;
+  mockFocused = true;
+  mockMark.mockReset().mockResolvedValue(undefined);
   mockUpdates.mockResolvedValue([]);
   mockRequests.mockResolvedValue([]);
 });
@@ -190,3 +193,76 @@ it("accepts only after server confirmation and keeps other requests visible", as
   expect(screen.getByText("Jamie")).toBeTruthy();
   expect(mockRespond).toHaveBeenCalledWith(7, "approve");
 });
+
+it.each(["refocus", "reconnect"] as const)(
+  "retries a failed view mark on %s without concurrent requests or loops",
+  async (trigger) => {
+    const { act } = await import("@testing-library/react-native");
+    mockUpdates.mockResolvedValue([
+      { id: 11, type: "BADGE_EARNED", message: "Unread badge", viewed: false },
+    ]);
+    let fail!: (reason: Error) => void;
+    mockMark.mockImplementationOnce(
+      () =>
+        new Promise((_, reject) => {
+          fail = reject;
+        }),
+    );
+    const client = new QueryClient({
+      defaultOptions: { queries: { retry: false, gcTime: Infinity } },
+    });
+    client.setQueryData(["unread", "seed-user"], { unViewedCount: 3 });
+    const invalidate = jest.spyOn(client, "invalidateQueries");
+    const tree = () => (
+      <QueryClientProvider client={client}>
+        <NotificationsScreen {...props} />
+      </QueryClientProvider>
+    );
+    const screen = await render(tree());
+    await waitFor(() => expect(mockMark).toHaveBeenCalledTimes(1));
+
+    // A focus change while the first request is pending cannot duplicate it.
+    mockFocused = false;
+    await screen.rerender(tree());
+    mockFocused = true;
+    await screen.rerender(tree());
+    expect(mockMark).toHaveBeenCalledTimes(1);
+    await act(async () => {
+      fail(new Error("offline"));
+    });
+    await screen.rerender(tree());
+    expect(mockMark).toHaveBeenCalledTimes(1);
+    expect(invalidate).not.toHaveBeenCalled();
+    expect(client.getQueryData(["unread", "seed-user"])).toEqual({
+      unViewedCount: 3,
+    });
+
+    if (trigger === "refocus") {
+      mockFocused = false;
+      await screen.rerender(tree());
+      mockFocused = true;
+    } else {
+      mockOffline = true;
+      await screen.rerender(tree());
+      mockOffline = false;
+    }
+    await screen.rerender(tree());
+    await waitFor(() => expect(mockMark).toHaveBeenCalledTimes(2));
+    await waitFor(() =>
+      expect(invalidate).toHaveBeenCalledWith({
+        queryKey: ["unread", "seed-user"],
+      }),
+    );
+    expect(mockMark).toHaveBeenLastCalledWith([11]);
+    expect(client.getQueryData(["unread", "seed-user"])).toEqual({
+      unViewedCount: 3,
+    });
+
+    // Cached unread rows can outlive the successful POST.
+    mockFocused = false;
+    await screen.rerender(tree());
+    mockFocused = true;
+    await screen.rerender(tree());
+    expect(mockMark).toHaveBeenCalledTimes(2);
+  },
+);

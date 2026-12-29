@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from "react";
+import React, { useRef, useState } from "react";
 import {
   ActivityIndicator,
   Pressable,
@@ -19,7 +19,8 @@ import { isOffline } from "../../monitoring/connectivityState";
 import { useTheme } from "../../theme/ThemeProvider";
 import { HomeArtwork } from "../home/HomeArtwork";
 import { socialKeys } from "./keys";
-import { markNotificationsViewed, notificationKeys } from "./notificationHooks";
+import { notificationKeys } from "./notificationHooks";
+import { useMarkUpdatesViewed } from "./useMarkUpdatesViewed";
 import { initials } from "./relationship";
 import { UpdatesArtwork } from "./UpdatesArtwork";
 import {
@@ -54,24 +55,7 @@ export default function NotificationsScreen(props: NotificationsProps) {
     enabled: uid !== null && focused,
     retry: false,
   });
-  const marked = useRef<string | null>(null);
-  useEffect(() => {
-    if (!focused || !uid || !updates.data) return;
-    const stamp = `${uid}:${updates.dataUpdatedAt}`;
-    if (marked.current === stamp) return;
-    marked.current = stamp;
-    const ids = updates.data
-      .filter((item) => !item.viewed)
-      .map((item) => item.id);
-    if (!ids.length) return;
-    void markNotificationsViewed(ids)
-      .then(() =>
-        client.invalidateQueries({ queryKey: notificationKeys.unread(uid) }),
-      )
-      .catch(() => {
-        // The unread count remains server-backed if marking fails.
-      });
-  }, [client, focused, uid, updates.data, updates.dataUpdatedAt]);
+  useMarkUpdatesViewed({ uid, focused, offline, notifications: updates.data });
 
   const busy = useRef(new Set<number>());
   const [pending, setPending] = useState<Record<number, "approve" | "decline">>(
