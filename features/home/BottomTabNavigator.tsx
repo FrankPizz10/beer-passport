@@ -32,11 +32,9 @@ type TabRoot = "Home" | "SearchBeers" | "Notifications" | "YourBeers";
 /** Each tab owns its own stack; detail components are shared, not duplicated. */
 function TabStack({
   root,
-  header,
   backHeader,
 }: {
   root: TabRoot;
-  header: () => ReactNode;
   backHeader: (onBack: () => void) => ReactNode;
 }) {
   return (
@@ -64,7 +62,7 @@ function TabStack({
       <Stack.Screen
         name="YourBeers"
         component={YourBeersScreen}
-        options={{ header }}
+        options={{ headerShown: false }}
       />
       <Stack.Screen
         name="Category"
@@ -129,10 +127,8 @@ const destinations = {
 } as const;
 
 export const BottomTabNavigator = ({
-  header,
   backHeader,
 }: {
-  header: () => ReactNode;
   backHeader: (onBack: () => void) => ReactNode;
 }) => {
   const { colors } = useTheme();
@@ -180,11 +176,7 @@ export const BottomTabNavigator = ({
       {(Object.keys(destinations) as (keyof PrimaryTabs)[]).map((name) => (
         <Tab.Screen key={name} name={name}>
           {() => (
-            <TabStack
-              root={destinations[name].root}
-              header={header}
-              backHeader={backHeader}
-            />
+            <TabStack root={destinations[name].root} backHeader={backHeader} />
           )}
         </Tab.Screen>
       ))}

@@ -2,6 +2,7 @@ import React from "react";
 import { beforeEach, expect, it, jest } from "@jest/globals";
 import { fireEvent, render, screen } from "@testing-library/react-native";
 import type { YourBeersProps } from "../../app/navigationTypes";
+import { ThemeProvider } from "../../theme/ThemeProvider";
 import YourBeersScreen from "../../features/library/YourBeersScreen";
 
 const mockNavigate = jest.fn();
@@ -44,6 +45,7 @@ const mockProfile = {
 };
 
 jest.mock("@react-navigation/native", () => ({
+  useIsFocused: () => true,
   useNavigation: () => ({ navigate: mockNavigate, setParams: mockSetParams }),
 }));
 jest.mock("@expo/vector-icons", () => ({ Ionicons: () => null }));
@@ -111,9 +113,31 @@ it("opens the requested Likes section and updates the route when switching", asy
   } as YourBeersProps;
   await render(<YourBeersScreen {...likedProps} />);
   expect(
-    screen.getByRole("tab", { name: /Favorites/ }).props.accessibilityState
+    screen.getByRole("tab", { name: /Likes/ }).props.accessibilityState
       .selected,
   ).toBe(true);
   fireEvent.press(screen.getByRole("tab", { name: /Tried/ }));
   expect(mockSetParams).toHaveBeenCalledWith({ section: "tried" });
+});
+
+it("uses the approved paper plane and preserves the selected list across appearance changes", async () => {
+  const view = await render(
+    <ThemeProvider appearance="light">
+      <YourBeersScreen {...props} />
+    </ThemeProvider>,
+  );
+  expect(screen.getByText("My passport")).toBeTruthy();
+  expect(screen.getByTestId("passport-artwork-plane").props.source).toBe(
+    require("../../assets/heritage/passport/plane-day.png"),
+  );
+  expect(screen.getByText("Tried beers")).toBeTruthy();
+  await view.rerender(
+    <ThemeProvider appearance="dark">
+      <YourBeersScreen {...props} />
+    </ThemeProvider>,
+  );
+  expect(screen.getByTestId("passport-artwork-plane").props.source).toBe(
+    require("../../assets/heritage/passport/plane-night.png"),
+  );
+  expect(screen.getByText("Tried beers")).toBeTruthy();
 });

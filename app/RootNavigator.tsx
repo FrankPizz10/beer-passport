@@ -148,7 +148,6 @@ function AuthenticatedTabs() {
 
   return (
     <BottomTabNavigator
-      header={CustomHeader}
       backHeader={(onBack) => <CustomHeaderWithBack onBack={onBack} />}
     />
   );
