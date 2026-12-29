@@ -1,13 +1,12 @@
 import React, { useCallback, useEffect, useState } from "react";
 import {
   ActivityIndicator,
-  Image,
   Modal,
-  Platform,
   StatusBar,
   Pressable,
   ScrollView,
   StyleSheet,
+  useWindowDimensions,
   View,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
@@ -17,7 +16,7 @@ import {
   useNavigation,
 } from "@react-navigation/native";
 import { useQueryClient } from "@tanstack/react-query";
-import { Ionicons, MaterialCommunityIcons } from "@expo/vector-icons";
+import { Ionicons } from "@expo/vector-icons";
 import { sendEmailVerification } from "firebase/auth";
 import * as Device from "expo-device";
 import type { HomeProps } from "../../app/navigationTypes";
@@ -30,6 +29,7 @@ import { useAuthUid } from "../../api/auth";
 import { useTheme } from "../../theme/ThemeProvider";
 import { useUnreadNotifications } from "../social/notificationHooks";
 import { HomePassportHighlights } from "./HomePassportHighlights";
+import { HomeArtwork } from "./HomeArtwork";
 import { homeKeys } from "./keys";
 import { homeApi, useHomeSummary } from "./hooks";
 
@@ -58,6 +58,12 @@ const HomeScreen = (props: HomeProps) => {
   const { data: unread } = useUnreadNotifications();
   const unreadCount = unread?.unViewedCount ?? 0;
   const theme = useTheme();
+  const { width, fontScale } = useWindowDimensions();
+  const stacked = fontScale > 1.4 || width < 340;
+  const displayStyle = {
+    fontFamily: theme.fontFamilies.display,
+    fontWeight: "normal" as const,
+  };
   const [verificationDismissed, setVerificationDismissed] = useState(false);
   const [verificationSent, setVerificationSent] = useState(false);
   const [verificationError, setVerificationError] = useState(false);
@@ -128,23 +134,20 @@ const HomeScreen = (props: HomeProps) => {
           barStyle={theme.mode === "dark" ? "light-content" : "dark-content"}
         />
       )}
-      <ScrollView showsVerticalScrollIndicator={false}>
-        <View style={[styles.hero, { backgroundColor: theme.colors.banner }]}>
-          <View style={styles.topBar}>
-            <View style={styles.brand}>
-              <Image
-                source={require("../../assets/BeerIcon.png")}
-                style={styles.brandIcon}
-                accessible={false}
-              />
-              {/* Decorative brand wordmark, not user-facing content. */}
+      <ScrollView
+        showsVerticalScrollIndicator={false}
+        contentContainerStyle={styles.scrollContent}
+      >
+        <View style={styles.page}>
+          <View style={[styles.topBar, stacked && styles.topBarStack]}>
+            <View style={[styles.brand, stacked && styles.brandStack]}>
+              <HomeArtwork name="compass" size={40} />
               <AppText
                 variant="title"
-                color="bannerText"
-                maxFontSizeMultiplier={1}
-                style={styles.wordmark}
+                color="title"
+                style={[displayStyle, styles.wordmark]}
               >
-                BeerPassport
+                Beer Passport
               </AppText>
             </View>
             <View style={styles.headerActions}>
@@ -158,15 +161,13 @@ const HomeScreen = (props: HomeProps) => {
                 onPress={() => navigateTo("Notifications")}
                 style={({ pressed }) => [
                   styles.iconButton,
-                  {
-                    opacity: pressed ? 0.75 : 1,
-                  },
+                  { opacity: pressed ? 0.75 : 1 },
                 ]}
               >
                 <Ionicons
                   name="notifications-outline"
                   size={24}
-                  color={theme.colors.bannerText}
+                  color={theme.colors.title}
                 />
                 {unreadCount > 0 && (
                   <View
@@ -188,83 +189,198 @@ const HomeScreen = (props: HomeProps) => {
               </Pressable>
               <Pressable
                 accessibilityRole="button"
+                testID="home-profile"
                 accessibilityLabel="Open your profile"
                 onPress={() => navigateTo("Profile")}
                 style={({ pressed }) => [
                   styles.iconButton,
-                  {
-                    opacity: pressed ? 0.75 : 1,
-                  },
+                  { opacity: pressed ? 0.75 : 1 },
                 ]}
               >
                 <Ionicons
                   name="person-outline"
                   size={25}
-                  color={theme.colors.bannerText}
+                  color={theme.colors.title}
                 />
               </Pressable>
             </View>
           </View>
 
-          <AppText
-            variant="display"
-            color="bannerText"
-            accessibilityRole="header"
-            style={styles.heroTitle}
+          <Card
+            color="surface"
+            elevation="none"
+            radius="xl"
+            padding="xl"
+            style={[styles.heroCard, { borderColor: theme.colors.borderMuted }]}
           >
-            Welcome back!
-          </AppText>
-          <View style={styles.heroIntro}>
-            <AppText color="bannerText" style={styles.heroCopy}>
-              Explore new beers, grow your collection, and build your beer
-              passport.
-            </AppText>
-            <View
-              accessibilityElementsHidden
-              importantForAccessibility="no-hide-descendants"
-            >
-              <MaterialCommunityIcons
-                name="lighthouse"
-                size={65}
-                color={theme.colors.accentEarned}
+            <View style={[styles.heroRow, stacked && styles.heroStack]}>
+              <View style={[styles.heroCopy, stacked && styles.heroCopyStack]}>
+                <AppText
+                  variant="display"
+                  color="title"
+                  accessibilityRole="header"
+                  style={displayStyle}
+                >
+                  Welcome back
+                </AppText>
+                <AppText color="textSecondary">
+                  Explore new beers and build your personal beer passport.
+                </AppText>
+              </View>
+              <HomeArtwork
+                name="ship"
+                size={
+                  stacked
+                    ? 120
+                    : Math.min(
+                        200,
+                        Math.round(Math.min(width - 72, 660) * 0.43),
+                      )
+                }
               />
             </View>
-          </View>
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel="Discover beer"
-            onPress={() => navigateTo("SearchBeers")}
-            style={({ pressed }) => [
-              styles.discover,
-              {
-                backgroundColor: theme.colors.accentEarned,
-                opacity: pressed ? 0.82 : 1,
-              },
-            ]}
-          >
-            <Ionicons
-              name="search-outline"
-              size={26}
-              color={theme.colors.accentEarnedText}
-            />
-            <AppText
-              variant="button"
-              color="accentEarnedText"
-              style={styles.discoverLabel}
+            <Pressable
+              accessibilityRole="button"
+              testID="home-discover"
+              accessibilityLabel="Discover beer"
+              onPress={() => navigateTo("SearchBeers")}
+              style={({ pressed }) => [
+                styles.discover,
+                {
+                  backgroundColor: theme.colors.accentEarned,
+                  opacity: pressed ? 0.82 : 1,
+                },
+              ]}
             >
-              Discover beer
-            </AppText>
-            <Ionicons
-              name="chevron-forward"
-              size={21}
-              color={theme.colors.accentEarnedText}
-            />
-          </Pressable>
-        </View>
+              <Ionicons
+                name="search-outline"
+                size={22}
+                color={theme.colors.accentEarnedText}
+              />
+              <AppText
+                variant="button"
+                color="accentEarnedText"
+                style={styles.discoverLabel}
+              >
+                Discover beer
+              </AppText>
+              <Ionicons
+                name="chevron-forward"
+                size={20}
+                color={theme.colors.accentEarnedText}
+              />
+            </Pressable>
+          </Card>
 
-        <View
-          style={[styles.content, { backgroundColor: theme.colors.background }]}
-        >
+          <View style={styles.section}>
+            <AppText
+              variant="title"
+              color="title"
+              accessibilityRole="header"
+              style={displayStyle}
+            >
+              Your passport
+            </AppText>
+            <Card color="surface" elevation="none" radius="xl" padding="lg">
+              <View style={[styles.statsRow, stacked && styles.statsStack]}>
+                {(
+                  [
+                    {
+                      name: "tried",
+                      label: "Tried",
+                      count: triedCount,
+                      route: "YourBeers",
+                    },
+                    {
+                      name: "likes",
+                      label: "Likes",
+                      count: likedCount,
+                      route: "YourBeers",
+                    },
+                    {
+                      name: "badges",
+                      label: "Badges",
+                      count: badgeCount,
+                      route: "YourBadges",
+                    },
+                  ] as const
+                ).map(({ name, label, count, route }, index) => (
+                  <React.Fragment key={name}>
+                    {index > 0 && (
+                      <View
+                        style={[
+                          stacked
+                            ? styles.horizontalDivider
+                            : styles.statDivider,
+                          { backgroundColor: theme.colors.borderMuted },
+                        ]}
+                      />
+                    )}
+                    <Pressable
+                      testID={`home-stat-${name}`}
+                      accessibilityRole="button"
+                      accessibilityLabel={`${label}, ${summary.isPending || summary.isError ? "unavailable" : count}`}
+                      onPress={() => {
+                        if (route === "YourBadges") navigateTo(route);
+                        else
+                          navigation.navigate("PassportTab", {
+                            screen: "YourBeers",
+                            params: {
+                              section: name === "likes" ? "liked" : "tried",
+                            },
+                            pop: true,
+                          });
+                      }}
+                      style={({ pressed }) => [
+                        styles.statItem,
+                        stacked && styles.statStackItem,
+                        { opacity: pressed ? 0.75 : 1 },
+                      ]}
+                    >
+                      <HomeArtwork name={name} size={48} />
+                      <AppText variant="title" color="title" align="center">
+                        {summary.isPending || summary.isError
+                          ? "—"
+                          : String(count)}
+                      </AppText>
+                      <AppText
+                        variant="bodySmall"
+                        color="textSecondary"
+                        align="center"
+                      >
+                        {label}
+                      </AppText>
+                    </Pressable>
+                  </React.Fragment>
+                ))}
+              </View>
+              {summary.isPending && summary.fetchStatus !== "paused" && (
+                <ActivityIndicator
+                  accessibilityLabel="Loading your passport totals"
+                  color={theme.colors.title}
+                  size="small"
+                />
+              )}
+              {summary.isPending && summary.fetchStatus === "paused" && (
+                <AppText color="textSecondary">
+                  Reconnect to load your passport totals.
+                </AppText>
+              )}
+              {summary.isError && (
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel="Retry loading passport totals"
+                  onPress={() => void summary.refetch()}
+                  style={styles.retryRow}
+                >
+                  <AppText variant="bodySmall" color="danger">
+                    Your totals could not load. Tap to try again.
+                  </AppText>
+                </Pressable>
+              )}
+            </Card>
+          </View>
+
           <HomePassportHighlights
             hasEmptyPassport={Boolean(
               summary.data &&
@@ -280,86 +396,13 @@ const HomeScreen = (props: HomeProps) => {
             openBadges={() => navigateTo("YourBadges")}
           />
 
-          <View style={styles.sectionHeading}>
-            <View>
-              <AppText variant="title" color="title" accessibilityRole="header">
-                Your passport
-              </AppText>
-            </View>
-            {summary.isPending && (
-              <ActivityIndicator
-                accessibilityLabel="Loading your passport totals"
-                color={theme.colors.highlight}
-                size="small"
-              />
-            )}
-          </View>
-
-          <Card
-            color="surfaceMuted"
-            elevation="none"
-            radius="xl"
-            padding="lg"
-            style={styles.statsCard}
-          >
-            <Stat
-              value={
-                summary.isPending || summary.isError ? "—" : String(triedCount)
-              }
-              label="tried"
-            />
-            <View
-              style={[
-                styles.statDivider,
-                { backgroundColor: theme.colors.borderMuted },
-              ]}
-            />
-            <Stat
-              value={
-                summary.isPending || summary.isError ? "—" : String(likedCount)
-              }
-              label="favorites"
-            />
-            <View
-              style={[
-                styles.statDivider,
-                { backgroundColor: theme.colors.borderMuted },
-              ]}
-            />
-            <Stat
-              value={
-                summary.isPending || summary.isError ? "—" : String(badgeCount)
-              }
-              label="badges"
-            />
-          </Card>
-
-          {summary.isError && (
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel="Retry loading passport totals"
-              onPress={() => void summary.refetch()}
-              style={styles.retryRow}
-            >
-              <AppText variant="bodySmall" color="danger">
-                Your totals could not load. Tap to try again.
-              </AppText>
-            </Pressable>
-          )}
-
           {(
             [
-              {
-                label: "Tried & favorites",
-                icon: "bookmark-outline",
-                route: "YourBeers",
-              },
               {
                 label: "Collections",
                 icon: "albums-outline",
                 route: "AllCollections",
               },
-              { label: "Badges", icon: "ribbon-outline", route: "YourBadges" },
               { label: "Friends", icon: "people-outline", route: "Friends" },
             ] as const
           ).map(({ label, icon, route }) => (
@@ -465,45 +508,36 @@ const HomeScreen = (props: HomeProps) => {
   );
 };
 
-function Stat({ value, label }: { value: string; label: string }) {
-  return (
-    <View style={styles.statItem}>
-      <AppText variant="display" color="title" weight="bold">
-        {value}
-      </AppText>
-      <AppText variant="bodySmall" color="textSecondary" align="center">
-        {label}
-      </AppText>
-    </View>
-  );
-}
-
 export default HomeScreen;
 
 const styles = StyleSheet.create({
   safeArea: { flex: 1 },
-  content: {
-    marginTop: -22,
-    borderTopLeftRadius: 22,
-    borderTopRightRadius: 22,
+  scrollContent: { alignItems: "center" },
+  page: {
+    width: "100%",
+    maxWidth: 760,
     paddingHorizontal: 20,
-    paddingTop: 16,
+    paddingTop: 12,
     paddingBottom: 28,
+    gap: 20,
   },
-  hero: { paddingHorizontal: 20, paddingTop: 12, paddingBottom: 43 },
   topBar: {
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "space-between",
+    flexWrap: "wrap",
     gap: 8,
   },
-  brand: { flex: 1, flexDirection: "row", alignItems: "center", gap: 8 },
-  brandIcon: { width: 34, height: 34, borderRadius: 10 },
-  wordmark: {
+  topBarStack: { flexDirection: "column", alignItems: "flex-start" },
+  brandStack: { alignSelf: "stretch" },
+  brand: {
+    flexGrow: 1,
     flexShrink: 1,
-    fontSize: 24,
-    fontFamily: Platform.select({ ios: "Georgia", android: "serif" }),
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
   },
+  wordmark: { flexShrink: 1 },
   headerActions: { alignItems: "center", flexDirection: "row", gap: 3 },
   unreadBadge: {
     position: "absolute",
@@ -517,48 +551,45 @@ const styles = StyleSheet.create({
   iconButton: {
     alignItems: "center",
     justifyContent: "center",
-    height: 46,
-    width: 46,
+    minHeight: 48,
+    minWidth: 48,
   },
-  heroTitle: {
-    fontSize: 39,
-    marginTop: 17,
-    fontFamily: Platform.select({ ios: "Georgia", android: "serif" }),
-  },
-  heroIntro: {
-    flexDirection: "row",
-    gap: 12,
-    alignItems: "center",
-    marginTop: 5,
-  },
-  heroCopy: { flex: 1 },
+  heroCard: { borderWidth: StyleSheet.hairlineWidth, gap: 16 },
+  heroRow: { flexDirection: "row", alignItems: "center", gap: 8 },
+  heroStack: { flexDirection: "column", alignItems: "flex-start" },
+  heroCopy: { flex: 1, flexShrink: 1, gap: 6 },
+  heroCopyStack: { flex: 0, alignSelf: "stretch" },
   discover: {
     flexDirection: "row",
     alignItems: "center",
-    minHeight: 60,
-    marginTop: 17,
-    gap: 14,
-    paddingHorizontal: 18,
+    minHeight: 48,
+    gap: 10,
+    paddingHorizontal: 14,
     paddingVertical: 10,
-    borderRadius: 19,
+    borderRadius: 12,
   },
-  discoverLabel: { flex: 1, fontSize: 20 },
-  sectionHeading: {
+  discoverLabel: { flex: 1 },
+  section: { gap: 10 },
+  statsRow: { flexDirection: "row", alignItems: "stretch" },
+  statsStack: { flexDirection: "column" },
+  statItem: {
     alignItems: "center",
-    flexDirection: "row",
-    justifyContent: "space-between",
-    marginBottom: 14,
-    marginTop: 25,
+    justifyContent: "center",
+    flex: 1,
+    minWidth: 0,
+    minHeight: 48,
+    paddingVertical: 4,
+    gap: 3,
   },
-  statsCard: {
-    alignItems: "center",
+  statStackItem: {
+    flex: 0,
     flexDirection: "row",
-    justifyContent: "space-around",
-    marginBottom: 12,
+    justifyContent: "flex-start",
+    gap: 12,
   },
-  statItem: { alignItems: "center", flex: 1, paddingVertical: 8 },
-  statDivider: { height: 42, width: 1 },
-  retryRow: { marginTop: 0, marginBottom: 18 },
+  statDivider: { width: StyleSheet.hairlineWidth },
+  horizontalDivider: { height: StyleSheet.hairlineWidth },
+  retryRow: { minHeight: 48, justifyContent: "center" },
   secondaryLink: {
     flexDirection: "row",
     alignItems: "center",

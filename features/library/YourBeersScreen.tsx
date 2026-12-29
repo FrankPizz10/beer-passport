@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React from "react";
 import {
   ActivityIndicator,
   Pressable,
@@ -23,7 +23,9 @@ const YourBeersScreen = (props: YourBeersProps) => {
   const navigation = useNavigation<(typeof props)["navigation"]>();
   const theme = useTheme();
   const { profile, retryProfile } = useAuthContext();
-  const [selection, setSelection] = useState<"tried" | "liked">("tried");
+  const selection = props.route?.params?.section ?? "tried";
+  const setSelection = (section: "tried" | "liked") =>
+    navigation.setParams({ section });
   const userId = profile.status === "loaded" ? profile.profile.id : undefined;
   const { triedQuery, likedQuery, triedBeers, likedBeers } =
     useYourBeers(userId);

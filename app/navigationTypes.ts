@@ -8,7 +8,7 @@ import type { NativeStackScreenProps } from "@react-navigation/native-stack";
 export type AuthenticatedStackParamList = {
   Home: undefined;
   SearchBeers: undefined;
-  YourBeers: undefined;
+  YourBeers: { section?: "tried" | "liked" } | undefined;
   Category: { cat_id: number };
   Beer: { beer_id: number; collection_id?: number };
   Brewery: { brewery_id: number };

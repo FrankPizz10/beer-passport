@@ -1,7 +1,6 @@
 import React from "react";
 import {
   ActivityIndicator,
-  Platform,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -27,7 +26,7 @@ export function HomePassportHighlights({
   exploreCollections: () => void;
   openBadges: () => void;
 }) {
-  const { colors } = useTheme();
+  const { colors, fontFamilies } = useTheme();
   const collections = useCollections();
   const badges = useYourBadges();
   const available = new Map(
@@ -56,6 +55,9 @@ export function HomePassportHighlights({
     progress > 0 ? progress + "% complete" : "Less than 1% complete";
   const collectionPending = collections.isPending || badges.isPending;
   const collectionError = collections.isError || badges.isError;
+  const paused =
+    (collections.isPending && collections.fetchStatus === "paused") ||
+    (badges.isPending && badges.fetchStatus === "paused");
 
   return (
     <View style={styles.highlights}>
@@ -79,6 +81,12 @@ export function HomePassportHighlights({
             variant="ghost"
             onPress={exploreCollections}
           />
+        </Card>
+      ) : paused ? (
+        <Card color="surface" elevation="none" radius="xl" padding="lg">
+          <AppText color="textSecondary">
+            Collection progress is available when you reconnect.
+          </AppText>
         </Card>
       ) : collectionPending ? (
         <ActivityIndicator
@@ -105,16 +113,18 @@ export function HomePassportHighlights({
             padding="xl"
             style={[styles.collection, { borderColor: colors.borderMuted }]}
           >
-            <Ionicons
-              name="albums-outline"
-              size={29}
-              color={colors.accentEarnedLine}
-            />
             <View style={styles.collectionCopy}>
-              <AppText weight="bold" color="title">
-                {next ? "Continue collection" : "Explore collections"}
+              <AppText
+                variant="title"
+                color="title"
+                style={{
+                  fontFamily: fontFamilies.display,
+                  fontWeight: "normal",
+                }}
+              >
+                {next ? "Pick up where you left off" : "Explore collections"}
               </AppText>
-              <AppText variant="bodySmall" color="textSecondary">
+              <AppText color="textSecondary">
                 {next
                   ? next.collection.name
                   : showOnboarding
@@ -124,6 +134,14 @@ export function HomePassportHighlights({
               {next && (
                 <>
                   <View
+                    accessibilityRole="progressbar"
+                    accessibilityLabel="Collection progress"
+                    accessibilityValue={{
+                      min: 0,
+                      max: 100,
+                      now: progress,
+                      text: progressLabel,
+                    }}
                     style={[
                       styles.track,
                       { backgroundColor: colors.borderMuted },
@@ -159,7 +177,7 @@ export function HomePassportHighlights({
           variant="title"
           color="title"
           accessibilityRole="header"
-          style={styles.stampHeading}
+          style={{ fontFamily: fontFamilies.display, fontWeight: "normal" }}
         >
           My stamps
         </AppText>
@@ -170,6 +188,10 @@ export function HomePassportHighlights({
             variant="ghost"
             onPress={() => void badges.refetch()}
           />
+        ) : badges.isPending && badges.fetchStatus === "paused" ? (
+          <AppText color="textSecondary">
+            Reconnect to load your stamps.
+          </AppText>
         ) : badges.isPending ? (
           <ActivityIndicator
             accessibilityLabel="Loading your stamps"
@@ -240,9 +262,6 @@ const styles = StyleSheet.create({
   track: { height: 8, borderRadius: 4, overflow: "hidden", marginVertical: 4 },
   fill: { height: "100%", borderRadius: 4 },
   stamps: { gap: 10 },
-  stampHeading: {
-    fontFamily: Platform.select({ ios: "Georgia", android: "serif" }),
-  },
   emptyStamp: {
     flexDirection: "row",
     alignItems: "center",
