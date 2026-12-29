@@ -455,3 +455,17 @@ export function isGoogleSignInConfigured(): boolean {
 export async function isAppleSignInAvailable(): Promise<boolean> {
   return appleAdapter.isAvailable();
 }
+
+/** Load official native button artwork through the same optional SDK adapters. */
+export async function loadProviderButtons() {
+  const [google, apple] = await Promise.all([
+    isGoogleSignInConfigured() ? loadGoogleModule() : Promise.resolve(null),
+    loadAppleModule(),
+  ]);
+  return {
+    Google: google?.GoogleSigninButton,
+    Apple: apple?.AppleAuthenticationButton,
+    appleStyles: apple?.AppleAuthenticationButtonStyle,
+    appleTypes: apple?.AppleAuthenticationButtonType,
+  };
+}
