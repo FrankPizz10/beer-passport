@@ -21,7 +21,7 @@ Account and Edit Profile share the caller-scoped privacy endpoint `PUT /api/user
 
 Username is read-only because the server has no authenticated username update route. Display-name editing and curated avatar selection or clearing have no verified profile update contract for this release. Initials are the fallback. D7 owns curated avatar selection. Account appearance follows the device; there is no stored appearance setting.
 
-Email and password updates require Firebase reauthentication. Email synchronization uses the existing `PATCH /api/users/email` and verifies the returned UID and email. If Firebase succeeds and synchronization fails, the dialog offers a sync retry. Account deletion continues through the existing backend-first identity-verification flow.
+Email and password updates require Firebase reauthentication. Email synchronization uses the existing `PATCH /api/users/email` and verifies the returned UID and email. If Firebase succeeds and synchronization fails, the dialog can close and Account offers a sync retry. Each retry checks the current Firebase UID and email and verifies the backend response. After restart, a mismatch with the authenticated self-profile exposes the retry again. When the profile cannot load, the signed-in user can explicitly retry using the current Firebase email. No recovery data is persisted. Account deletion continues through the existing backend-first identity-verification flow.
 
 Create Account and Complete Profile retain Firebase identity on provisioning failure. Availability checks are advisory, and provisioning remains authoritative for uniqueness and recovery. Password reset confirmation does not disclose account existence.
 

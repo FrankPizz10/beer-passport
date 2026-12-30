@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React, { useRef, useState } from "react";
 import {
   KeyboardAvoidingView,
   Modal,
@@ -17,30 +17,35 @@ import { AppText } from "../../components/AppText";
 import { Button } from "../../components/Button";
 import { useTheme } from "../../theme/ThemeProvider";
 import { AuthField } from "../auth/AuthForm";
-import { syncAccountEmail } from "./api";
+import { syncCurrentAccountEmail, type EmailSyncTarget } from "./emailSync";
 
 export function AccountUpdateDialog({
   kind,
   onClose,
   onUpdated,
+  onEmailChanged,
 }: {
   kind: "email" | "password";
   onClose: () => void;
   onUpdated: () => void;
+  onEmailChanged: (target: EmailSyncTarget) => void;
 }) {
   const theme = useTheme();
+  const openingUid = useRef(getAuthInstance()?.currentUser?.uid);
   const [current, setCurrent] = useState("");
   const [next, setNext] = useState("");
   const [confirm, setConfirm] = useState("");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   // If Firebase accepted an email change but the backend did not, retry
-  // synchronization with the current Firebase email after reauthentication.
-  const [emailChanged, setEmailChanged] = useState(false);
+  // synchronization with the current Firebase email. The password is no longer needed.
+  const [emailChanged, setEmailChanged] = useState<EmailSyncTarget | null>(
+    null,
+  );
   async function submit() {
     if (busy) return;
     if (
-      !current ||
+      (!emailChanged && !current) ||
       !next ||
       (kind === "password" && (!confirm || next !== confirm))
     ) {
@@ -56,37 +61,44 @@ export function AccountUpdateDialog({
       return;
     }
     const user = getAuthInstance()?.currentUser;
-    if (!user?.email) {
+    if (!user?.email || user.uid !== openingUid.current) {
       setError("Sign in again to update your account.");
       return;
     }
     setBusy(true);
     setError("");
-    let changed = emailChanged;
+    let target = emailChanged;
     try {
-      await reauthenticateWithCredential(
-        user,
-        EmailAuthProvider.credential(user.email, current),
-      );
-      if (getAuthInstance()?.currentUser?.uid !== user.uid)
-        throw new Error("Session changed");
-      if (kind === "password") {
-        await updatePassword(user, next);
+      if (kind === "email" && target) {
+        await syncCurrentAccountEmail(target);
       } else {
-        if (!changed) {
-          await updateEmail(user, next);
-          changed = true;
-          setEmailChanged(true);
+        const originalEmail = user.email;
+        await reauthenticateWithCredential(
+          user,
+          EmailAuthProvider.credential(originalEmail, current),
+        );
+        const active = getAuthInstance()?.currentUser;
+        if (active?.uid !== user.uid || active.email !== originalEmail)
+          throw new Error("Session changed.");
+        if (kind === "password") {
+          await updatePassword(active, next);
+          if (getAuthInstance()?.currentUser?.uid !== user.uid)
+            throw new Error("Session changed.");
+        } else {
+          const email = next.trim();
+          if (email !== originalEmail) await updateEmail(active, email);
+          target = { uid: user.uid, email };
+          setEmailChanged(target);
+          setCurrent("");
+          onEmailChanged(target);
+          await syncCurrentAccountEmail(target);
         }
-        if (getAuthInstance()?.currentUser?.uid !== user.uid)
-          throw new Error("Session changed");
-        await syncAccountEmail(user.uid, next);
       }
       onUpdated();
     } catch {
       setError(
-        changed
-          ? "Your sign-in email changed, but the profile could not be synced. Retry to finish."
+        target
+          ? "Your sign-in email changed, but the profile could not be synced. You can retry later."
           : "Could not update your account. Check your details and try again.",
       );
     } finally {
@@ -99,7 +111,7 @@ export function AccountUpdateDialog({
       visible
       animationType="fade"
       onRequestClose={() => {
-        if (!busy && !emailChanged) onClose();
+        if (!busy) onClose();
       }}
     >
       <KeyboardAvoidingView
@@ -139,12 +151,14 @@ export function AccountUpdateDialog({
                 editable={!emailChanged}
               />
             )}
-            <AuthField
-              label="Current password"
-              value={current}
-              onChangeText={setCurrent}
-              secureTextEntry
-            />
+            {!emailChanged && (
+              <AuthField
+                label="Current password"
+                value={current}
+                onChangeText={setCurrent}
+                secureTextEntry
+              />
+            )}
             {kind === "password" && (
               <>
                 <AuthField
@@ -169,20 +183,20 @@ export function AccountUpdateDialog({
             ) : null}
             <Button
               label={emailChanged ? "Retry sync" : "Save changes"}
-              accessibilityLabel={`Save ${kind}`}
+              accessibilityLabel={
+                emailChanged ? "Retry email sync" : `Save ${kind}`
+              }
               variant="highlight"
               loading={busy}
               onPress={() => void submit()}
             />
-            {!emailChanged && (
-              <Button
-                label="Cancel"
-                accessibilityLabel={`Cancel ${kind} update`}
-                variant="ghost"
-                disabled={busy}
-                onPress={onClose}
-              />
-            )}
+            <Button
+              label={emailChanged ? "Close and retry later" : "Cancel"}
+              accessibilityLabel={`Cancel ${kind} update`}
+              variant="ghost"
+              disabled={busy}
+              onPress={onClose}
+            />
           </View>
         </ScrollView>
       </KeyboardAvoidingView>

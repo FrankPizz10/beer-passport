@@ -8,15 +8,17 @@ const mockNavigate = jest.fn();
 const mockSignOut = jest.fn<() => Promise<void>>();
 const mockRefresh = jest.fn();
 const mockPrivacy = jest.fn<(id: number, value: boolean) => Promise<unknown>>();
-const mockUser = {
+let mockUser = {
   uid: "uid",
   email: "me@example.com",
   providerData: [{ providerId: "password" }],
 };
 const mockReauth = jest.fn<() => Promise<void>>();
 const mockPassword = jest.fn<() => Promise<void>>();
-const mockEmail = jest.fn<() => Promise<void>>();
-const mockSync = jest.fn<() => Promise<void>>();
+const mockEmail =
+  jest.fn<(user: typeof mockUser, email: string) => Promise<void>>();
+const mockSync = jest.fn<(uid: string, email: string) => Promise<void>>();
+let mockProfileEmail = "me@example.com";
 jest.mock("@react-navigation/native", () => ({
   useNavigation: () => ({
     navigate: mockNavigate,
@@ -26,10 +28,17 @@ jest.mock("@react-navigation/native", () => ({
 }));
 jest.mock("../../auth/AuthContext", () => ({
   useAuthContext: () => ({
+    session: { status: "signedIn", uid: mockUser.uid },
     profile: {
       status: "loaded",
-      uid: "uid",
-      profile: { id: 1, user_name: "alex", private: false },
+      uid: mockUser.uid,
+      profile: {
+        id: 1,
+        uid: mockUser.uid,
+        email: mockProfileEmail,
+        user_name: "alex",
+        private: false,
+      },
     },
     user: mockUser,
     refreshProfile: mockRefresh,
@@ -44,14 +53,14 @@ jest.mock("../../auth/providersClient", () => ({
 }));
 jest.mock("../../features/account/api", () => ({
   updateAccountPrivacy: (id: number, value: boolean) => mockPrivacy(id, value),
-  syncAccountEmail: () => mockSync(),
+  syncAccountEmail: (uid: string, email: string) => mockSync(uid, email),
 }));
 jest.mock("../../features/account/DeleteAccountButton", () => () => null);
 jest.mock("firebase/auth", () => ({
   EmailAuthProvider: { credential: jest.fn() },
   reauthenticateWithCredential: () => mockReauth(),
   updatePassword: () => mockPassword(),
-  updateEmail: () => mockEmail(),
+  updateEmail: (user: typeof mockUser, email: string) => mockEmail(user, email),
 }));
 jest.mock("react-native/Libraries/Modal/Modal", () => ({
   __esModule: true,
@@ -64,7 +73,15 @@ beforeEach(() => {
   mockPrivacy.mockReset().mockResolvedValue({});
   mockReauth.mockReset().mockResolvedValue(undefined);
   mockPassword.mockReset().mockResolvedValue(undefined);
-  mockEmail.mockReset().mockResolvedValue(undefined);
+  mockUser = {
+    uid: "uid",
+    email: "me@example.com",
+    providerData: [{ providerId: "password" }],
+  };
+  mockProfileEmail = "me@example.com";
+  mockEmail.mockReset().mockImplementation(async (user, email) => {
+    user.email = email;
+  });
   mockSync.mockReset().mockResolvedValue(undefined);
   mockSignOut.mockReset().mockResolvedValue(undefined);
 });
@@ -138,8 +155,28 @@ it("reauthenticates before changing a password and rejects mismatches", async ()
   expect(mockReauth).toHaveBeenCalledTimes(1);
 });
 
-it("retries email synchronization without changing Firebase email twice", async () => {
-  mockSync.mockRejectedValueOnce(new Error("offline"));
+it("changes Firebase email once and confirms backend synchronization before closing", async () => {
+  const screen = await render(<AccountScreen {...props} />);
+  await fireEvent.press(screen.getByLabelText("Update email address"));
+  await fireEvent.changeText(
+    screen.getByLabelText("New email"),
+    "new@example.com",
+  );
+  await fireEvent.changeText(
+    screen.getByLabelText("Current password"),
+    "password",
+  );
+  await fireEvent.press(screen.getByLabelText("Save email"));
+  await waitFor(() => expect(mockRefresh).toHaveBeenCalledTimes(1));
+  expect(mockSync).toHaveBeenCalledWith("uid", "new@example.com");
+  expect(mockEmail).toHaveBeenCalledTimes(1);
+  expect(screen.queryByLabelText("Save email")).toBeNull();
+});
+
+it("allows closing after failure and retries without another Firebase change", async () => {
+  mockSync
+    .mockRejectedValueOnce(new Error("offline"))
+    .mockRejectedValueOnce(new Error("server"));
   const screen = await render(<AccountScreen {...props} />);
   await fireEvent.press(screen.getByLabelText("Update email address"));
   await fireEvent.changeText(
@@ -152,7 +189,84 @@ it("retries email synchronization without changing Firebase email twice", async 
   );
   await fireEvent.press(screen.getByLabelText("Save email"));
   expect(await screen.findByText(/profile could not be synced/)).toBeTruthy();
-  await fireEvent.press(screen.getByLabelText("Save email"));
-  await waitFor(() => expect(mockSync).toHaveBeenCalledTimes(2));
+  expect(mockRefresh).not.toHaveBeenCalled();
+  await fireEvent.press(screen.getByLabelText("Retry email sync"));
+  expect(await screen.findByText(/profile could not be synced/)).toBeTruthy();
+  await fireEvent.press(screen.getByLabelText("Cancel email update"));
+  expect(screen.queryByLabelText("Retry email sync")).toBeNull();
+  await fireEvent.press(screen.getByLabelText("Sync sign-in email"));
+  await waitFor(() => expect(mockRefresh).toHaveBeenCalledTimes(1));
+  expect(mockSync).toHaveBeenCalledTimes(3);
   expect(mockEmail).toHaveBeenCalledTimes(1);
+  expect(mockReauth).toHaveBeenCalledTimes(1);
+});
+
+it("recovers after restart from the server profile mismatch without stored credentials", async () => {
+  mockUser.email = "new@example.com";
+  const screen = await render(<AccountScreen {...props} />);
+  await fireEvent.press(screen.getByLabelText("Sync sign-in email"));
+  await waitFor(() => expect(mockRefresh).toHaveBeenCalledTimes(1));
+  expect(mockSync).toHaveBeenCalledWith("uid", "new@example.com");
+  expect(mockEmail).not.toHaveBeenCalled();
+  expect(mockReauth).not.toHaveBeenCalled();
+});
+
+it("does not carry pending recovery to another signed-in account", async () => {
+  mockSync.mockRejectedValueOnce(new Error("offline"));
+  const screen = await render(<AccountScreen {...props} />);
+  await fireEvent.press(screen.getByLabelText("Update email address"));
+  await fireEvent.changeText(
+    screen.getByLabelText("New email"),
+    "new@example.com",
+  );
+  await fireEvent.changeText(
+    screen.getByLabelText("Current password"),
+    "password",
+  );
+  await fireEvent.press(screen.getByLabelText("Save email"));
+  await screen.findByText(/profile could not be synced/);
+  await fireEvent.press(screen.getByLabelText("Cancel email update"));
+  mockUser = { ...mockUser, uid: "other", email: "other@example.com" };
+  mockProfileEmail = "other@example.com";
+  await screen.rerender(<AccountScreen {...props} />);
+  expect(screen.queryByLabelText("Sync sign-in email")).toBeNull();
+  expect(mockSync).toHaveBeenCalledTimes(1);
+});
+
+it("keeps persistent failures retryable without false success or trapping the user", async () => {
+  mockUser.email = "new@example.com";
+  mockSync.mockRejectedValue(new Error("offline"));
+  const screen = await render(<AccountScreen {...props} />);
+  await fireEvent.press(screen.getByLabelText("Sync sign-in email"));
+  expect(
+    await screen.findByText(/Could not sync your sign-in email/),
+  ).toBeTruthy();
+  await fireEvent.press(screen.getByLabelText("Sync sign-in email"));
+  expect(
+    await screen.findByText(/Could not sync your sign-in email/),
+  ).toBeTruthy();
+  expect(mockRefresh).not.toHaveBeenCalled();
+  await fireEvent.press(screen.getByLabelText("Open edit profile"));
+  expect(mockNavigate).toHaveBeenCalledWith("EditProfile");
+});
+
+it("does not change or sync email after switching accounts during reauthentication", async () => {
+  mockReauth.mockImplementation(async () => {
+    mockUser = { ...mockUser, uid: "other", email: "other@example.com" };
+  });
+  const screen = await render(<AccountScreen {...props} />);
+  await fireEvent.press(screen.getByLabelText("Update email address"));
+  await fireEvent.changeText(
+    screen.getByLabelText("New email"),
+    "new@example.com",
+  );
+  await fireEvent.changeText(
+    screen.getByLabelText("Current password"),
+    "password",
+  );
+  await fireEvent.press(screen.getByLabelText("Save email"));
+  expect(await screen.findByText(/Could not update your account/)).toBeTruthy();
+  expect(mockEmail).not.toHaveBeenCalled();
+  expect(mockSync).not.toHaveBeenCalled();
+  await fireEvent.press(screen.getByLabelText("Cancel email update"));
 });

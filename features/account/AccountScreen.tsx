@@ -17,6 +17,11 @@ import { DiscoverArtwork } from "../search/DiscoverArtwork";
 import { AccountUpdateDialog } from "./AccountUpdateDialog";
 import { PrivacyControl } from "./PrivacyControl";
 import DeleteAccountButton from "./DeleteAccountButton";
+import {
+  needsEmailSync,
+  syncCurrentAccountEmail,
+  type EmailSyncTarget,
+} from "./emailSync";
 
 function SettingRow({
   title,
@@ -59,7 +64,8 @@ function SettingRow({
 export default function AccountScreen(_props: AccountProps) {
   const navigation = useNavigation<AccountProps["navigation"]>();
   const theme = useTheme();
-  const { profile, user, refreshProfile, retryProfile } = useAuthContext();
+  const { session, profile, user, refreshProfile, retryProfile } =
+    useAuthContext();
   const [dialog, setDialog] = useState<"email" | "password" | null>(null);
   const [panel, setPanel] = useState<"logout" | "delete" | "help" | null>(null);
   const [busy, setBusy] = useState(false);
@@ -69,6 +75,35 @@ export default function AccountScreen(_props: AccountProps) {
     [],
   );
   const [notice, setNotice] = useState("");
+  const [pendingEmail, setPendingEmail] = useState<EmailSyncTarget | null>(
+    null,
+  );
+  const [syncBusy, setSyncBusy] = useState(false);
+  const [syncError, setSyncError] = useState("");
+  const active = getAuthInstance()?.currentUser;
+  const target =
+    session.status === "signedIn" && active?.uid === session.uid && active.email
+      ? { uid: active.uid, email: active.email }
+      : null;
+  const showEmailSync =
+    target &&
+    ((pendingEmail?.uid === target.uid &&
+      pendingEmail.email === target.email) ||
+      needsEmailSync(target.uid, target.email, profile));
+  async function retryEmailSync() {
+    if (!target || syncBusy) return;
+    setSyncBusy(true);
+    setSyncError("");
+    try {
+      await syncCurrentAccountEmail(target);
+      setPendingEmail(null);
+      refreshProfile();
+    } catch {
+      setSyncError("Could not sync your sign-in email. Try again later.");
+    } finally {
+      setSyncBusy(false);
+    }
+  }
   const passwordAvailable =
     getAuthInstance()?.currentUser?.providerData.some(
       (p) => p.providerId === "password",
@@ -224,7 +259,7 @@ export default function AccountScreen(_props: AccountProps) {
       >
         <SettingRow
           title="Email address"
-          detail={user?.email ?? "No email available"}
+          detail={target?.email ?? user?.email ?? "No email available"}
           action={
             passwordAvailable ? (
               <Button
@@ -236,6 +271,21 @@ export default function AccountScreen(_props: AccountProps) {
             ) : undefined
           }
         />
+        {showEmailSync && (
+          <View style={{ gap: theme.spacing.sm }}>
+            <AppText color="textSecondary">
+              Your profile email may need to be synced with your sign-in email.
+            </AppText>
+            {syncError ? <AppText color="danger">{syncError}</AppText> : null}
+            <Button
+              label="Sync sign-in email"
+              accessibilityLabel="Sync sign-in email"
+              variant="highlight"
+              loading={syncBusy}
+              onPress={() => void retryEmailSync()}
+            />
+          </View>
+        )}
         {passwordAvailable && (
           <SettingRow
             title="Password"
@@ -347,7 +397,9 @@ export default function AccountScreen(_props: AccountProps) {
           key={dialog}
           kind={dialog}
           onClose={() => setDialog(null)}
+          onEmailChanged={setPendingEmail}
           onUpdated={() => {
+            if (dialog === "email") setPendingEmail(null);
             setDialog(null);
             setNotice("");
             refreshProfile();
