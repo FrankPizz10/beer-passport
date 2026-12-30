@@ -6,12 +6,16 @@ import type { FriendProfileProps } from "../../app/navigationTypes";
 import { AppText } from "../../components/AppText";
 import { Button } from "../../components/Button";
 import { Card } from "../../components/Card";
-import { ContextualBackButton } from "../../components/ContextualBackButton";
+import { SocialBackButton } from "./SocialBackButton";
 import { EarnedBadgeStamp } from "../../components/EarnedBadgeStamp";
 import { useTheme } from "../../theme/ThemeProvider";
 import { addFriend, removeFriend } from "../../api/legacyRequests";
 import { getFriendStatus, getOtherUserProfile } from "./api";
-import { canViewProfileSections, resolveFriendRelation } from "./relationship";
+import {
+  canViewProfileSections,
+  resolveFriendRelation,
+  initials,
+} from "./relationship";
 import { useOutgoingRequestState } from "./relationshipHooks";
 import { isApiError } from "../../api/errors";
 import { useYourBeers } from "../library/useYourBeers";
@@ -19,6 +23,9 @@ import { useYourBadges } from "../library/useYourBadges";
 import { analytics } from "../../analytics";
 import type { User } from "../../types/models";
 import { SocialState } from "./SocialPrimitives";
+import { SocialArtwork } from "./SocialArtwork";
+import { ProfileStats } from "./ProfileStats";
+import { BeerArtwork } from "../../components/BeerArtwork";
 
 type Relation =
   "unknown" | "none" | "friend" | "pending" | "forbidden" | "error";
@@ -129,10 +136,7 @@ function FriendProfile(props: FriendProfileProps) {
           gap: theme.spacing.lg,
         }}
       >
-        <ContextualBackButton
-          label="Back"
-          onPress={() => navigation.goBack()}
-        />
+        <SocialBackButton label="Back" onPress={() => navigation.goBack()} />
         {profileLoading ? (
           <SocialState title="Loading profile" loading />
         ) : profileError || !user ? (
@@ -169,12 +173,29 @@ function FriendProfile(props: FriendProfileProps) {
                 gap: theme.spacing.md,
               }}
             >
+              <View
+                style={{
+                  width: 72,
+                  height: 72,
+                  borderRadius: theme.radii.xxl,
+                  backgroundColor: theme.colors.surfaceMuted,
+                  alignItems: "center",
+                  justifyContent: "center",
+                }}
+              >
+                <AppText variant="title" color="title">
+                  {initials(user.user_name)}
+                </AppText>
+              </View>
               <AppText
                 variant="display"
                 color="title"
                 accessibilityRole="header"
               >
                 {user.user_name}
+              </AppText>
+              <AppText variant="bodySmall" color="textSecondary">
+                @{user.user_name}
               </AppText>
               {relation === "friend" ? (
                 <AppText variant="bodySmall" color="success">
@@ -187,7 +208,7 @@ function FriendProfile(props: FriendProfileProps) {
               ) : null}
               {relation === "friend" ? (
                 <Button
-                  label="Remove friend"
+                  label="Following"
                   variant="ghost"
                   accessibilityLabel={`Remove ${user.user_name} as a friend`}
                   onPress={() => void changeFriend()}
@@ -195,7 +216,7 @@ function FriendProfile(props: FriendProfileProps) {
                 />
               ) : relation === "pending" ? (
                 <Button
-                  label="Cancel request"
+                  label="Requested"
                   accessibilityLabel={`Cancel friend request to ${user.user_name}`}
                   variant="ghost"
                   onPress={() => void changeFriend()}
@@ -261,7 +282,7 @@ function FriendProfile(props: FriendProfileProps) {
                 </>
               ) : (
                 <Button
-                  label="Add friend"
+                  label="Follow"
                   accessibilityLabel={`Add ${user.user_name} as a friend`}
                   variant="highlight"
                   onPress={() => void changeFriend()}
@@ -274,8 +295,29 @@ function FriendProfile(props: FriendProfileProps) {
                 </AppText>
               )}
             </Card>
+            {user.private && !profileSectionsAllowed && (
+              <Card
+                color="surface"
+                elevation="none"
+                padding="xl"
+                style={{ alignItems: "center", gap: theme.spacing.md }}
+              >
+                <SocialArtwork name="lock" size={48} />
+                <AppText variant="title" color="title">
+                  Private account
+                </AppText>
+                <AppText color="textSecondary">
+                  Only approved followers can view this passport.
+                </AppText>
+              </Card>
+            )}
             {profileSectionsAllowed && (
               <>
+                <ProfileStats
+                  tried={triedQuery.isSuccess ? triedBeers?.length : undefined}
+                  likes={likedQuery.isSuccess ? likedBeers?.length : undefined}
+                  badges={earnedBadges?.length}
+                />
                 <View
                   accessibilityRole="tablist"
                   accessibilityLabel="Public profile sections"
@@ -414,7 +456,16 @@ function FriendProfile(props: FriendProfileProps) {
                             borderWidth: theme.borderWidths.thin,
                           }}
                         >
-                          <AppText weight="semibold">{beer.name}</AppText>
+                          <View
+                            style={{
+                              flexDirection: "row",
+                              alignItems: "center",
+                              gap: theme.spacing.md,
+                            }}
+                          >
+                            <BeerArtwork size={56} />
+                            <AppText weight="semibold">{beer.name}</AppText>
+                          </View>
                         </Card>
                       </Pressable>
                     ))}

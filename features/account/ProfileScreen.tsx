@@ -5,10 +5,17 @@ import { Pressable, ScrollView, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { AppText } from "../../components/AppText";
 import { Card } from "../../components/Card";
-import { ContextualBackButton } from "../../components/ContextualBackButton";
+import { SocialBackButton } from "../social/SocialBackButton";
 import { useAuthContext } from "../../auth/AuthContext";
 import type { ProfileProps } from "../../app/navigationTypes";
 import { useTheme } from "../../theme/ThemeProvider";
+import { SocialArtwork } from "../social/SocialArtwork";
+import { ProfileStats } from "../social/ProfileStats";
+import { useYourBeers } from "../library/useYourBeers";
+import { useYourBadges } from "../library/useYourBadges";
+import { EarnedBadgeStamp } from "../../components/EarnedBadgeStamp";
+import { BeerArtwork } from "../../components/BeerArtwork";
+import { SocialState } from "../social/SocialPrimitives";
 
 type DestinationRowProps = {
   accessibilityLabel: string;
@@ -88,6 +95,13 @@ const ProfileScreen = (props: ProfileProps) => {
   const navigation = useNavigation<(typeof props)["navigation"]>();
   const theme = useTheme();
   const { user, profile } = useAuthContext();
+  const ownId = profile.status === "loaded" ? profile.profile.id : undefined;
+  const { triedQuery, likedQuery, triedBeers, likedBeers } =
+    useYourBeers(ownId);
+  const badges = useYourBadges(undefined, ownId !== undefined);
+  const earned = badges.isSuccess
+    ? badges.data.filter((b) => b.earned)
+    : undefined;
   const profileName =
     user?.displayName ??
     (profile.status === "loaded" ? profile.profile.user_name : null) ??
@@ -109,15 +123,27 @@ const ProfileScreen = (props: ProfileProps) => {
         }}
         showsVerticalScrollIndicator={false}
       >
-        <ContextualBackButton
-          label="Back"
-          onPress={() => navigation.goBack()}
-        />
+        <SocialBackButton label="Back" onPress={() => navigation.goBack()} />
 
-        <View style={{ gap: theme.spacing.md }}>
+        <View
+          style={{
+            flexDirection: "row",
+            alignItems: "center",
+            justifyContent: "space-between",
+          }}
+        >
           <AppText variant="display" color="title" accessibilityRole="header">
             My profile
           </AppText>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Account settings"
+            onPress={() => navigation.navigate("Account")}
+          >
+            <SocialArtwork name="settings" size={44} />
+          </Pressable>
+        </View>
+        <View style={{ gap: theme.spacing.md }}>
           <Card
             color="surface"
             elevation="none"
@@ -158,15 +184,99 @@ const ProfileScreen = (props: ProfileProps) => {
                   {profileUsername}
                 </AppText>
               )}
-              {user?.email && (
-                <AppText variant="bodySmall" color="textSecondary">
-                  {user.email}
+              <Pressable
+                accessibilityRole="button"
+                onPress={() => navigation.navigate("Account")}
+              >
+                <AppText color="title" weight="semibold">
+                  Edit profile
                 </AppText>
-              )}
+              </Pressable>
             </View>
           </Card>
         </View>
 
+        <ProfileStats
+          tried={triedQuery.isSuccess ? triedBeers?.length : undefined}
+          likes={likedQuery.isSuccess ? likedBeers?.length : undefined}
+          badges={earned?.length}
+        />
+        <DestinationGroup title="Earned visas">
+          {badges.isError ? (
+            <SocialState
+              title="Badges unavailable"
+              action={
+                <Pressable onPress={() => void badges.refetch()}>
+                  <AppText color="title">Retry</AppText>
+                </Pressable>
+              }
+            />
+          ) : badges.isPending ? (
+            <SocialState title="Loading badges" loading />
+          ) : earned?.length ? (
+            <View
+              style={{
+                flexDirection: "row",
+                flexWrap: "wrap",
+                gap: theme.spacing.sm,
+              }}
+            >
+              {earned.map((b) => (
+                <EarnedBadgeStamp
+                  key={b.id}
+                  name={b.collection.name}
+                  onPress={() =>
+                    navigation.navigate("Collection", {
+                      collection_id: b.collection.id,
+                    })
+                  }
+                />
+              ))}
+            </View>
+          ) : (
+            <SocialState title="No earned badges yet" />
+          )}
+        </DestinationGroup>
+        <DestinationGroup title="Recent beers">
+          {triedQuery.isError ? (
+            <SocialState
+              title="Tried beers unavailable"
+              action={
+                <Pressable onPress={() => void triedQuery.refetch()}>
+                  <AppText color="title">Retry</AppText>
+                </Pressable>
+              }
+            />
+          ) : triedQuery.isPending ? (
+            <SocialState title="Loading tried beers" loading />
+          ) : triedBeers?.length ? (
+            triedBeers.slice(0, 5).map((beer) => (
+              <Pressable
+                key={beer.id}
+                accessibilityRole="button"
+                onPress={() =>
+                  navigation.navigate("Beer", { beer_id: beer.id })
+                }
+              >
+                <Card
+                  color="surface"
+                  elevation="none"
+                  padding="md"
+                  style={{
+                    flexDirection: "row",
+                    alignItems: "center",
+                    gap: theme.spacing.md,
+                  }}
+                >
+                  <BeerArtwork size={56} />
+                  <AppText weight="semibold">{beer.name}</AppText>
+                </Card>
+              </Pressable>
+            ))
+          ) : (
+            <SocialState title="No tried beers yet" />
+          )}
+        </DestinationGroup>
         <DestinationGroup title="My passport">
           <DestinationRow
             accessibilityLabel="Open tried beers and favorites"

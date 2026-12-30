@@ -7,6 +7,10 @@ import FriendScreen from "../../features/social/FriendScreen";
 const mockGoBack = jest.fn();
 const mockNavigate = jest.fn();
 
+jest.mock("../../auth/AuthContext", () => ({
+  useAuthContext: () => ({ profile: { status: "loaded", profile: { id: 1 } } }),
+}));
+
 jest.mock("../../api/legacyRequests", () => ({
   fetchFriends: async () => [],
 }));

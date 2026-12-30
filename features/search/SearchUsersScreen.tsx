@@ -5,12 +5,14 @@ import { useNavigation } from "@react-navigation/native";
 import type { SearchUsersProps } from "../../app/navigationTypes";
 import { AppText } from "../../components/AppText";
 import { Button } from "../../components/Button";
-import { ContextualBackButton } from "../../components/ContextualBackButton";
+import { SocialBackButton } from "../social/SocialBackButton";
 import { useAuthContext } from "../../auth/AuthContext";
 import { fetchAllUsers } from "../../api/legacyRequests";
 import type { User } from "../../types/models";
 import { useTheme } from "../../theme/ThemeProvider";
 import { SocialState, UserRow } from "../social/SocialPrimitives";
+import { SocialArtwork } from "../social/SocialArtwork";
+import { SearchRelationship } from "../social/SearchRelationship";
 
 export default function SearchUsersScreen(props: SearchUsersProps) {
   const navigation = useNavigation<(typeof props)["navigation"]>();
@@ -70,37 +72,44 @@ export default function SearchUsersScreen(props: SearchUsersProps) {
           gap: theme.spacing.md,
         }}
       >
-        <ContextualBackButton
-          label="Friends"
-          onPress={() => navigation.goBack()}
-        />
+        <SocialBackButton label="Friends" onPress={() => navigation.goBack()} />
         <View style={{ gap: theme.spacing.xs }}>
           <AppText variant="display" color="title" accessibilityRole="header">
             Find friends
           </AppText>
           <AppText variant="bodySmall" color="textSecondary">
-            Search by username to view a public profile.
+            Search by username to find a profile.
           </AppText>
         </View>
-        <TextInput
-          accessibilityLabel="Search usernames"
-          placeholder="Search usernames"
-          placeholderTextColor={theme.colors.textSecondary}
-          value={term}
-          onChangeText={setTerm}
-          autoCapitalize="none"
-          autoCorrect={false}
-          returnKeyType="search"
+        <View
           style={{
-            minHeight: 52,
-            borderWidth: theme.borderWidths.thin,
-            borderColor: theme.colors.borderMuted,
-            borderRadius: theme.radii.md,
-            paddingHorizontal: theme.spacing.md,
-            color: theme.colors.textPrimary,
-            backgroundColor: theme.colors.surface,
+            flexDirection: "row",
+            alignItems: "center",
+            gap: theme.spacing.sm,
           }}
-        />
+        >
+          <SocialArtwork name="search" />
+          <TextInput
+            accessibilityLabel="Search usernames"
+            placeholder="Search usernames"
+            placeholderTextColor={theme.colors.textSecondary}
+            value={term}
+            onChangeText={setTerm}
+            autoCapitalize="none"
+            autoCorrect={false}
+            returnKeyType="search"
+            style={{
+              minHeight: 52,
+              borderWidth: theme.borderWidths.thin,
+              borderColor: theme.colors.borderMuted,
+              borderRadius: theme.radii.md,
+              paddingHorizontal: theme.spacing.md,
+              flex: 1,
+              color: theme.colors.textPrimary,
+              backgroundColor: theme.colors.surface,
+            }}
+          />
+        </View>
         {loading ? (
           <SocialState title="Loading people" loading />
         ) : error ? (
@@ -134,13 +143,18 @@ export default function SearchUsersScreen(props: SearchUsersProps) {
             keyboardShouldPersistTaps="handled"
           >
             {results.map((user) => (
-              <UserRow
-                key={user.id}
-                user={user}
-                onPress={() =>
-                  navigation.navigate("FriendProfile", { friend_id: user.id })
-                }
-              />
+              <View key={user.id} style={{ gap: theme.spacing.xs }}>
+                <UserRow
+                  user={user}
+                  onPress={() =>
+                    navigation.navigate("FriendProfile", { friend_id: user.id })
+                  }
+                />
+                <SearchRelationship
+                  id={user.id}
+                  privateAccount={user.private}
+                />
+              </View>
             ))}
           </ScrollView>
         )}

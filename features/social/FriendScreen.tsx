@@ -1,19 +1,23 @@
 import React, { useCallback, useState } from "react";
-import { ScrollView, View } from "react-native";
+import { Pressable, ScrollView, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useFocusEffect, useNavigation } from "@react-navigation/native";
 import type { FriendsProps } from "../../app/navigationTypes";
 import { AppText } from "../../components/AppText";
 import { Button } from "../../components/Button";
-import { ContextualBackButton } from "../../components/ContextualBackButton";
+import { SocialBackButton } from "./SocialBackButton";
 import { useTheme } from "../../theme/ThemeProvider";
 import { fetchFriends } from "../../api/legacyRequests";
 import type { User } from "../../types/models";
 import { SocialState, UserRow } from "./SocialPrimitives";
+import { SocialArtwork } from "./SocialArtwork";
+import { useAuthContext } from "../../auth/AuthContext";
 
 export default function FriendScreen(props: FriendsProps) {
   const navigation = useNavigation<(typeof props)["navigation"]>();
   const theme = useTheme();
+  const { profile } = useAuthContext();
+  const ownId = profile.status === "loaded" ? profile.profile.id : undefined;
   const [friends, setFriends] = useState<User[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(false);
@@ -28,26 +32,41 @@ export default function FriendScreen(props: FriendsProps) {
         : previous === "Home"
           ? "Home"
           : "Back";
-  const load = useCallback(async (isActive: () => boolean = () => true) => {
-    setLoading(true);
-    setError(false);
-    try {
-      const rows = await fetchFriends();
-      if (isActive())
-        setFriends(rows.map((row) => row.users_friends_user_2Tousers));
-    } catch {
-      if (isActive()) setError(true);
-    } finally {
-      if (isActive()) setLoading(false);
-    }
-  }, []);
+  const load = useCallback(
+    async (isActive: () => boolean = () => true) => {
+      setLoading(true);
+      setError(false);
+      try {
+        const rows = await fetchFriends();
+        if (isActive())
+          setFriends(
+            rows.map((row) =>
+              row.user_1 === ownId
+                ? row.users_friends_user_2Tousers
+                : row.users_friends_user_1Tousers,
+            ),
+          );
+      } catch {
+        if (isActive()) setError(true);
+      } finally {
+        if (isActive()) setLoading(false);
+      }
+    },
+    [ownId],
+  );
   useFocusEffect(
     useCallback(() => {
       let active = true;
       void fetchFriends()
         .then((rows) => {
           if (active)
-            setFriends(rows.map((row) => row.users_friends_user_2Tousers));
+            setFriends(
+              rows.map((row) =>
+                row.user_1 === ownId
+                  ? row.users_friends_user_2Tousers
+                  : row.users_friends_user_1Tousers,
+              ),
+            );
         })
         .catch(() => {
           if (active) setError(true);
@@ -58,7 +77,7 @@ export default function FriendScreen(props: FriendsProps) {
       return () => {
         active = false;
       };
-    }, []),
+    }, [ownId]),
   );
   return (
     <SafeAreaView style={{ flex: 1, backgroundColor: theme.colors.background }}>
@@ -70,11 +89,12 @@ export default function FriendScreen(props: FriendsProps) {
           gap: theme.spacing.lg,
         }}
       >
-        <ContextualBackButton
+        <SocialBackButton
           label={backLabel}
           onPress={() => navigation.goBack()}
         />
         <View style={{ gap: theme.spacing.xs }}>
+          <SocialArtwork name="friends" size={48} />
           <AppText variant="display" color="title" accessibilityRole="header">
             Friends
           </AppText>
@@ -82,12 +102,26 @@ export default function FriendScreen(props: FriendsProps) {
             People in your passport circle
           </AppText>
         </View>
-        <Button
-          label="Find friends"
-          variant="highlight"
+        <Pressable
+          accessibilityRole="button"
           accessibilityLabel="Find friends"
           onPress={() => navigation.navigate("SearchUsers")}
-        />
+          style={{
+            flexDirection: "row",
+            alignItems: "center",
+            gap: theme.spacing.md,
+            padding: theme.spacing.md,
+            backgroundColor: theme.colors.surface,
+            borderRadius: theme.radii.md,
+            borderColor: theme.colors.borderMuted,
+            borderWidth: theme.borderWidths.thin,
+          }}
+        >
+          <SocialArtwork name="search" />
+          <AppText color="title" weight="semibold">
+            Search people
+          </AppText>
+        </Pressable>
         {loading ? (
           <SocialState loading title="Loading friends" />
         ) : error ? (
