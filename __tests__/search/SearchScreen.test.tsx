@@ -79,6 +79,7 @@ const mockSearch: {
   isPending: boolean;
   isPaused: boolean;
   isError: boolean;
+  isFetchNextPageError: boolean;
   data?: { pages: DiscoverySearch[] };
   hasNextPage: boolean;
   refetch: typeof mockRetry;
@@ -88,6 +89,7 @@ const mockSearch: {
   isPaused: false,
   isError: false,
   hasNextPage: false,
+  isFetchNextPageError: false,
   refetch: mockRetry,
   fetchNextPage: mockLoadMore,
 };
@@ -140,6 +142,7 @@ beforeEach(() => {
   mockSearch.isPending = false;
   mockSearch.isPaused = false;
   mockSearch.isError = false;
+  mockSearch.isFetchNextPageError = false;
   mockSearch.hasNextPage = false;
   mockSearch.data = undefined;
   mockBrowse.data = mockBrowseData;
@@ -396,6 +399,45 @@ describe("Discover", () => {
     expect(
       screen.getByLabelText("Search beers, breweries, and styles").props.value,
     ).toBe("Harbor");
+  });
+
+  it("retries the failed next page while keeping loaded results", async () => {
+    mockSearch.data = {
+      pages: [
+        {
+          results: [beers[1]],
+          pagination: {
+            page: 1,
+            page_size: 1,
+            total_pages: 2,
+            total_results: 2,
+          },
+        },
+      ],
+    };
+    mockSearch.hasNextPage = true;
+    mockSearch.isError = true;
+    mockSearch.isFetchNextPageError = true;
+    const screen = await render(screenContent());
+    await fireEvent.changeText(
+      screen.getByLabelText("Search beers, breweries, and styles"),
+      "Harbor",
+    );
+    await screen.findByText("Search results");
+    expect(
+      screen.getByText(
+        "Couldn’t load more beers. Your results are still shown.",
+      ),
+    ).toBeTruthy();
+    await fireEvent.press(screen.getByLabelText("Retry loading more beers"));
+    expect(mockLoadMore).toHaveBeenCalledTimes(1);
+    expect(mockRetry).not.toHaveBeenCalled();
+    expect(screen.getByLabelText("View Second Ale")).toBeTruthy();
+    mockSearch.isError = false;
+    mockSearch.isFetchNextPageError = false;
+    await screen.rerender(screenContent());
+    expect(screen.queryByLabelText("Retry loading more beers")).toBeNull();
+    expect(screen.getByLabelText("Load more beer search results")).toBeTruthy();
   });
 
   it("surfaces paused offline browse and search requests with retry actions", async () => {

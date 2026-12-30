@@ -572,7 +572,12 @@ const SearchScreen = (props: SearchBeersProps) => {
                 ) : (
                   <>
                     <ReadFeedback
-                      query={search}
+                      query={{
+                        ...search,
+                        isError: search.isError && !search.isFetchNextPageError,
+                        isPaused:
+                          search.isPaused && !search.isFetchNextPageError,
+                      }}
                       label="beer search"
                       retryLabel="Retry beer search"
                       onRetry={() => void search.refetch()}
@@ -636,18 +641,34 @@ const SearchScreen = (props: SearchBeersProps) => {
                           />
                         ))}
                         {search.hasNextPage && (
-                          <Button
-                            label={
-                              search.isFetchingNextPage
-                                ? "Loading…"
-                                : "Show more"
-                            }
-                            accessibilityLabel="Load more beer search results"
-                            variant="ghost"
-                            loading={search.isFetchingNextPage}
-                            onPress={() => void search.fetchNextPage()}
-                            style={styles.loadMore}
-                          />
+                          <>
+                            {search.isFetchNextPageError && (
+                              <View accessibilityLiveRegion="polite">
+                                <AppText color="textSecondary">
+                                  Couldn’t load more beers. Your results are
+                                  still shown.
+                                </AppText>
+                              </View>
+                            )}
+                            <Button
+                              label={
+                                search.isFetchingNextPage
+                                  ? "Loading…"
+                                  : search.isFetchNextPageError
+                                    ? "Try again"
+                                    : "Show more"
+                              }
+                              accessibilityLabel={
+                                search.isFetchNextPageError
+                                  ? "Retry loading more beers"
+                                  : "Load more beer search results"
+                              }
+                              variant="ghost"
+                              loading={search.isFetchingNextPage}
+                              onPress={() => void search.fetchNextPage()}
+                              style={styles.loadMore}
+                            />
+                          </>
                         )}
                       </>
                     )}

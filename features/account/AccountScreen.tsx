@@ -1,4 +1,4 @@
-import React, { useCallback, useState } from "react";
+import React, { useCallback, useRef, useState } from "react";
 import { View } from "react-native";
 import { useNavigation } from "@react-navigation/native";
 import type { AccountProps } from "../../app/navigationTypes";
@@ -71,10 +71,11 @@ export default function AccountScreen(_props: AccountProps) {
   const [panel, setPanel] = useState<"logout" | "delete" | "help" | null>(null);
   const [busy, setBusy] = useState(false);
   const [deletionActive, setDeletionActive] = useState(false);
-  const handleDeletionActive = useCallback(
-    (active: boolean) => setDeletionActive(active),
-    [],
-  );
+  const deletionActiveRef = useRef(false);
+  const handleDeletionActive = useCallback((active: boolean) => {
+    deletionActiveRef.current = active;
+    setDeletionActive(active);
+  }, []);
   const [notice, setNotice] = useState("");
   const [pendingEmail, setPendingEmail] = useState<EmailSyncTarget | null>(
     null,
@@ -366,7 +367,9 @@ export default function AccountScreen(_props: AccountProps) {
             destructive
             busy={deletionActive}
             cancelLabel="Cancel account deletion"
-            onCancel={() => setPanel(null)}
+            onCancel={() => {
+              if (!deletionActiveRef.current) setPanel(null);
+            }}
           >
             <DeleteAccountButton
               navigation={navigation}

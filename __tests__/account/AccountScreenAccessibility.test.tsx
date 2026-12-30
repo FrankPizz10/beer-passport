@@ -1,6 +1,6 @@
 import React from "react";
 import { beforeEach, expect, it, jest } from "@jest/globals";
-import { fireEvent, render, waitFor } from "@testing-library/react-native";
+import { act, fireEvent, render, waitFor } from "@testing-library/react-native";
 import AccountScreen from "../../features/account/AccountScreen";
 import type { AccountProps } from "../../app/navigationTypes";
 
@@ -15,6 +15,9 @@ let mockUser = {
 };
 const mockReauth = jest.fn<() => Promise<void>>();
 const mockPassword = jest.fn<() => Promise<void>>();
+const mockStageRead = jest.fn<() => Promise<string | null>>();
+const mockDeleteBackend = jest.fn<(uid: string) => Promise<{ uid: string }>>();
+const mockDeleteIdentity = jest.fn<(uid: string) => Promise<void>>();
 const mockEmail =
   jest.fn<(user: typeof mockUser, email: string) => Promise<void>>();
 const mockSync = jest.fn<(uid: string, email: string) => Promise<void>>();
@@ -55,7 +58,26 @@ jest.mock("../../features/account/api", () => ({
   updateAccountPrivacy: (id: number, value: boolean) => mockPrivacy(id, value),
   syncAccountEmail: (uid: string, email: string) => mockSync(uid, email),
 }));
-jest.mock("../../features/account/DeleteAccountButton", () => () => null);
+jest.mock("../../auth/deletionClient", () => {
+  const { AccountDeletionFlow } = jest.requireActual<
+    typeof import("../../auth/deletion")
+  >("../../auth/deletion");
+  return {
+    createAccountDeletionFlow: () =>
+      new AccountDeletionFlow({
+        getCurrentUid: () => mockUser.uid,
+        deleteBackendAccount: mockDeleteBackend,
+        deleteFirebaseUser: mockDeleteIdentity,
+        reauthenticateWithPassword: mockReauth,
+        hasPasswordProvider: () => true,
+        stageStore: {
+          getBackendDeletedUid: mockStageRead,
+          setBackendDeletedUid: async () => {},
+          clear: async () => {},
+        },
+      }),
+  };
+});
 jest.mock("firebase/auth", () => ({
   EmailAuthProvider: { credential: jest.fn() },
   reauthenticateWithCredential: () => mockReauth(),
@@ -84,6 +106,34 @@ beforeEach(() => {
   });
   mockSync.mockReset().mockResolvedValue(undefined);
   mockSignOut.mockReset().mockResolvedValue(undefined);
+  mockStageRead.mockReset().mockResolvedValue(null);
+  mockDeleteBackend.mockReset().mockImplementation(async (uid) => ({ uid }));
+  mockDeleteIdentity.mockReset().mockResolvedValue(undefined);
+});
+
+it("locks cancellation while the deletion stage is being read", async () => {
+  let finishStage!: (uid: string | null) => void;
+  mockStageRead.mockReturnValue(
+    new Promise((resolve) => {
+      finishStage = resolve;
+    }),
+  );
+  const screen = await render(<AccountScreen {...props} />);
+  await fireEvent.press(screen.getByLabelText("Delete account"));
+  await fireEvent.press(screen.getByLabelText("Confirm account deletion"));
+  expect(mockStageRead).toHaveBeenCalledTimes(1);
+  expect(mockDeleteBackend).not.toHaveBeenCalled();
+  expect(
+    screen.getByLabelText("Cancel account deletion").props.accessibilityState
+      .disabled,
+  ).toBe(true);
+  await fireEvent.press(screen.getByLabelText("Cancel account deletion"));
+  expect(screen.getByText("Delete your account?")).toBeTruthy();
+  await act(async () => {
+    finishStage(null);
+  });
+  await waitFor(() => expect(mockDeleteBackend).toHaveBeenCalledWith("uid"));
+  expect(mockDeleteIdentity).toHaveBeenCalledWith("uid");
 });
 
 it("opens the shared editor and confirms sign out and deletion", async () => {
