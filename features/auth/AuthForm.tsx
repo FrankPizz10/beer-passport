@@ -10,6 +10,7 @@ import {
 import { useTheme } from "../../theme/ThemeProvider";
 import { AppText } from "../../components/AppText";
 import { ScreenLayout } from "../../components/ScreenLayout";
+import { HomeArtwork } from "../home/HomeArtwork";
 
 export function AuthPage({
   title,
@@ -27,6 +28,9 @@ export function AuthPage({
       keyboardDismissMode="none"
       testID="auth-page-scroll-view"
     >
+      <View style={{ alignItems: "center" }}>
+        <HomeArtwork name="compass" size={48} />
+      </View>
       {/* Decorative wordmark stays compact; the meaningful title below scales. */}
       <AppText
         variant="display"

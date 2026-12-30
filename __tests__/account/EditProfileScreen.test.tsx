@@ -4,6 +4,11 @@ import { fireEvent, render } from "@testing-library/react-native";
 import EditProfileScreen from "../../features/account/EditProfileScreen";
 import type { EditProfileProps } from "../../app/navigationTypes";
 
+jest.mock("../../auth/firebase", () => ({ getAuthInstance: () => null }));
+jest.mock("../../features/account/api", () => ({
+  updateAccountPrivacy: jest.fn(),
+}));
+
 jest.mock("@expo/vector-icons", () => ({ Ionicons: () => null }));
 
 const mockBack = jest.fn();

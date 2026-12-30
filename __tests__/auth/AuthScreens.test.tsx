@@ -75,6 +75,7 @@ jest.mock("../../auth/AuthContext", () => mockAuthContextModule);
 
 jest.mock("../../auth/firebase", () => ({
   auth: { currentUser: null },
+  getAuthInstance: () => ({}),
 }));
 
 jest.mock("firebase/auth", () => ({

@@ -1,353 +1,124 @@
 import React, { useEffect, useState } from "react";
-import {
-  View,
-  Text,
-  TextInput,
-  StyleSheet,
-  TouchableOpacity,
-  ActivityIndicator,
-  Dimensions,
-} from "react-native";
-import { CommonNavButtonProps } from "../../app/navigationTypes";
+import { View, ActivityIndicator } from "react-native";
 import { useNavigation } from "@react-navigation/native";
+import type { CommonNavButtonProps } from "../../app/navigationTypes";
 import { getAuthInstance } from "../../auth/firebase";
 import { createAccountDeletionFlow } from "../../auth/deletionClient";
 import type { DeletionState } from "../../auth/deletion";
+import { AppText } from "../../components/AppText";
+import { Button } from "../../components/Button";
 import { useTheme } from "../../theme/ThemeProvider";
+import { AuthField } from "../auth/AuthForm";
 
-/**
- * Delete-account confirmation and progress UI (P0.4).
- *
- * Runs the orchestrated deletion flow (`auth/deletion.ts`): the
- * backend account is deleted and VERIFIED first, then the Firebase
- * identity. Each stage's progress and failure is surfaced distinctly
- * here — a failed backend step offers a retry and never touches the
- * identity; a partial failure (data deleted, identity remains) says
- * so and resumes at the identity step; Firebase's recent-login
- * requirement opens the re-authentication prompt below. The flow is
- * bound to the UID that started it: if the signed-in account changes
- * mid-deletion it aborts (`abortedSessionChanged`) rather than acting
- * under the wrong identity; a failed save of the completed-step
- * marker is its own state (`stagePersistenceFailed`) with an explicit
- * Continue; and an unverifiable backend state after a restart is
- * `backendAmbiguous`. There is no success path until both steps have
- * completed.
- */
-const DeleteAccountButton = (props: CommonNavButtonProps) => {
-  const navigation = useNavigation<(typeof props)["navigation"]>();
+/** The deletion flow verifies the backend step before touching Firebase. */
+export default function DeleteAccountButton({
+  onActiveChange,
+  ...props
+}: CommonNavButtonProps & { onActiveChange?: (active: boolean) => void }) {
+  const navigation = useNavigation<typeof props.navigation>();
   const theme = useTheme();
   const [flow] = useState(() => createAccountDeletionFlow());
-  const [flowState, setFlowState] = useState<DeletionState>(() =>
-    flow.getState(),
-  );
+  const [state, setState] = useState<DeletionState>(() => flow.getState());
   const [password, setPassword] = useState("");
-  const [startError, setStartError] = useState<string | null>(null);
-
-  useEffect(() => flow.subscribe(setFlowState), [flow]);
-
+  const [startError, setStartError] = useState("");
+  useEffect(() => flow.subscribe(setState), [flow]);
   useEffect(() => {
-    if (flowState.status === "complete") {
-      // The Firebase identity is gone; the auth observer moves the
-      // session to signedOut on its own. Just leave the account area —
-      // unless a different account has signed in meanwhile, in which
-      // case this completion must not disturb that session.
-      if (!getAuthInstance()?.currentUser) {
-        navigation.replace("Login");
-      }
-    }
-  }, [flowState.status, navigation]);
-
-  const handleDeleteAccount = async () => {
-    const uid = getAuthInstance()?.currentUser?.uid ?? null;
+    onActiveChange?.(
+      state.status !== "idle" && state.status !== "backendFailed",
+    );
+  }, [state.status, onActiveChange]);
+  useEffect(() => {
+    if (state.status === "complete" && !getAuthInstance()?.currentUser)
+      navigation.replace("Login");
+  }, [state.status, navigation]);
+  async function start() {
+    const uid = getAuthInstance()?.currentUser?.uid;
     if (!uid) {
-      setStartError("You are not signed in, so there is nothing to delete.");
+      setStartError("Sign in before deleting your account.");
       return;
     }
-    setStartError(null);
+    setStartError("");
     await flow.start(uid);
-  };
-
+  }
   const busy =
-    flowState.status === "deletingBackend" ||
-    flowState.status === "deletingIdentity";
-
+    state.status === "deletingBackend" || state.status === "deletingIdentity";
   return (
-    <View style={styles.container}>
-      {(flowState.status === "idle" ||
-        flowState.status === "backendFailed" ||
-        flowState.status === "backendAmbiguous") && (
-        <TouchableOpacity
-          style={[styles.button, { backgroundColor: theme.colors.danger }]}
-          onPress={handleDeleteAccount}
-          disabled={busy}
-        >
-          <Text
-            style={[styles.buttonText, { color: theme.colors.dangerText }]}
-            maxFontSizeMultiplier={1.2}
-          >
-            {flowState.status === "backendFailed"
-              ? "Retry Delete"
-              : flowState.status === "backendAmbiguous"
-                ? "Try Again"
-                : "Confirm Delete"}
-          </Text>
-        </TouchableOpacity>
+    <View style={{ gap: theme.spacing.md }}>
+      {(state.status === "idle" ||
+        state.status === "backendFailed" ||
+        state.status === "backendAmbiguous") && (
+        <Button
+          variant="danger"
+          label={state.status === "idle" ? "Confirm delete" : "Retry delete"}
+          accessibilityLabel="Confirm account deletion"
+          onPress={() => void start()}
+        />
       )}
-
       {busy && (
-        <View style={styles.statusBox}>
+        <>
           <ActivityIndicator color={theme.colors.danger} />
-          <Text
-            style={[styles.statusText, { color: theme.colors.textPrimary }]}
-            maxFontSizeMultiplier={1.2}
-          >
-            {flowState.status === "deletingBackend"
+          <AppText>
+            {state.status === "deletingBackend"
               ? "Deleting your account data…"
               : "Removing your sign-in…"}
-          </Text>
-          <Text
-            style={[styles.statusText, { color: theme.colors.textPrimary }]}
-            maxFontSizeMultiplier={1.2}
-          >
-            Stay signed in as this account until deletion finishes — signing out
-            or switching accounts will stop the deletion.
-          </Text>
-        </View>
+          </AppText>
+          <AppText color="textSecondary">
+            Stay signed in until deletion finishes.
+          </AppText>
+        </>
       )}
-
-      {startError && (
-        <Text
-          style={[styles.errorText, { color: theme.colors.danger }]}
-          maxFontSizeMultiplier={1.2}
-        >
-          {startError}
-        </Text>
+      {startError ? <AppText color="danger">{startError}</AppText> : null}
+      {"message" in state && state.message ? (
+        <AppText color="danger">{state.message}</AppText>
+      ) : null}
+      {state.status === "backendFailed" && (
+        <AppText color="textSecondary">Your sign-in was not removed.</AppText>
       )}
-
-      {flowState.status === "backendFailed" && (
-        <Text
-          style={[styles.errorText, { color: theme.colors.danger }]}
-          maxFontSizeMultiplier={1.2}
-        >
-          {flowState.message} Your sign-in was not removed.
-        </Text>
+      {(state.status === "stagePersistenceFailed" ||
+        state.status === "partialFailure") && (
+        <Button
+          variant="danger"
+          label={
+            state.status === "stagePersistenceFailed" ? "Continue" : "Retry"
+          }
+          accessibilityLabel="Resume account deletion"
+          onPress={() => void flow.retry()}
+        />
       )}
-
-      {flowState.status === "backendAmbiguous" && (
-        <Text
-          style={[styles.errorText, { color: theme.colors.danger }]}
-          maxFontSizeMultiplier={1.2}
-        >
-          {flowState.message}
-        </Text>
-      )}
-
-      {flowState.status === "abortedSessionChanged" && (
-        <Text
-          style={[styles.errorText, { color: theme.colors.danger }]}
-          maxFontSizeMultiplier={1.2}
-        >
-          {flowState.message}
-        </Text>
-      )}
-
-      {flowState.status === "stagePersistenceFailed" && (
-        <View style={styles.statusBox}>
-          <Text
-            style={[styles.errorText, { color: theme.colors.danger }]}
-            maxFontSizeMultiplier={1.2}
-          >
-            {flowState.message}
-          </Text>
-          <TouchableOpacity
-            style={[styles.button, { backgroundColor: theme.colors.danger }]}
-            onPress={() => flow.retry()}
-          >
-            <Text
-              style={[styles.buttonText, { color: theme.colors.dangerText }]}
-              maxFontSizeMultiplier={1.2}
-            >
-              Continue
-            </Text>
-          </TouchableOpacity>
-        </View>
-      )}
-
-      {flowState.status === "requiresReauthentication" && (
-        <View style={styles.statusBox}>
-          {flowState.provider === null ? (
+      {state.status === "requiresReauthentication" && (
+        <>
+          <AppText>
+            Confirm your identity to finish deleting your account. Your account
+            data has already been deleted.
+          </AppText>
+          {state.provider === null ? (
             <>
-              <Text
-                style={[styles.statusText, { color: theme.colors.textPrimary }]}
-                maxFontSizeMultiplier={1.2}
-              >
-                For security, confirm your password to finish deleting your
-                account. Your account data has already been deleted.
-              </Text>
-              {flowState.message && (
-                <Text
-                  style={[styles.errorText, { color: theme.colors.danger }]}
-                  maxFontSizeMultiplier={1.2}
-                >
-                  {flowState.message}
-                </Text>
-              )}
-              <TextInput
-                style={[
-                  styles.passwordInput,
-                  {
-                    color: theme.colors.textPrimary,
-                    borderColor: theme.colors.inputBorder,
-                    backgroundColor: theme.colors.surface,
-                  },
-                ]}
-                placeholder="Password"
+              <AuthField
+                label="Password"
                 secureTextEntry
                 value={password}
                 onChangeText={setPassword}
-                autoCapitalize="none"
               />
-              <TouchableOpacity
-                style={[
-                  styles.button,
-                  { backgroundColor: theme.colors.danger },
-                ]}
-                onPress={() => flow.reauthenticateAndResume(password)}
-              >
-                <Text
-                  style={[
-                    styles.buttonText,
-                    { color: theme.colors.dangerText },
-                  ]}
-                  maxFontSizeMultiplier={1.2}
-                >
-                  Re-authenticate and Delete
-                </Text>
-              </TouchableOpacity>
+              <Button
+                variant="danger"
+                label="Confirm and delete"
+                accessibilityLabel="Reauthenticate and delete"
+                disabled={!password}
+                onPress={() => void flow.reauthenticateAndResume(password)}
+              />
             </>
           ) : (
-            <>
-              <Text
-                style={[styles.statusText, { color: theme.colors.textPrimary }]}
-                maxFontSizeMultiplier={1.2}
-              >
-                For security, confirm it is you with{" "}
-                {flowState.provider === "google.com" ? "Google" : "Apple"} to
-                finish deleting your account. Your account data has already been
-                deleted.
-              </Text>
-              {flowState.message && (
-                <Text
-                  style={[styles.errorText, { color: theme.colors.danger }]}
-                  maxFontSizeMultiplier={1.2}
-                >
-                  {flowState.message}
-                </Text>
-              )}
-              <TouchableOpacity
-                style={[
-                  styles.button,
-                  { backgroundColor: theme.colors.danger },
-                ]}
-                onPress={() =>
-                  flow.reauthenticateWithProviderAndResume(flowState.provider!)
-                }
-              >
-                <Text
-                  style={[
-                    styles.buttonText,
-                    { color: theme.colors.dangerText },
-                  ]}
-                  maxFontSizeMultiplier={1.2}
-                >
-                  Confirm with{" "}
-                  {flowState.provider === "google.com" ? "Google" : "Apple"} and
-                  Delete
-                </Text>
-              </TouchableOpacity>
-            </>
+            <Button
+              variant="danger"
+              label={`Confirm with ${state.provider === "google.com" ? "Google" : "Apple"} and delete`}
+              accessibilityLabel="Confirm provider and delete"
+              onPress={() =>
+                void flow.reauthenticateWithProviderAndResume(state.provider!)
+              }
+            />
           )}
-        </View>
-      )}
-
-      {flowState.status === "partialFailure" && (
-        <View style={styles.statusBox}>
-          <Text
-            style={[styles.errorText, { color: theme.colors.danger }]}
-            maxFontSizeMultiplier={1.2}
-          >
-            {flowState.message}
-          </Text>
-          <TouchableOpacity
-            style={[styles.button, { backgroundColor: theme.colors.danger }]}
-            onPress={() => flow.retry()}
-          >
-            <Text
-              style={[styles.buttonText, { color: theme.colors.dangerText }]}
-              maxFontSizeMultiplier={1.2}
-            >
-              Retry
-            </Text>
-          </TouchableOpacity>
-        </View>
-      )}
-
-      {flowState.status === "failed" && (
-        <Text
-          style={[styles.errorText, { color: theme.colors.danger }]}
-          maxFontSizeMultiplier={1.2}
-        >
-          {flowState.message}
-        </Text>
+        </>
       )}
     </View>
   );
-};
-
-const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  button: {
-    height: 50,
-    padding: 10,
-    width: 300,
-    borderRadius: 5,
-    alignItems: "center",
-    justifyContent: "center",
-    marginTop: 10,
-  },
-  buttonText: {
-    fontSize: Dimensions.get("window").width / 20,
-    fontWeight: "bold",
-  },
-  statusBox: {
-    alignItems: "center",
-    justifyContent: "center",
-    padding: 10,
-    width: 300,
-  },
-  statusText: {
-    fontSize: 16,
-    textAlign: "center",
-    marginTop: 8,
-  },
-  errorText: {
-    fontSize: 16,
-    textAlign: "center",
-    marginTop: 10,
-    width: 300,
-  },
-  passwordInput: {
-    height: 50,
-    width: 300,
-    borderWidth: 1,
-    borderRadius: 5,
-    paddingHorizontal: 10,
-    marginTop: 10,
-  },
-});
-
-export default DeleteAccountButton;
+}

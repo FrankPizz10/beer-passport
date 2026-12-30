@@ -1,191 +1,158 @@
-import { afterEach, describe, expect, it, jest } from "@jest/globals";
-import {
-  cleanup,
-  fireEvent,
-  render,
-  userEvent,
-  within,
-} from "@testing-library/react-native";
 import React from "react";
-import { StyleSheet, type Modal } from "react-native";
+import { beforeEach, expect, it, jest } from "@jest/globals";
+import { fireEvent, render, waitFor } from "@testing-library/react-native";
 import AccountScreen from "../../features/account/AccountScreen";
 import type { AccountProps } from "../../app/navigationTypes";
-import { ThemeProvider } from "../../theme/ThemeProvider";
 
 const mockNavigate = jest.fn();
-jest.mock("react-native/Libraries/Modal/Modal", () => {
-  return {
-    __esModule: true,
-    default: (props: React.ComponentProps<typeof Modal>) =>
-      props.visible ? props.children : null,
-  };
-});
-
-jest.mock("@expo/vector-icons", () => ({ Ionicons: () => null }));
+const mockSignOut = jest.fn<() => Promise<void>>();
+const mockRefresh = jest.fn();
+const mockPrivacy = jest.fn<(id: number, value: boolean) => Promise<unknown>>();
+const mockUser = {
+  uid: "uid",
+  email: "me@example.com",
+  providerData: [{ providerId: "password" }],
+};
+const mockReauth = jest.fn<() => Promise<void>>();
+const mockPassword = jest.fn<() => Promise<void>>();
+const mockEmail = jest.fn<() => Promise<void>>();
+const mockSync = jest.fn<() => Promise<void>>();
 jest.mock("@react-navigation/native", () => ({
   useNavigation: () => ({
+    navigate: mockNavigate,
     goBack: jest.fn(),
     replace: jest.fn(),
-    navigate: mockNavigate,
   }),
 }));
-jest.mock("firebase/auth", () => ({
-  EmailAuthProvider: { credential: jest.fn() },
-  reauthenticateWithCredential: jest.fn(),
-  updateEmail: jest.fn(),
-  updatePassword: jest.fn(),
+jest.mock("../../auth/AuthContext", () => ({
+  useAuthContext: () => ({
+    profile: {
+      status: "loaded",
+      uid: "uid",
+      profile: { id: 1, user_name: "alex", private: false },
+    },
+    user: mockUser,
+    refreshProfile: mockRefresh,
+    retryProfile: jest.fn(),
+  }),
 }));
 jest.mock("../../auth/firebase", () => ({
-  auth: { currentUser: { email: "test@example.com" } },
+  getAuthInstance: () => ({ currentUser: mockUser }),
 }));
-jest.mock("../../auth/AuthContext", () => ({ checkUserExists: jest.fn() }));
 jest.mock("../../auth/providersClient", () => ({
-  providerSignInFlow: { signOut: jest.fn(async () => undefined) },
+  providerSignInFlow: { signOut: () => mockSignOut() },
 }));
-jest.mock("../../api/legacyRequests", () => ({ updateEmailInDB: jest.fn() }));
-jest.mock("../../features/auth/CreateNewAccount", () => ({
-  ProfanityMatcher: { hasMatch: () => false },
+jest.mock("../../features/account/api", () => ({
+  updateAccountPrivacy: (id: number, value: boolean) => mockPrivacy(id, value),
+  syncAccountEmail: () => mockSync(),
 }));
 jest.mock("../../features/account/DeleteAccountButton", () => () => null);
-
-afterEach(() => {
-  mockNavigate.mockClear();
-  cleanup();
+jest.mock("firebase/auth", () => ({
+  EmailAuthProvider: { credential: jest.fn() },
+  reauthenticateWithCredential: () => mockReauth(),
+  updatePassword: () => mockPassword(),
+  updateEmail: () => mockEmail(),
+}));
+jest.mock("react-native/Libraries/Modal/Modal", () => ({
+  __esModule: true,
+  default: (p: { visible: boolean; children: React.ReactNode }) =>
+    p.visible ? p.children : null,
+}));
+const props = {} as AccountProps;
+beforeEach(() => {
+  jest.clearAllMocks();
+  mockPrivacy.mockReset().mockResolvedValue({});
+  mockReauth.mockReset().mockResolvedValue(undefined);
+  mockPassword.mockReset().mockResolvedValue(undefined);
+  mockEmail.mockReset().mockResolvedValue(undefined);
+  mockSync.mockReset().mockResolvedValue(undefined);
+  mockSignOut.mockReset().mockResolvedValue(undefined);
 });
 
-const props = {
-  navigation: { goBack: jest.fn(), replace: jest.fn() },
-  route: { key: "Account-1", name: "Account", params: undefined },
-} as unknown as AccountProps;
+it("opens the shared editor and confirms sign out and deletion", async () => {
+  const screen = await render(<AccountScreen {...props} />);
+  await fireEvent.press(screen.getByLabelText("Open edit profile"));
+  expect(mockNavigate).toHaveBeenCalledWith("EditProfile");
+  await fireEvent.press(screen.getByLabelText("Sign out of account"));
+  expect(mockSignOut).not.toHaveBeenCalled();
+  await fireEvent.press(screen.getByLabelText("Cancel sign out"));
+  await fireEvent.press(screen.getByLabelText("Delete account"));
+  expect(screen.getByText("Delete your account?")).toBeTruthy();
+  await fireEvent.press(screen.getByLabelText("Cancel account deletion"));
+  expect(screen.queryByText("Delete your account?")).toBeNull();
+  await fireEvent.press(screen.getByLabelText("Sign out of account"));
+  await fireEvent.press(screen.getByLabelText("Confirm sign out"));
+  expect(mockSignOut).toHaveBeenCalledTimes(1);
+});
 
-describe("AccountScreen accessibility scaling", () => {
-  it("keeps password fields, validation and dismissal in one keyboard-aware scroll surface", async () => {
-    const screen = await render(
-      <ThemeProvider appearance="light">
-        <AccountScreen {...props} />
-      </ThemeProvider>,
-    );
-    await fireEvent.press(screen.getByLabelText("Update password"));
-    const keyboard = screen.getByTestId("password-dialog-keyboard");
-    expect(StyleSheet.flatten(keyboard.props.style)).toMatchObject({ flex: 1 });
-    const scroll = screen.getByTestId("password-dialog-scroll");
-    expect(scroll.props.keyboardShouldPersistTaps).toBe("handled");
-    expect(scroll.props.keyboardDismissMode).toBe("none");
-    for (const label of ["Old password", "New password", "Confirm password"]) {
-      expect(within(scroll).getByLabelText(label).props.secureTextEntry).toBe(
-        true,
-      );
-    }
-    const close = within(scroll).getByRole("button", {
-      name: "Close password dialog",
-    });
-    expect(StyleSheet.flatten(close.props.style)).toMatchObject({
-      minWidth: 48,
-      minHeight: 48,
-    });
-    await fireEvent.press(
-      within(scroll).getByRole("button", { name: "Update password" }),
-    );
-    expect(
-      within(scroll).getByText("Please enter your current password"),
-    ).toBeOnTheScreen();
-    await fireEvent.changeText(
-      within(scroll).getByLabelText("Old password"),
-      "old",
-    );
-    await fireEvent.changeText(
-      within(scroll).getByLabelText("New password"),
-      "new",
-    );
-    await fireEvent.changeText(
-      within(scroll).getByLabelText("Confirm password"),
-      "different",
-    );
-    await fireEvent.press(
-      within(scroll).getByRole("button", { name: "Update password" }),
-    );
-    expect(
-      within(scroll).getByText("Passwords do not match"),
-    ).toBeOnTheScreen();
-    await fireEvent.press(close);
-    expect(screen.queryByTestId("password-dialog-scroll")).toBeNull();
-    await fireEvent.press(screen.getByLabelText("Update password"));
-    expect(screen.getByLabelText("Old password").props.value).toBe("");
-  });
-  it("lets account information, headings and shared actions scale to 200%", async () => {
-    const screen = await render(
-      <ThemeProvider appearance="light">
-        <AccountScreen {...props} />
-      </ThemeProvider>,
-    );
+it("confirms privacy before writing, retains server state on failure and retries", async () => {
+  mockPrivacy.mockRejectedValueOnce(new Error("offline"));
+  const screen = await render(<AccountScreen {...props} />);
+  await fireEvent(
+    screen.getByLabelText("Private account"),
+    "valueChange",
+    true,
+  );
+  expect(mockPrivacy).not.toHaveBeenCalled();
+  await fireEvent.press(screen.getByLabelText("Confirm privacy change"));
+  expect(
+    await screen.findByText("Could not update privacy. Try again."),
+  ).toBeTruthy();
+  expect(screen.getByLabelText("Private account").props.value).toBe(false);
+  expect(mockRefresh).not.toHaveBeenCalled();
+  await fireEvent.press(screen.getByLabelText("Confirm privacy change"));
+  await waitFor(() => expect(mockRefresh).toHaveBeenCalledTimes(1));
+  expect(mockPrivacy).toHaveBeenCalledWith(1, true);
+  expect(screen.getByLabelText("Private account").props.value).toBe(true);
+  await fireEvent(
+    screen.getByLabelText("Private account"),
+    "valueChange",
+    false,
+  );
+  expect(screen.getByText(/Pending requests will remain pending/)).toBeTruthy();
+  await fireEvent.press(screen.getByLabelText("Cancel privacy change"));
+  expect(mockPrivacy).toHaveBeenCalledTimes(2);
+});
 
-    for (const text of [
-      "Account settings",
-      "Manage your sign-in details and account access.",
-      "Email address",
-      "Change the email used to sign in",
-    ]) {
-      expect(
-        screen.getByText(text).props.maxFontSizeMultiplier,
-      ).toBeUndefined();
-    }
+it("reauthenticates before changing a password and rejects mismatches", async () => {
+  const screen = await render(<AccountScreen {...props} />);
+  await fireEvent.press(screen.getByLabelText("Update password"));
+  await fireEvent.changeText(screen.getByLabelText("Current password"), "old");
+  await fireEvent.changeText(
+    screen.getByLabelText("New password"),
+    "new-password",
+  );
+  await fireEvent.changeText(
+    screen.getByLabelText("Confirm password"),
+    "mismatch",
+  );
+  await fireEvent.press(screen.getByLabelText("Save password"));
+  expect(screen.getByText("Passwords do not match.")).toBeTruthy();
+  expect(mockPassword).not.toHaveBeenCalled();
+  await fireEvent.changeText(
+    screen.getByLabelText("Confirm password"),
+    "new-password",
+  );
+  await fireEvent.press(screen.getByLabelText("Save password"));
+  await waitFor(() => expect(mockPassword).toHaveBeenCalledTimes(1));
+  expect(mockReauth).toHaveBeenCalledTimes(1);
+});
 
-    const updateAction = screen.getByLabelText("Update email address");
-    expect(updateAction.props.accessibilityRole).toBe("button");
-    expect(
-      within(updateAction).getByText("Update").props.maxFontSizeMultiplier,
-    ).toBe(2);
-  });
-
-  it("keeps email dialog fields and action flexible at 200%", async () => {
-    const screen = await render(
-      <ThemeProvider appearance="light">
-        <AccountScreen {...props} />
-      </ThemeProvider>,
-    );
-
-    await userEvent
-      .setup()
-      .press(screen.getByLabelText("Update email address"));
-
-    const scroll = screen.getByTestId("email-dialog-scroll");
-    expect(screen.getByTestId("email-dialog-keyboard")).toBeOnTheScreen();
-    expect(scroll.props.keyboardShouldPersistTaps).toBe("handled");
-    expect(scroll.props.keyboardDismissMode).toBe("none");
-    expect(
-      within(scroll).getByLabelText("Current password").props.secureTextEntry,
-    ).toBe(true);
-    const close = within(scroll).getByRole("button", {
-      name: "Close email dialog",
-    });
-    expect(StyleSheet.flatten(close.props.style)).toMatchObject({
-      minWidth: 48,
-      minHeight: 48,
-    });
-    await fireEvent.press(
-      within(scroll).getByRole("button", { name: "Update email address" }),
-    );
-    expect(within(scroll).getByText("Please enter an email")).toBeOnTheScreen();
-    const newEmail = screen.getByLabelText("New email");
-    expect(newEmail.props.maxFontSizeMultiplier).toBe(2);
-    expect(newEmail.props.style).toEqual(
-      expect.arrayContaining([expect.objectContaining({ width: "100%" })]),
-    );
-    expect(screen.getAllByLabelText("Update email address")).toHaveLength(2);
-    expect(screen.getByText("Update Email").props.maxFontSizeMultiplier).toBe(
-      2,
-    );
-    await fireEvent.press(close);
-    expect(screen.queryByTestId("email-dialog-scroll")).toBeNull();
-  });
-
-  it("opens the shared profile destination without a username save control", async () => {
-    const screen = await render(<AccountScreen {...props} />);
-    await fireEvent.press(
-      screen.getByRole("button", { name: "Open edit profile" }),
-    );
-    expect(mockNavigate).toHaveBeenCalledWith("EditProfile");
-    expect(screen.queryByLabelText("Update username")).toBeNull();
-    expect(screen.queryByTestId("username-dialog-scroll")).toBeNull();
-  });
+it("retries email synchronization without changing Firebase email twice", async () => {
+  mockSync.mockRejectedValueOnce(new Error("offline"));
+  const screen = await render(<AccountScreen {...props} />);
+  await fireEvent.press(screen.getByLabelText("Update email address"));
+  await fireEvent.changeText(
+    screen.getByLabelText("New email"),
+    "new@example.com",
+  );
+  await fireEvent.changeText(
+    screen.getByLabelText("Current password"),
+    "password",
+  );
+  await fireEvent.press(screen.getByLabelText("Save email"));
+  expect(await screen.findByText(/profile could not be synced/)).toBeTruthy();
+  await fireEvent.press(screen.getByLabelText("Save email"));
+  await waitFor(() => expect(mockSync).toHaveBeenCalledTimes(2));
+  expect(mockEmail).toHaveBeenCalledTimes(1);
 });

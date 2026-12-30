@@ -1,801 +1,359 @@
-import React, { useState } from "react";
-import {
-  View,
-  Text,
-  StyleSheet,
-  TouchableOpacity,
-  Dimensions,
-  Modal,
-  TextInput,
-  KeyboardAvoidingView,
-  Platform,
-  ScrollView,
-} from "react-native";
+import React, { useCallback, useState } from "react";
+import { View } from "react-native";
+import { useNavigation } from "@react-navigation/native";
+import type { AccountProps } from "../../app/navigationTypes";
+import { useAuthContext } from "../../auth/AuthContext";
+import { getAuthInstance } from "../../auth/firebase";
+import { providerSignInFlow } from "../../auth/providersClient";
 import { AppText } from "../../components/AppText";
 import { Button } from "../../components/Button";
 import { Card } from "../../components/Card";
-import { ContextualBackButton } from "../../components/ContextualBackButton";
 import { ScreenLayout } from "../../components/ScreenLayout";
-import { ResponsiveControlRow } from "../../components/ResponsiveControlRow";
 import { useTheme } from "../../theme/ThemeProvider";
-import {
-  EmailAuthProvider,
-  reauthenticateWithCredential,
-  updateEmail,
-  updatePassword,
-} from "firebase/auth";
+import { SocialBackButton } from "../social/SocialBackButton";
+import { initials } from "../social/relationship";
+import { AccountArtwork } from "./AccountArtwork";
+import { DiscoverArtwork } from "../search/DiscoverArtwork";
+import { AccountUpdateDialog } from "./AccountUpdateDialog";
+import { PrivacyControl } from "./PrivacyControl";
 import DeleteAccountButton from "./DeleteAccountButton";
-import { auth } from "../../auth/firebase";
-import { useNavigation } from "@react-navigation/native";
-import { AccountProps } from "../../app/navigationTypes";
-import { getErrorMessage } from "../../shared/utils";
-import { updateEmailInDB } from "../../api/legacyRequests";
-import { providerSignInFlow } from "../../auth/providersClient";
 
-const AccountScreen = (_props: AccountProps) => {
+function SettingRow({
+  title,
+  detail,
+  art,
+  action,
+}: {
+  title: string;
+  detail: string;
+  art?: React.ComponentProps<typeof AccountArtwork>["name"] | "bell";
+  action?: React.ReactNode;
+}) {
+  const theme = useTheme();
+  return (
+    <View
+      style={{
+        flexDirection: "row",
+        alignItems: "center",
+        gap: theme.spacing.md,
+      }}
+    >
+      {art === "bell" ? (
+        <DiscoverArtwork name="bell" size={40} />
+      ) : (
+        art && <AccountArtwork name={art} />
+      )}
+      <View style={{ flex: 1, gap: theme.spacing.xs }}>
+        <AppText weight="semibold" color="title">
+          {title}
+        </AppText>
+        <AppText variant="bodySmall" color="textSecondary">
+          {detail}
+        </AppText>
+      </View>
+      {action}
+    </View>
+  );
+}
+
+export default function AccountScreen(_props: AccountProps) {
   const navigation = useNavigation<AccountProps["navigation"]>();
   const theme = useTheme();
-  const [deleteAccount, setDeleteAccount] = useState(false);
-  const [modalErrosMessage, setModalErrorMessage] = useState("");
-  const [updateAccountInfo, setUpdateAccountInfo] = useState<{
-    updateEmail: boolean;
-    updatePassword: boolean;
-  }>({ updateEmail: false, updatePassword: false });
-  const [accountDetails, setAccountDetails] = useState<{
-    email: string;
-    oldPassword: string;
-    password: string;
-    confirmPassword: string;
-  }>({
-    email: "",
-    oldPassword: "",
-    password: "",
-    confirmPassword: "",
-  });
-  const [successDetails, setSuccessDetails] = useState<{
-    emailUpdated: boolean;
-    passwordUpdated: boolean;
-  }>({ emailUpdated: false, passwordUpdated: false });
-
-  const handleLogout = () => {
-    // P0.9: sign-out goes through the provider flow so a Google
-    // session is cleared too (best-effort) before the Firebase
-    // session ends. The auth observer then moves the session to
-    // signedOut (and the query cache is cancelled + cleared) on its
-    // own; there is no local user state to clear here (P0.4).
-    providerSignInFlow
-      .signOut()
-      .then(() => {
-        navigation.replace("Login");
-      })
-      .catch((error) => {
-        console.log(error);
-      });
+  const { profile, user, refreshProfile, retryProfile } = useAuthContext();
+  const [dialog, setDialog] = useState<"email" | "password" | null>(null);
+  const [panel, setPanel] = useState<"logout" | "delete" | "help" | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [deletionActive, setDeletionActive] = useState(false);
+  const handleDeletionActive = useCallback(
+    (active: boolean) => setDeletionActive(active),
+    [],
+  );
+  const [notice, setNotice] = useState("");
+  const passwordAvailable =
+    getAuthInstance()?.currentUser?.providerData.some(
+      (p) => p.providerId === "password",
+    ) ?? false;
+  const name = profile.status === "loaded" ? profile.profile.user_name : null;
+  const card = {
+    borderColor: theme.colors.borderMuted,
+    borderWidth: theme.borderWidths.thin,
+    gap: theme.spacing.lg,
   };
-
-  const handleUpdatePassword = () => {
-    if (!auth.currentUser?.email) return;
-    if (!validatePassword()) return;
-    // UpdatePassword
-    const oldCredential = EmailAuthProvider.credential(
-      auth.currentUser.email,
-      accountDetails.oldPassword,
-    );
-    reauthenticateWithCredential(auth.currentUser, oldCredential)
-      .then(() => {
-        if (!auth.currentUser?.email) return;
-        updatePassword(auth.currentUser, accountDetails.password)
-          .then(() => {
-            if (!auth.currentUser?.email) return;
-            const newCredential = EmailAuthProvider.credential(
-              auth.currentUser.email,
-              accountDetails.password,
-            );
-            reauthenticateWithCredential(auth.currentUser, newCredential)
-              .then(() => {
-                setSuccessDetails((prevSuccessState) => ({
-                  ...prevSuccessState,
-                  passwordUpdated: true,
-                }));
-                setUpdateAccountInfo((prevAccountState) => ({
-                  ...prevAccountState,
-                  updatePassword: false,
-                }));
-              })
-              .catch((error) => {
-                console.log(error);
-                setModalErrorMessage(getErrorMessage(error.code, true));
-              });
-          })
-          .catch((error) => {
-            console.log(error);
-            setModalErrorMessage(getErrorMessage(error.code, true));
-          });
-      })
-      .catch((error) => {
-        console.log(error);
-        setModalErrorMessage(getErrorMessage(error.code, true));
-      });
-  };
-
-  const validatePassword = () => {
-    if (accountDetails.oldPassword.length < 1) {
-      setModalErrorMessage("Please enter your current password");
-      return false;
+  async function signOut() {
+    if (busy) return;
+    setBusy(true);
+    try {
+      await providerSignInFlow.signOut();
+      navigation.replace("Login");
+    } catch {
+      setNotice("Could not sign out. Try again.");
+    } finally {
+      setBusy(false);
     }
-    if (accountDetails.password.length < 1) {
-      setModalErrorMessage("Please enter a password");
-      return false;
-    }
-    if (accountDetails.confirmPassword.length < 1) {
-      setModalErrorMessage("Please confirm your password");
-      return false;
-    }
-    if (accountDetails.password !== accountDetails.confirmPassword) {
-      setModalErrorMessage("Passwords do not match");
-      return false;
-    }
-    return true;
-  };
-
-  const handleUpdateEmail = async () => {
-    if (accountDetails.email.length < 1) {
-      setModalErrorMessage("Please enter an email");
-      return;
-    }
-    if (accountDetails.password.length < 1) {
-      setModalErrorMessage("Please enter a password");
-      return false;
-    }
-    if (!auth.currentUser?.email) return;
-    const oldCredential = EmailAuthProvider.credential(
-      auth.currentUser.email,
-      accountDetails.password,
-    );
-    reauthenticateWithCredential(auth.currentUser, oldCredential)
-      .then(() => {
-        if (!auth.currentUser) return;
-        updateEmail(auth.currentUser, accountDetails.email)
-          .then(() => {
-            if (!auth.currentUser) return;
-            const newCredential = EmailAuthProvider.credential(
-              accountDetails.email,
-              accountDetails.password,
-            );
-            reauthenticateWithCredential(auth.currentUser, newCredential)
-              .then(() => {
-                updateEmailInDB(accountDetails.email)
-                  .then(() => {
-                    setSuccessDetails((prevSuccessState) => ({
-                      ...prevSuccessState,
-                      emailUpdated: true,
-                    }));
-                    setUpdateAccountInfo((prevAccountState) => ({
-                      ...prevAccountState,
-                      updateEmail: false,
-                    }));
-                  })
-                  .catch(() => {
-                    setModalErrorMessage("Internal Error");
-                  });
-              })
-              .catch((error) => {
-                setModalErrorMessage(getErrorMessage(error.code, true));
-              });
-          })
-          .catch((error) => {
-            setModalErrorMessage(getErrorMessage(error.code, true));
-          });
-      })
-      .catch((error) => {
-        console.log(error);
-        setModalErrorMessage(getErrorMessage(error.code, true));
-      });
-  };
-
-  const closeModal = async () => {
-    setModalErrorMessage("");
-    setUpdateAccountInfo({
-      updateEmail: false,
-      updatePassword: false,
-    });
-    setAccountDetails({
-      email: "",
-      oldPassword: "",
-      password: "",
-      confirmPassword: "",
-    });
-    setSuccessDetails({
-      emailUpdated: false,
-      passwordUpdated: false,
-    });
-  };
-
+  }
   return (
-    <>
-      <ScreenLayout
-        edges={["top"]}
-        containerStyle={{ backgroundColor: theme.colors.background }}
-        contentContainerStyle={styles.content}
+    <ScreenLayout
+      containerStyle={{ backgroundColor: theme.colors.background }}
+      contentContainerStyle={{
+        padding: theme.spacing.xxl,
+        gap: theme.spacing.lg,
+      }}
+    >
+      <SocialBackButton label="Profile" onPress={() => navigation.goBack()} />
+      <AppText
+        variant="display"
+        color="title"
+        accessibilityRole="header"
+        style={{ fontFamily: theme.fontFamilies.display }}
       >
-        <ContextualBackButton
-          label="Profile"
-          onPress={() => navigation.goBack()}
-        />
-        <AppText
-          variant="title"
-          color="title"
-          accessibilityRole="header"
-          style={styles.heading}
-        >
-          Account settings
-        </AppText>
-        <AppText
-          variant="bodySmall"
-          color="textSecondary"
-          style={styles.subtitle}
-        >
-          Manage your sign-in details and account access.
-        </AppText>
-        <Card style={styles.settingsCard}>
-          <ResponsiveControlRow>
-            <View style={styles.settingCopy}>
-              <AppText weight="semibold">Edit profile</AppText>
-              <AppText variant="bodySmall" color="textSecondary">
-                View your profile details
+        Account settings
+      </AppText>
+      <AppText color="textSecondary">
+        Manage your profile, privacy and sign-in details.
+      </AppText>
+      <Card
+        color="surface"
+        elevation="none"
+        radius="lg"
+        padding="lg"
+        style={card}
+      >
+        {name ? (
+          <SettingRow
+            title={name}
+            detail={`@${name}`}
+            action={
+              <AppText variant="title" color="title">
+                {initials(name)}
               </AppText>
-            </View>
+            }
+          />
+        ) : profile.status === "error" ? (
+          <Button
+            label="Retry profile"
+            accessibilityLabel="Retry loading your profile"
+            variant="ghost"
+            onPress={retryProfile}
+          />
+        ) : (
+          <AppText color="textSecondary">Loading your profile…</AppText>
+        )}
+        <SettingRow
+          title="Edit profile"
+          detail="View your profile and privacy settings."
+          art="edit"
+          action={
             <Button
               label="Open"
-              variant="ghost"
               accessibilityLabel="Open edit profile"
+              variant="ghost"
               onPress={() => navigation.navigate("EditProfile")}
             />
-          </ResponsiveControlRow>
-        </Card>
-        <AppText
-          variant="bodySmall"
-          color="textSecondary"
-          weight="bold"
-          style={styles.groupLabel}
-        >
-          SIGN-IN DETAILS
-        </AppText>
-        <Card style={styles.settingsCard}>
-          <ResponsiveControlRow testID="account-email-setting-row">
-            <View style={styles.settingCopy}>
-              <AppText weight="semibold">Email address</AppText>
-              <AppText variant="bodySmall" color="textSecondary">
-                Change the email used to sign in
-              </AppText>
-            </View>
+          }
+        />
+        {profile.status === "loaded" && <PrivacyControl />}
+      </Card>
+      <AppText
+        variant="title"
+        color="title"
+        style={{ fontFamily: theme.fontFamilies.display }}
+      >
+        Preferences
+      </AppText>
+      <Card
+        color="surface"
+        elevation="none"
+        radius="lg"
+        padding="lg"
+        style={card}
+      >
+        <SettingRow
+          title="Notifications"
+          detail="View your recent updates."
+          art="bell"
+          action={
             <Button
-              label="Update"
+              label="Open"
+              accessibilityLabel="Open notifications"
               variant="ghost"
-              accessibilityLabel="Update email address"
               onPress={() =>
-                setUpdateAccountInfo((s) => ({ ...s, updateEmail: true }))
+                navigation.navigate("ActivityTab", { screen: "Notifications" })
               }
             />
-          </ResponsiveControlRow>
-          <View
-            style={[styles.divider, { backgroundColor: theme.colors.divider }]}
+          }
+        />
+        <SettingRow
+          title="Appearance"
+          detail="Follows your device appearance."
+          art="appearance"
+        />
+        <SettingRow
+          title="Help"
+          detail="Get help with account access."
+          art="help"
+          action={
+            <Button
+              label="Help"
+              accessibilityLabel="Account help"
+              variant="ghost"
+              onPress={() => setPanel(panel === "help" ? null : "help")}
+            />
+          }
+        />
+        {panel === "help" && (
+          <AppText color="textSecondary">
+            If you use email and password, choose Forgot password on the login
+            screen to request a reset link. For Google or Apple sign-in, recover
+            access with your provider.
+          </AppText>
+        )}
+      </Card>
+      <AppText
+        variant="title"
+        color="title"
+        style={{ fontFamily: theme.fontFamilies.display }}
+      >
+        Sign-in details
+      </AppText>
+      <Card
+        color="surface"
+        elevation="none"
+        radius="lg"
+        padding="lg"
+        style={card}
+      >
+        <SettingRow
+          title="Email address"
+          detail={user?.email ?? "No email available"}
+          action={
+            passwordAvailable ? (
+              <Button
+                label="Update"
+                accessibilityLabel="Update email address"
+                variant="ghost"
+                onPress={() => setDialog("email")}
+              />
+            ) : undefined
+          }
+        />
+        {passwordAvailable && (
+          <SettingRow
+            title="Password"
+            detail="Update your sign-in password."
+            action={
+              <Button
+                label="Update"
+                accessibilityLabel="Update password"
+                variant="ghost"
+                onPress={() => setDialog("password")}
+              />
+            }
           />
-          <ResponsiveControlRow testID="account-password-setting-row">
-            <View style={styles.settingCopy}>
-              <AppText weight="semibold">Password</AppText>
-              <AppText variant="bodySmall" color="textSecondary">
-                Update your account password
-              </AppText>
-            </View>
-            <Button
-              label="Update"
-              variant="ghost"
-              accessibilityLabel="Update password"
-              onPress={() =>
-                setUpdateAccountInfo((s) => ({
-                  ...s,
-                  updatePassword: true,
-                }))
-              }
-            />
-          </ResponsiveControlRow>
-        </Card>
-        <AppText
-          variant="bodySmall"
-          color="textSecondary"
-          weight="bold"
-          style={styles.groupLabel}
-        >
-          SESSION
-        </AppText>
-        <Card style={styles.settingsCard}>
-          <ResponsiveControlRow testID="account-session-setting-row">
-            <View style={styles.settingCopy}>
-              <AppText weight="semibold">Sign out</AppText>
-              <AppText variant="bodySmall" color="textSecondary">
-                Sign out of this device
-              </AppText>
-            </View>
+        )}
+      </Card>
+      <Card
+        color="surface"
+        elevation="none"
+        radius="lg"
+        padding="lg"
+        style={card}
+      >
+        <SettingRow
+          title="Sign out"
+          detail="Sign out of this device."
+          art="logout"
+          action={
             <Button
               label="Sign out"
-              variant="highlight"
               accessibilityLabel="Sign out of account"
-              onPress={handleLogout}
+              variant="ghost"
+              onPress={() => setPanel("logout")}
             />
-          </ResponsiveControlRow>
-        </Card>
-        <AppText
-          variant="bodySmall"
-          color="textSecondary"
-          weight="bold"
-          style={styles.groupLabel}
-        >
-          DANGER ZONE
-        </AppText>
-        <Card style={styles.settingsCard}>
-          {!deleteAccount ? (
-            <ResponsiveControlRow testID="account-delete-setting-row">
-              <View style={styles.settingCopy}>
-                <AppText weight="semibold" color="danger">
-                  Delete account
-                </AppText>
-                <AppText variant="bodySmall" color="textSecondary">
-                  Permanently remove your account and data
-                </AppText>
-              </View>
-              <Button
-                label="Delete"
-                variant="danger"
-                accessibilityLabel="Delete account"
-                onPress={() => setDeleteAccount(true)}
-              />
-            </ResponsiveControlRow>
-          ) : (
-            <View style={styles.deletePanel}>
-              <AppText weight="bold" color="danger">
-                Delete your account?
-              </AppText>
-              <AppText variant="bodySmall" color="textSecondary">
-                This action is permanent. You will be asked to verify your
-                identity before deletion.
-              </AppText>
-              <DeleteAccountButton navigation={navigation} />
+          }
+        />
+        {panel === "logout" && (
+          <View style={{ gap: theme.spacing.sm }}>
+            <AppText>Sign out of this account?</AppText>
+            <Button
+              label="Confirm sign out"
+              accessibilityLabel="Confirm sign out"
+              variant="highlight"
+              loading={busy}
+              onPress={() => void signOut()}
+            />
+            <Button
+              label="Cancel"
+              accessibilityLabel="Cancel sign out"
+              variant="ghost"
+              disabled={busy}
+              onPress={() => setPanel(null)}
+            />
+          </View>
+        )}
+        {notice ? <AppText color="danger">{notice}</AppText> : null}
+      </Card>
+      <AppText
+        variant="title"
+        color="title"
+        style={{ fontFamily: theme.fontFamilies.display }}
+      >
+        Danger zone
+      </AppText>
+      <Card
+        color="surface"
+        elevation="none"
+        radius="lg"
+        padding="lg"
+        style={card}
+      >
+        <SettingRow
+          title="Delete account"
+          detail="Permanently remove your account and data."
+          art="delete"
+          action={
+            <Button
+              label="Delete"
+              accessibilityLabel="Delete account"
+              variant="danger"
+              onPress={() => setPanel("delete")}
+            />
+          }
+        />
+        {panel === "delete" && (
+          <View style={{ gap: theme.spacing.sm }}>
+            <AppText color="danger" weight="bold">
+              Delete your account?
+            </AppText>
+            <AppText color="textSecondary">
+              This is permanent. You may be asked to verify your identity.
+            </AppText>
+            <DeleteAccountButton
+              navigation={navigation}
+              onActiveChange={handleDeletionActive}
+            />
+            {!deletionActive && (
               <Button
                 label="Cancel"
-                variant="ghost"
                 accessibilityLabel="Cancel account deletion"
-                onPress={() => setDeleteAccount(false)}
+                variant="ghost"
+                onPress={() => setPanel(null)}
               />
-            </View>
-          )}
-        </Card>
-      </ScreenLayout>
-      <Modal
-        animationType="none"
-        transparent
-        visible={updateAccountInfo.updateEmail}
-        onRequestClose={() =>
-          setUpdateAccountInfo((prevAccountState) => ({
-            ...prevAccountState,
-            updateEmail: false,
-          }))
-        }
-        id="EmailModal"
-      >
-        <KeyboardAvoidingView
-          testID="email-dialog-keyboard"
-          style={[
-            styles.modalOverlay,
-            { backgroundColor: theme.colors.overlay },
-          ]}
-          behavior={Platform.OS === "ios" ? "padding" : undefined}
-        >
-          <ScrollView
-            testID="email-dialog-scroll"
-            contentContainerStyle={styles.modalScrollContent}
-            keyboardShouldPersistTaps="handled"
-            keyboardDismissMode="none"
-          >
-            <View
-              style={[
-                styles.modalView,
-                { backgroundColor: theme.colors.surface },
-              ]}
-            >
-              <TouchableOpacity
-                style={[
-                  styles.closeButton,
-                  {
-                    backgroundColor: theme.colors.highlight,
-                    minWidth: theme.sizing.minTouchTarget,
-                    minHeight: theme.sizing.minTouchTarget,
-                  },
-                ]}
-                accessibilityRole="button"
-                accessibilityLabel="Close email dialog"
-                onPress={closeModal}
-              >
-                <Text
-                  style={[
-                    styles.closeButtonText,
-                    { color: theme.colors.highlightText },
-                  ]}
-                >
-                  x
-                </Text>
-              </TouchableOpacity>
-              <TextInput
-                accessibilityLabel="New email"
-                placeholder="New Email"
-                placeholderTextColor={theme.colors.inputPlaceholder}
-                value={accountDetails.email}
-                onChangeText={(text) =>
-                  setAccountDetails((prevAccountDetails) => ({
-                    ...prevAccountDetails,
-                    email: text.replace(/\s/g, ""),
-                  }))
-                }
-                style={[
-                  styles.modalInput,
-                  {
-                    color: theme.colors.textPrimary,
-                    borderColor: theme.colors.inputBorder,
-                    backgroundColor: theme.colors.surface,
-                  },
-                ]}
-                maxFontSizeMultiplier={2}
-              />
-              <TextInput
-                accessibilityLabel="Current password"
-                placeholder="Current Password"
-                placeholderTextColor={theme.colors.inputPlaceholder}
-                value={accountDetails.password}
-                onChangeText={(text) =>
-                  setAccountDetails((prevAccountDetails) => ({
-                    ...prevAccountDetails,
-                    password: text,
-                  }))
-                }
-                style={[
-                  styles.modalInput,
-                  {
-                    color: theme.colors.textPrimary,
-                    borderColor: theme.colors.inputBorder,
-                    backgroundColor: theme.colors.surface,
-                  },
-                ]}
-                secureTextEntry
-                maxFontSizeMultiplier={2}
-              />
-              {modalErrosMessage.length > 0 && (
-                <Text
-                  style={[
-                    styles.modalErrorMessage,
-                    { color: theme.colors.danger },
-                  ]}
-                >
-                  {modalErrosMessage}
-                </Text>
-              )}
-              <TouchableOpacity
-                style={[
-                  styles.modalButton,
-                  { backgroundColor: theme.colors.highlight },
-                ]}
-                accessibilityRole="button"
-                accessibilityLabel="Update email address"
-                onPress={handleUpdateEmail}
-              >
-                <Text
-                  style={[
-                    styles.modalButtonText,
-                    { color: theme.colors.highlightText },
-                  ]}
-                  maxFontSizeMultiplier={2}
-                >
-                  Update Email
-                </Text>
-              </TouchableOpacity>
-            </View>
-          </ScrollView>
-        </KeyboardAvoidingView>
-      </Modal>
-      <Modal
-        animationType="none"
-        transparent
-        visible={updateAccountInfo.updatePassword}
-        onRequestClose={() =>
-          setUpdateAccountInfo((prevAccountState) => ({
-            ...prevAccountState,
-            updatePassword: false,
-          }))
-        }
-        id="PasswordModal"
-      >
-        <KeyboardAvoidingView
-          testID="password-dialog-keyboard"
-          style={[
-            styles.modalOverlay,
-            { backgroundColor: theme.colors.overlay },
-          ]}
-          behavior={Platform.OS === "ios" ? "padding" : undefined}
-        >
-          <ScrollView
-            testID="password-dialog-scroll"
-            contentContainerStyle={styles.modalScrollContent}
-            keyboardShouldPersistTaps="handled"
-            keyboardDismissMode="none"
-          >
-            <View
-              style={[
-                styles.modalView,
-                { backgroundColor: theme.colors.surface },
-              ]}
-            >
-              <TouchableOpacity
-                style={[
-                  styles.closeButton,
-                  {
-                    backgroundColor: theme.colors.highlight,
-                    minWidth: theme.sizing.minTouchTarget,
-                    minHeight: theme.sizing.minTouchTarget,
-                  },
-                ]}
-                accessibilityRole="button"
-                accessibilityLabel="Close password dialog"
-                onPress={closeModal}
-              >
-                <Text
-                  style={[
-                    styles.closeButtonText,
-                    { color: theme.colors.highlightText },
-                  ]}
-                >
-                  x
-                </Text>
-              </TouchableOpacity>
-              <TextInput
-                accessibilityLabel="Old password"
-                placeholder="Old Password"
-                placeholderTextColor={theme.colors.inputPlaceholder}
-                value={accountDetails.oldPassword}
-                onChangeText={(text) =>
-                  setAccountDetails((prevAccountDetails) => ({
-                    ...prevAccountDetails,
-                    oldPassword: text,
-                  }))
-                }
-                style={[
-                  styles.modalInput,
-                  {
-                    color: theme.colors.textPrimary,
-                    borderColor: theme.colors.inputBorder,
-                    backgroundColor: theme.colors.surface,
-                  },
-                ]}
-                secureTextEntry
-                maxFontSizeMultiplier={2}
-              />
-              <TextInput
-                accessibilityLabel="New password"
-                placeholder="New Password"
-                placeholderTextColor={theme.colors.inputPlaceholder}
-                value={accountDetails.password}
-                onChangeText={(text) =>
-                  setAccountDetails((prevAccountDetails) => ({
-                    ...prevAccountDetails,
-                    password: text,
-                  }))
-                }
-                style={[
-                  styles.modalInput,
-                  {
-                    color: theme.colors.textPrimary,
-                    borderColor: theme.colors.inputBorder,
-                    backgroundColor: theme.colors.surface,
-                  },
-                ]}
-                secureTextEntry
-                maxFontSizeMultiplier={2}
-              />
-              <TextInput
-                accessibilityLabel="Confirm password"
-                placeholder="Confirm Password"
-                placeholderTextColor={theme.colors.inputPlaceholder}
-                value={accountDetails.confirmPassword}
-                onChangeText={(text) =>
-                  setAccountDetails((prevAccountDetails) => ({
-                    ...prevAccountDetails,
-                    confirmPassword: text,
-                  }))
-                }
-                style={[
-                  styles.modalInput,
-                  {
-                    color: theme.colors.textPrimary,
-                    borderColor: theme.colors.inputBorder,
-                    backgroundColor: theme.colors.surface,
-                  },
-                ]}
-                secureTextEntry
-                maxFontSizeMultiplier={2}
-              />
-              {modalErrosMessage.length > 0 && (
-                <Text
-                  style={[
-                    styles.modalErrorMessage,
-                    { color: theme.colors.danger },
-                  ]}
-                >
-                  {modalErrosMessage}
-                </Text>
-              )}
-              <TouchableOpacity
-                style={[
-                  styles.modalButton,
-                  { backgroundColor: theme.colors.highlight },
-                ]}
-                accessibilityRole="button"
-                accessibilityLabel="Update password"
-                onPress={handleUpdatePassword}
-              >
-                <Text
-                  style={[
-                    styles.modalButtonText,
-                    { color: theme.colors.highlightText },
-                  ]}
-                  maxFontSizeMultiplier={2}
-                >
-                  Update Password
-                </Text>
-              </TouchableOpacity>
-            </View>
-          </ScrollView>
-        </KeyboardAvoidingView>
-      </Modal>
-      <Modal
-        animationType="none"
-        transparent
-        visible={successDetails.emailUpdated || successDetails.passwordUpdated}
-        onRequestClose={() => closeModal()}
-        id="SuccessModal"
-      >
-        <View
-          style={[
-            styles.centeredView,
-            { backgroundColor: theme.colors.overlay },
-          ]}
-        >
-          <View
-            style={[
-              styles.modalView,
-              { backgroundColor: theme.colors.surface },
-            ]}
-          >
-            <TouchableOpacity
-              style={[
-                styles.closeButton,
-                {
-                  backgroundColor: theme.colors.highlight,
-                  minWidth: theme.sizing.minTouchTarget,
-                  minHeight: theme.sizing.minTouchTarget,
-                },
-              ]}
-              accessibilityRole="button"
-              accessibilityLabel="Close confirmation dialog"
-              onPress={closeModal}
-            >
-              <Text
-                style={[
-                  styles.closeButtonText,
-                  { color: theme.colors.highlightText },
-                ]}
-              >
-                x
-              </Text>
-            </TouchableOpacity>
-            {successDetails.emailUpdated && (
-              <Text
-                style={[
-                  styles.confirmationMessage,
-                  { color: theme.colors.textPrimary },
-                ]}
-              >
-                Email Updated!
-              </Text>
-            )}
-            {successDetails.passwordUpdated && (
-              <Text
-                style={[
-                  styles.confirmationMessage,
-                  { color: theme.colors.textPrimary },
-                ]}
-              >
-                Password Updated!
-              </Text>
             )}
           </View>
-        </View>
-      </Modal>
-    </>
+        )}
+      </Card>
+      {dialog && (
+        <AccountUpdateDialog
+          key={dialog}
+          kind={dialog}
+          onClose={() => setDialog(null)}
+          onUpdated={() => {
+            setDialog(null);
+            setNotice("");
+            refreshProfile();
+          }}
+        />
+      )}
+    </ScreenLayout>
   );
-};
-
-export default AccountScreen;
-
-const styles = StyleSheet.create({
-  content: { paddingHorizontal: 20, paddingBottom: 40 },
-  heading: { marginTop: 12 },
-  subtitle: { marginTop: 4, marginBottom: 20 },
-  groupLabel: { marginBottom: 8, marginTop: 12, letterSpacing: 1 },
-  settingsCard: { width: "100%", marginBottom: 4 },
-  settingCopy: { flex: 1, gap: 2 },
-  divider: { height: StyleSheet.hairlineWidth },
-  deletePanel: { gap: 12, alignItems: "flex-start" },
-  centeredView: {
-    flex: 1,
-    justifyContent: "center",
-    alignItems: "center",
-    paddingHorizontal: 20,
-  },
-  modalOverlay: { flex: 1 },
-  modalScrollContent: {
-    flexGrow: 1,
-    justifyContent: "center",
-    alignItems: "center",
-    paddingHorizontal: 20,
-    paddingVertical: 12,
-  },
-  modalView: {
-    width: "100%",
-    maxWidth: 440,
-    borderRadius: 15,
-    padding: 24,
-    alignItems: "stretch",
-    shadowOffset: {
-      width: 0,
-      height: 2,
-    },
-    shadowOpacity: 0.25,
-    shadowRadius: 4,
-    elevation: 5,
-  },
-  closeButton: {
-    alignSelf: "flex-end",
-    borderRadius: 20,
-    justifyContent: "center",
-    alignItems: "center",
-    zIndex: 1,
-  },
-  closeButtonText: {
-    fontSize: Dimensions.get("window").width / 25,
-  },
-  modalInput: {
-    width: "100%",
-    minHeight: 48,
-    borderWidth: 1,
-    borderRadius: 5,
-    paddingHorizontal: 10,
-    paddingVertical: 8,
-    marginVertical: 6,
-  },
-  modalButton: {
-    width: "100%",
-    minHeight: 48,
-    padding: 10,
-    marginVertical: 8,
-    borderRadius: 5,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  modalButtonText: {
-    fontSize: Dimensions.get("window").width / 22,
-    fontWeight: "bold",
-  },
-  modalErrorMessage: {},
-  confirmationMessage: {
-    fontSize: Dimensions.get("window").width / 18,
-    padding: 15,
-  },
-});
+}

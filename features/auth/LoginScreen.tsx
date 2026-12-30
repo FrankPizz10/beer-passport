@@ -1,14 +1,10 @@
 import React, { useContext, useEffect, useRef, useState } from "react";
-import { Modal, Pressable, StyleSheet, TextInput, View } from "react-native";
+import { Pressable, StyleSheet, TextInput, View } from "react-native";
 import { auth } from "../../auth/firebase";
-import {
-  signInWithEmailAndPassword,
-  sendPasswordResetEmail,
-} from "firebase/auth";
+import { signInWithEmailAndPassword } from "firebase/auth";
 import { useNavigation } from "@react-navigation/native";
 import { LoginProps } from "../../app/navigationTypes";
 import { getErrorMessage } from "../../shared/utils";
-import { FirebaseError } from "firebase/app";
 import AuthContext from "../../auth/AuthContext";
 import {
   isAppleSignInAvailable,
@@ -25,6 +21,7 @@ import { ScreenLayout } from "../../components/ScreenLayout";
 import { HomeArtwork } from "../home/HomeArtwork";
 import { LoginArtwork, PasswordVisibilityArtwork } from "./LoginArtwork";
 import { LoginProviderButton } from "./LoginProviderButton";
+import { PasswordRecovery } from "./PasswordRecovery";
 
 type BusyMethod = "email" | SocialProviderId;
 
@@ -32,7 +29,6 @@ const LoginScreen = (props: LoginProps) => {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [forgotPassword, setForgotPassword] = useState(false);
-  const [resetEmailSent, setResetEmailSent] = useState(false);
   const [emailError, setEmailError] = useState("");
   const [busyMethod, setBusyMethod] = useState<BusyMethod | null>(null);
   const [notice, setNotice] = useState("");
@@ -156,34 +152,6 @@ const LoginScreen = (props: LoginProps) => {
     } finally {
       setBusyMethod(null);
     }
-  };
-
-  const handleResetPassword = async () => {
-    if (!email || email === "") {
-      setEmailError("Please enter an email");
-      return;
-    }
-    try {
-      await sendPasswordResetEmail(auth, email);
-      setResetEmailSent(true);
-    } catch (error) {
-      if (error instanceof FirebaseError) {
-        if (error.code === "auth/user-not-found") {
-          // Do not confirm whether the email is registered: the
-          // confirmation is identical either way, and a reset email
-          // is simply not sent for unknown addresses.
-          setResetEmailSent(true);
-        } else {
-          setEmailError(getErrorMessage(error.code, true));
-        }
-      }
-    }
-  };
-
-  const closeModal = async () => {
-    setForgotPassword(false);
-    setEmailError("");
-    setResetEmailSent(false);
   };
 
   const googleConfigured = isGoogleSignInConfigured();
@@ -344,55 +312,12 @@ const LoginScreen = (props: LoginProps) => {
           </View>
         </View>
       </View>
-      <Modal
-        animationType="fade"
-        transparent
-        visible={forgotPassword}
-        onRequestClose={closeModal}
-      >
-        <View style={[styles.scrim, { backgroundColor: theme.colors.overlay }]}>
-          <View
-            style={[
-              styles.modalView,
-              { backgroundColor: theme.colors.surface },
-            ]}
-          >
-            <AppText variant="title" color="title" accessibilityRole="header">
-              Reset your password
-            </AppText>
-            {resetEmailSent ? (
-              <AppText color="success">
-                If an account uses that email, a reset link is on its way.
-              </AppText>
-            ) : (
-              <>
-                <AuthField
-                  label="Email address"
-                  value={email}
-                  onChangeText={setEmail}
-                  error={emailError}
-                  keyboardType="email-address"
-                  textContentType="emailAddress"
-                  autoComplete="email"
-                  returnKeyType="send"
-                  onSubmitEditing={handleResetPassword}
-                />
-                <Button
-                  label="Send reset link"
-                  accessibilityLabel="Send password reset email"
-                  onPress={handleResetPassword}
-                />
-              </>
-            )}
-            <Button
-              variant="ghost"
-              label="Close"
-              accessibilityLabel="Close password recovery"
-              onPress={closeModal}
-            />
-          </View>
-        </View>
-      </Modal>
+      {forgotPassword && (
+        <PasswordRecovery
+          initialEmail={email}
+          onClose={() => setForgotPassword(false)}
+        />
+      )}
     </ScreenLayout>
   );
 };
