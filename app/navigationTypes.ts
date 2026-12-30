@@ -21,6 +21,7 @@ export type AuthenticatedStackParamList = {
   SearchUsers: undefined;
   Profile: undefined;
   Account: undefined;
+  EditProfile: undefined;
 };
 
 export type PrimaryTabs = {
@@ -76,4 +77,5 @@ export type FriendProfileProps = AuthenticatedScreenProps<"FriendProfile">;
 export type NotificationsProps = AuthenticatedScreenProps<"Notifications">;
 export type SearchUsersProps = AuthenticatedScreenProps<"SearchUsers">;
 export type ProfileProps = AuthenticatedScreenProps<"Profile">;
+export type EditProfileProps = AuthenticatedScreenProps<"EditProfile">;
 export type AccountProps = AuthenticatedScreenProps<"Account">;

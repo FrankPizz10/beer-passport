@@ -407,3 +407,5 @@ at most once per navigation and `search_performed` at most once
 per search session) and by the enabled policy (off in
 development by default). No paid Firebase product was enabled
 and no billing change was made.
+
+The shared Edit Profile route uses the allowlisted `EditProfile` screen name. It carries no profile data.

@@ -15,7 +15,9 @@ import { useYourBeers } from "../library/useYourBeers";
 import { useYourBadges } from "../library/useYourBadges";
 import { EarnedBadgeStamp } from "../../components/EarnedBadgeStamp";
 import { BeerArtwork } from "../../components/BeerArtwork";
+import { BeerDetailArtwork } from "../catalog/BeerDetailArtwork";
 import { SocialState } from "../social/SocialPrimitives";
+import { initials } from "../social/relationship";
 
 type DestinationRowProps = {
   accessibilityLabel: string;
@@ -163,17 +165,14 @@ const ProfileScreen = (props: ProfileProps) => {
                 width: 56,
                 height: 56,
                 borderRadius: theme.radii.xxl,
-                backgroundColor: theme.colors.highlight,
+                backgroundColor: theme.colors.surfaceMuted,
                 alignItems: "center",
                 justifyContent: "center",
               }}
             >
-              <Ionicons
-                name="person-outline"
-                size={28}
-                color={theme.colors.highlightText}
-                accessible={false}
-              />
+              <AppText variant="title" color="title">
+                {initials(profileName)}
+              </AppText>
             </View>
             <View style={{ flex: 1, gap: theme.spacing.xs }}>
               <AppText variant="title" color="title">
@@ -186,7 +185,7 @@ const ProfileScreen = (props: ProfileProps) => {
               )}
               <Pressable
                 accessibilityRole="button"
-                onPress={() => navigation.navigate("Account")}
+                onPress={() => navigation.navigate("EditProfile")}
               >
                 <AppText color="title" weight="semibold">
                   Edit profile
@@ -221,7 +220,7 @@ const ProfileScreen = (props: ProfileProps) => {
                 gap: theme.spacing.sm,
               }}
             >
-              {earned.map((b) => (
+              {earned.slice(0, 3).map((b) => (
                 <EarnedBadgeStamp
                   key={b.id}
                   name={b.collection.name}
@@ -236,6 +235,20 @@ const ProfileScreen = (props: ProfileProps) => {
           ) : (
             <SocialState title="No earned badges yet" />
           )}
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="View all in Passport"
+            onPress={() =>
+              navigation.navigate("PassportTab", {
+                screen: "YourBeers",
+                pop: true,
+              })
+            }
+          >
+            <AppText color="title" weight="semibold">
+              View all
+            </AppText>
+          </Pressable>
         </DestinationGroup>
         <DestinationGroup title="Recent beers">
           {triedQuery.isError ? (
@@ -269,7 +282,10 @@ const ProfileScreen = (props: ProfileProps) => {
                   }}
                 >
                   <BeerArtwork size={56} />
-                  <AppText weight="semibold">{beer.name}</AppText>
+                  <AppText weight="semibold" style={{ flex: 1 }}>
+                    {beer.name}
+                  </AppText>
+                  <BeerDetailArtwork name="tried" size={24} />
                 </Card>
               </Pressable>
             ))
@@ -294,12 +310,6 @@ const ProfileScreen = (props: ProfileProps) => {
             icon="albums-outline"
             label="Collections"
             onPress={() => navigation.navigate("AllCollections")}
-          />
-          <DestinationRow
-            accessibilityLabel="Open badges"
-            icon="ribbon-outline"
-            label="Badges"
-            onPress={() => navigation.navigate("YourBadges")}
           />
         </DestinationGroup>
 

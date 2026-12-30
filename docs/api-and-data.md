@@ -425,3 +425,13 @@ isolation on account switch, and the late-response-from-a-previous-
 session case. The lifecycle wiring (`api/lifecycle.ts`) imports React
 Native and is verified by typecheck and the provider's construction,
 not headlessly.
+
+### Social notification navigation
+
+The current `GET /api/notifications` returns notification rows with
+`id`, `user_id`, `type`, and `message` plus timestamps and viewed state.
+The row ID identifies the notification and `user_id` identifies its recipient.
+Neither identifies the actor. The client keeps the Friends fallback for
+`NEW_FRIEND` notifications and never extracts IDs from message text.
+Incoming requests from `GET /api/friends/requests` include the requester
+projection and its ID, so their profile links navigate directly.

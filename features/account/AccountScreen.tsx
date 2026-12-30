@@ -27,15 +27,15 @@ import {
 import DeleteAccountButton from "./DeleteAccountButton";
 import { auth } from "../../auth/firebase";
 import { useNavigation } from "@react-navigation/native";
-import { AccountProps } from "../../app/navigationTypes";
+import { AccountProps, EditProfileProps } from "../../app/navigationTypes";
 import { ProfanityMatcher } from "../auth/CreateNewAccount";
 import { getErrorMessage } from "../../shared/utils";
 import { updateEmailInDB } from "../../api/legacyRequests";
 import { checkUserExists } from "../../auth/AuthContext";
 import { providerSignInFlow } from "../../auth/providersClient";
 
-const AccountScreen = (props: AccountProps) => {
-  const navigation = useNavigation<(typeof props)["navigation"]>();
+const AccountScreen = (props: AccountProps | EditProfileProps) => {
+  const navigation = useNavigation<AccountProps["navigation"]>();
   const theme = useTheme();
   const [deleteAccount, setDeleteAccount] = useState(false);
   const [modalErrosMessage, setModalErrorMessage] = useState("");
@@ -248,139 +248,180 @@ const AccountScreen = (props: AccountProps) => {
         containerStyle={{ backgroundColor: theme.colors.background }}
         contentContainerStyle={styles.content}
       >
-        <ContextualBackButton
-          label="Profile"
-          onPress={() => navigation.goBack()}
-        />
-        <AppText
-          variant="title"
-          color="title"
-          accessibilityRole="header"
-          style={styles.heading}
-        >
-          Account settings
-        </AppText>
-        <AppText
-          variant="bodySmall"
-          color="textSecondary"
-          style={styles.subtitle}
-        >
-          Manage your sign-in details and account access.
-        </AppText>
-        <AppText
-          variant="bodySmall"
-          color="textSecondary"
-          weight="bold"
-          style={styles.groupLabel}
-        >
-          SIGN-IN DETAILS
-        </AppText>
-        <Card style={styles.settingsCard}>
-          <ResponsiveControlRow testID="account-email-setting-row">
-            <View style={styles.settingCopy}>
-              <AppText weight="semibold">Email address</AppText>
-              <AppText variant="bodySmall" color="textSecondary">
-                Change the email used to sign in
-              </AppText>
-            </View>
-            <Button
-              label="Update"
-              variant="ghost"
-              accessibilityLabel="Update email address"
-              onPress={() =>
-                setUpdateAccountInfo((s) => ({ ...s, updateEmail: true }))
-              }
+        {props.route.name === "EditProfile" ? (
+          <>
+            <ContextualBackButton
+              label="Profile"
+              onPress={() => navigation.goBack()}
             />
-          </ResponsiveControlRow>
-          <View
-            style={[styles.divider, { backgroundColor: theme.colors.divider }]}
-          />
-          <ResponsiveControlRow testID="account-password-setting-row">
-            <View style={styles.settingCopy}>
-              <AppText weight="semibold">Password</AppText>
-              <AppText variant="bodySmall" color="textSecondary">
-                Update your account password
-              </AppText>
-            </View>
-            <Button
-              label="Update"
-              variant="ghost"
-              accessibilityLabel="Update password"
-              onPress={() =>
-                setUpdateAccountInfo((s) => ({ ...s, updatePassword: true }))
-              }
+            <AppText variant="display" color="title" accessibilityRole="header">
+              Edit profile
+            </AppText>
+            <Card style={styles.settingsCard}>
+              <ResponsiveControlRow>
+                <View style={styles.settingCopy}>
+                  <AppText weight="semibold">Username</AppText>
+                  <AppText variant="bodySmall" color="textSecondary">
+                    Your public profile name
+                  </AppText>
+                </View>
+                <Button
+                  label="Update"
+                  variant="ghost"
+                  accessibilityLabel="Update username"
+                  onPress={() =>
+                    setUpdateAccountInfo((s) => ({
+                      ...s,
+                      updateUsername: true,
+                    }))
+                  }
+                />
+              </ResponsiveControlRow>
+            </Card>
+          </>
+        ) : (
+          <>
+            <ContextualBackButton
+              label="Profile"
+              onPress={() => navigation.goBack()}
             />
-          </ResponsiveControlRow>
-        </Card>
-        <AppText
-          variant="bodySmall"
-          color="textSecondary"
-          weight="bold"
-          style={styles.groupLabel}
-        >
-          SESSION
-        </AppText>
-        <Card style={styles.settingsCard}>
-          <ResponsiveControlRow testID="account-session-setting-row">
-            <View style={styles.settingCopy}>
-              <AppText weight="semibold">Sign out</AppText>
-              <AppText variant="bodySmall" color="textSecondary">
-                Sign out of this device
-              </AppText>
-            </View>
-            <Button
-              label="Sign out"
-              variant="highlight"
-              accessibilityLabel="Sign out of account"
-              onPress={handleLogout}
-            />
-          </ResponsiveControlRow>
-        </Card>
-        <AppText
-          variant="bodySmall"
-          color="textSecondary"
-          weight="bold"
-          style={styles.groupLabel}
-        >
-          DANGER ZONE
-        </AppText>
-        <Card style={styles.settingsCard}>
-          {!deleteAccount ? (
-            <ResponsiveControlRow testID="account-delete-setting-row">
-              <View style={styles.settingCopy}>
-                <AppText weight="semibold" color="danger">
-                  Delete account
-                </AppText>
-                <AppText variant="bodySmall" color="textSecondary">
-                  Permanently remove your account and data
-                </AppText>
-              </View>
-              <Button
-                label="Delete"
-                variant="danger"
-                accessibilityLabel="Delete account"
-                onPress={() => setDeleteAccount(true)}
+            <AppText
+              variant="title"
+              color="title"
+              accessibilityRole="header"
+              style={styles.heading}
+            >
+              Account settings
+            </AppText>
+            <AppText
+              variant="bodySmall"
+              color="textSecondary"
+              style={styles.subtitle}
+            >
+              Manage your sign-in details and account access.
+            </AppText>
+            <AppText
+              variant="bodySmall"
+              color="textSecondary"
+              weight="bold"
+              style={styles.groupLabel}
+            >
+              SIGN-IN DETAILS
+            </AppText>
+            <Card style={styles.settingsCard}>
+              <ResponsiveControlRow testID="account-email-setting-row">
+                <View style={styles.settingCopy}>
+                  <AppText weight="semibold">Email address</AppText>
+                  <AppText variant="bodySmall" color="textSecondary">
+                    Change the email used to sign in
+                  </AppText>
+                </View>
+                <Button
+                  label="Update"
+                  variant="ghost"
+                  accessibilityLabel="Update email address"
+                  onPress={() =>
+                    setUpdateAccountInfo((s) => ({ ...s, updateEmail: true }))
+                  }
+                />
+              </ResponsiveControlRow>
+              <View
+                style={[
+                  styles.divider,
+                  { backgroundColor: theme.colors.divider },
+                ]}
               />
-            </ResponsiveControlRow>
-          ) : (
-            <View style={styles.deletePanel}>
-              <AppText weight="bold" color="danger">
-                Delete your account?
-              </AppText>
-              <AppText variant="bodySmall" color="textSecondary">
-                This action is permanent. You will be asked to verify your
-                identity before deletion.
-              </AppText>
-              <DeleteAccountButton navigation={navigation} />
-              <Button
-                label="Cancel"
-                variant="ghost"
-                accessibilityLabel="Cancel account deletion"
-                onPress={() => setDeleteAccount(false)}
-              />
-            </View>
-          )}
-        </Card>
+              <ResponsiveControlRow testID="account-password-setting-row">
+                <View style={styles.settingCopy}>
+                  <AppText weight="semibold">Password</AppText>
+                  <AppText variant="bodySmall" color="textSecondary">
+                    Update your account password
+                  </AppText>
+                </View>
+                <Button
+                  label="Update"
+                  variant="ghost"
+                  accessibilityLabel="Update password"
+                  onPress={() =>
+                    setUpdateAccountInfo((s) => ({
+                      ...s,
+                      updatePassword: true,
+                    }))
+                  }
+                />
+              </ResponsiveControlRow>
+            </Card>
+            <AppText
+              variant="bodySmall"
+              color="textSecondary"
+              weight="bold"
+              style={styles.groupLabel}
+            >
+              SESSION
+            </AppText>
+            <Card style={styles.settingsCard}>
+              <ResponsiveControlRow testID="account-session-setting-row">
+                <View style={styles.settingCopy}>
+                  <AppText weight="semibold">Sign out</AppText>
+                  <AppText variant="bodySmall" color="textSecondary">
+                    Sign out of this device
+                  </AppText>
+                </View>
+                <Button
+                  label="Sign out"
+                  variant="highlight"
+                  accessibilityLabel="Sign out of account"
+                  onPress={handleLogout}
+                />
+              </ResponsiveControlRow>
+            </Card>
+            <AppText
+              variant="bodySmall"
+              color="textSecondary"
+              weight="bold"
+              style={styles.groupLabel}
+            >
+              DANGER ZONE
+            </AppText>
+            <Card style={styles.settingsCard}>
+              {!deleteAccount ? (
+                <ResponsiveControlRow testID="account-delete-setting-row">
+                  <View style={styles.settingCopy}>
+                    <AppText weight="semibold" color="danger">
+                      Delete account
+                    </AppText>
+                    <AppText variant="bodySmall" color="textSecondary">
+                      Permanently remove your account and data
+                    </AppText>
+                  </View>
+                  <Button
+                    label="Delete"
+                    variant="danger"
+                    accessibilityLabel="Delete account"
+                    onPress={() => setDeleteAccount(true)}
+                  />
+                </ResponsiveControlRow>
+              ) : (
+                <View style={styles.deletePanel}>
+                  <AppText weight="bold" color="danger">
+                    Delete your account?
+                  </AppText>
+                  <AppText variant="bodySmall" color="textSecondary">
+                    This action is permanent. You will be asked to verify your
+                    identity before deletion.
+                  </AppText>
+                  <DeleteAccountButton navigation={navigation} />
+                  <Button
+                    label="Cancel"
+                    variant="ghost"
+                    accessibilityLabel="Cancel account deletion"
+                    onPress={() => setDeleteAccount(false)}
+                  />
+                </View>
+              )}
+            </Card>
+          </>
+        )}
       </ScreenLayout>
       <Modal
         animationType="none"

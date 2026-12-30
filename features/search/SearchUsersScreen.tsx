@@ -1,164 +1,70 @@
-import React, { useEffect, useMemo, useState } from "react";
-import { ScrollView, TextInput, View } from "react-native";
+import React, { useState } from "react";
+import { ScrollView } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useNavigation } from "@react-navigation/native";
 import type { SearchUsersProps } from "../../app/navigationTypes";
 import { AppText } from "../../components/AppText";
 import { Button } from "../../components/Button";
-import { SocialBackButton } from "../social/SocialBackButton";
 import { useAuthContext } from "../../auth/AuthContext";
-import { fetchAllUsers } from "../../api/legacyRequests";
-import type { User } from "../../types/models";
 import { useTheme } from "../../theme/ThemeProvider";
-import { SocialState, UserRow } from "../social/SocialPrimitives";
-import { SocialArtwork } from "../social/SocialArtwork";
-import { SearchRelationship } from "../social/SearchRelationship";
+import { SocialBackButton } from "../social/SocialBackButton";
+import { SocialState } from "../social/SocialPrimitives";
+import { PeopleSearch } from "../social/PeopleSearch";
+import { socialBackLabel } from "../social/navigation";
 
+/** Compatibility route for existing navigation and analytics callers. */
 export default function SearchUsersScreen(props: SearchUsersProps) {
   const navigation = useNavigation<(typeof props)["navigation"]>();
   const theme = useTheme();
-  const { profile } = useAuthContext();
-  const [users, setUsers] = useState<User[]>([]);
+  const { profile, retryProfile } = useAuthContext();
   const [term, setTerm] = useState("");
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState(false);
-  const load = async () => {
-    setLoading(true);
-    setError(false);
-    try {
-      setUsers(await fetchAllUsers());
-    } catch {
-      setError(true);
-    } finally {
-      setLoading(false);
-    }
-  };
-  useEffect(() => {
-    let active = true;
-    void fetchAllUsers()
-      .then((data) => {
-        if (active) setUsers(data);
-      })
-      .catch(() => {
-        if (active) setError(true);
-      })
-      .finally(() => {
-        if (active) setLoading(false);
-      });
-    return () => {
-      active = false;
-    };
-  }, []);
-  const currentId =
-    profile.status === "loaded" ? profile.profile.id : undefined;
-  const results = useMemo(
-    () =>
-      users.filter(
-        (user) =>
-          user.id !== currentId &&
-          user.user_name
-            .toLocaleLowerCase()
-            .includes(term.trim().toLocaleLowerCase()),
-      ),
-    [currentId, term, users],
+  const backLabel = socialBackLabel(
+    props.navigation.getState().routes,
+    props.route.key,
   );
   return (
     <SafeAreaView style={{ flex: 1, backgroundColor: theme.colors.background }}>
-      <View
-        style={{
-          flex: 1,
+      <ScrollView
+        keyboardShouldPersistTaps="handled"
+        contentContainerStyle={{
           paddingHorizontal: theme.spacing.xl,
           paddingTop: theme.spacing.md,
+          paddingBottom: theme.spacing.xxxl,
           gap: theme.spacing.md,
         }}
       >
-        <SocialBackButton label="Friends" onPress={() => navigation.goBack()} />
-        <View style={{ gap: theme.spacing.xs }}>
-          <AppText variant="display" color="title" accessibilityRole="header">
-            Find friends
-          </AppText>
-          <AppText variant="bodySmall" color="textSecondary">
-            Search by username to find a profile.
-          </AppText>
-        </View>
-        <View
-          style={{
-            flexDirection: "row",
-            alignItems: "center",
-            gap: theme.spacing.sm,
-          }}
-        >
-          <SocialArtwork name="search" />
-          <TextInput
-            accessibilityLabel="Search usernames"
-            placeholder="Search usernames"
-            placeholderTextColor={theme.colors.textSecondary}
+        <SocialBackButton
+          label={backLabel}
+          onPress={() => navigation.goBack()}
+        />
+        <AppText variant="display" color="title" accessibilityRole="header">
+          Find friends
+        </AppText>
+        {profile.status === "loaded" ? (
+          <PeopleSearch
             value={term}
-            onChangeText={setTerm}
-            autoCapitalize="none"
-            autoCorrect={false}
-            returnKeyType="search"
-            style={{
-              minHeight: 52,
-              borderWidth: theme.borderWidths.thin,
-              borderColor: theme.colors.borderMuted,
-              borderRadius: theme.radii.md,
-              paddingHorizontal: theme.spacing.md,
-              flex: 1,
-              color: theme.colors.textPrimary,
-              backgroundColor: theme.colors.surface,
-            }}
+            onChange={setTerm}
+            ownId={profile.profile.id}
+            onOpen={(id) =>
+              navigation.navigate("FriendProfile", { friend_id: id })
+            }
           />
-        </View>
-        {loading ? (
-          <SocialState title="Loading people" loading />
-        ) : error ? (
+        ) : profile.status === "loading" || profile.status === "idle" ? (
+          <SocialState title="Loading your profile" loading />
+        ) : (
           <SocialState
-            title="Search unavailable"
-            detail="People could not be loaded."
+            title="Your profile is unavailable"
             action={
               <Button
                 label="Retry"
-                accessibilityLabel="Retry user search"
+                accessibilityLabel="Retry loading your profile"
                 variant="highlight"
-                onPress={() => void load()}
+                onPress={retryProfile}
               />
             }
           />
-        ) : results.length === 0 ? (
-          <SocialState
-            title={term.trim() ? "No people found" : "No people to show"}
-            detail={
-              term.trim()
-                ? "Try another username."
-                : "Try searching again later."
-            }
-          />
-        ) : (
-          <ScrollView
-            contentContainerStyle={{
-              gap: theme.spacing.sm,
-              paddingBottom: theme.spacing.xxxl,
-            }}
-            keyboardShouldPersistTaps="handled"
-          >
-            {results.map((user) => (
-              <View key={user.id} style={{ gap: theme.spacing.xs }}>
-                <UserRow
-                  user={user}
-                  onPress={() =>
-                    navigation.navigate("FriendProfile", { friend_id: user.id })
-                  }
-                />
-                <SearchRelationship
-                  id={user.id}
-                  privateAccount={user.private}
-                />
-              </View>
-            ))}
-          </ScrollView>
         )}
-      </View>
+      </ScrollView>
     </SafeAreaView>
   );
 }

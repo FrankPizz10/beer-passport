@@ -116,6 +116,10 @@ it("keeps requests independent and handles pending, failure and confirmed resolu
   );
   const screen = await mount();
   expect(await screen.findByText("Alex")).toBeTruthy();
+  await fireEvent.press(
+    screen.getByRole("button", { name: "Open Alex's profile" }),
+  );
+  expect(mockNavigate).toHaveBeenCalledWith("FriendProfile", { friend_id: 7 });
   await fireEvent.press(screen.getByLabelText("Accept Alex’s request"));
   await waitFor(() =>
     expect(
@@ -154,6 +158,10 @@ it("shows offline guidance without submitting requests", async () => {
   ]);
   const screen = await mount();
   expect(await screen.findByText("Alex")).toBeTruthy();
+  await fireEvent.press(
+    screen.getByRole("button", { name: "Open Alex's profile" }),
+  );
+  expect(mockNavigate).toHaveBeenCalledWith("FriendProfile", { friend_id: 7 });
   expect(
     screen.getByText("You’re offline. Reconnect to refresh updates."),
   ).toBeTruthy();
@@ -182,6 +190,10 @@ it("accepts only after server confirmation and keeps other requests visible", as
   );
   const screen = await mount();
   expect(await screen.findByText("Alex")).toBeTruthy();
+  await fireEvent.press(
+    screen.getByRole("button", { name: "Open Alex's profile" }),
+  );
+  expect(mockNavigate).toHaveBeenCalledWith("FriendProfile", { friend_id: 7 });
   await fireEvent.press(screen.getByLabelText("Accept Alex’s request"));
   expect(screen.getByText("Alex")).toBeTruthy();
   mockRequests.mockResolvedValue([second]);

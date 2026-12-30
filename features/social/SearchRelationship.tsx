@@ -3,7 +3,7 @@ import { View } from "react-native";
 import { Button } from "../../components/Button";
 import { AppText } from "../../components/AppText";
 import { addFriend, removeFriend } from "../../api/legacyRequests";
-import { getFriendStatus } from "./api";
+import { useFriendStatusReader } from "./friendStatusHooks";
 import { resolveFriendRelation } from "./relationship";
 import { useOutgoingRequestState } from "./relationshipHooks";
 import { analytics } from "../../analytics";
@@ -16,15 +16,22 @@ export function SearchRelationship({
   privateAccount: boolean;
 }) {
   const outgoing = useOutgoingRequestState(id);
+  const { read, confirm } = useFriendStatusReader();
   const [status, setStatus] = useState<
-    "unknown" | "none" | "friend" | "pending" | "error" | "forbidden"
-  >("unknown");
+    | "loading"
+    | "unknown"
+    | "none"
+    | "friend"
+    | "pending"
+    | "error"
+    | "forbidden"
+  >("loading");
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState(false);
   const [attempt, setAttempt] = useState(0);
   useEffect(() => {
     let active = true;
-    void getFriendStatus(id)
+    void read(id)
       .then((result) => {
         if (active)
           setStatus(
@@ -43,17 +50,19 @@ export function SearchRelationship({
     return () => {
       active = false;
     };
-  }, [id, privateAccount, outgoing.state, attempt]);
+  }, [id, privateAccount, outgoing.state, attempt, read]);
   async function change() {
     setBusy(true);
     setFailed(false);
     try {
       if (status === "friend" || status === "pending") {
         await removeFriend(id);
+        confirm(id, "none");
         outgoing.setState("none");
         setStatus("none");
       } else {
         const result = await addFriend(id);
+        confirm(id, result.pending ? "none" : "friend");
         if (result.pending) outgoing.setState("pending");
         setStatus(result.pending ? "pending" : "friend");
         analytics.log("friend_request_sent");
@@ -64,7 +73,7 @@ export function SearchRelationship({
       setBusy(false);
     }
   }
-  if (status === "forbidden") return null;
+  if (status === "forbidden" || status === "loading") return null;
   return (
     <View>
       {status === "error" ? (

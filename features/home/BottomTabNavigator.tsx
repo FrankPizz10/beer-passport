@@ -83,15 +83,32 @@ function TabStack({
       />
       <Stack.Screen name="YourBadges" component={YourBadgesScreen} />
       <Stack.Screen name="Collection" component={CollectionScreen} />
-      <Stack.Screen name="Friends" component={FriendScreen} />
-      <Stack.Screen name="SearchUsers" component={SearchUsersScreen} />
-      <Stack.Screen name="FriendProfile" component={OtherUserScreen} />
+      <Stack.Screen
+        name="Friends"
+        component={FriendScreen}
+        options={{ headerShown: false }}
+      />
+      <Stack.Screen
+        name="SearchUsers"
+        component={SearchUsersScreen}
+        options={{ headerShown: false }}
+      />
+      <Stack.Screen
+        name="FriendProfile"
+        component={OtherUserScreen}
+        options={{ headerShown: false }}
+      />
       <Stack.Screen
         name="Profile"
         component={ProfileScreen}
         options={{ headerShown: false }}
       />
       <Stack.Screen name="AllCollections" component={AllCollectionsScreen} />
+      <Stack.Screen
+        name="EditProfile"
+        component={AccountScreen}
+        options={{ headerShown: false }}
+      />
       <Stack.Screen
         name="Account"
         component={AccountScreen}

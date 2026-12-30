@@ -57,6 +57,7 @@ export const ANALYTICS_SCREEN_NAMES = [
   "Profile",
   "AllCollections",
   "Account",
+  "EditProfile",
   "Home",
   "SearchBeers",
   "Notifications",

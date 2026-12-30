@@ -7,10 +7,12 @@ import { AppText } from "../../components/AppText";
 import { Button } from "../../components/Button";
 import { Card } from "../../components/Card";
 import { SocialBackButton } from "./SocialBackButton";
+import { socialBackLabel } from "./navigation";
 import { EarnedBadgeStamp } from "../../components/EarnedBadgeStamp";
 import { useTheme } from "../../theme/ThemeProvider";
 import { addFriend, removeFriend } from "../../api/legacyRequests";
-import { getFriendStatus, getOtherUserProfile } from "./api";
+import { getOtherUserProfile } from "./api";
+import { useFriendStatusReader } from "./friendStatusHooks";
 import {
   canViewProfileSections,
   resolveFriendRelation,
@@ -41,11 +43,14 @@ function FriendProfile(props: FriendProfileProps) {
   const id = props.route.params.friend_id;
   const [user, setUser] = useState<User | null>(null);
   const [profileLoading, setProfileLoading] = useState(true);
+  const [profileAttempt, setProfileAttempt] = useState(0);
   const [profileError, setProfileError] = useState<
     "private" | "unavailable" | null
   >(null);
   const [relation, setRelation] = useState<Relation>("unknown");
   const outgoingRequest = useOutgoingRequestState(id);
+  const { read: readFriendStatus, confirm: confirmFriendStatus } =
+    useFriendStatusReader();
   const profileSectionsAllowed = canViewProfileSections(relation);
   const [busy, setBusy] = useState(false);
   const [section, setSection] = useState<Section>("tried");
@@ -60,7 +65,7 @@ function FriendProfile(props: FriendProfileProps) {
     let active = true;
     void Promise.allSettled([
       getOtherUserProfile(id),
-      getFriendStatus(id),
+      readFriendStatus(id),
     ]).then(([profileResult, friendResult]) => {
       if (!active) return;
       if (profileResult.status === "fulfilled") {
@@ -98,7 +103,7 @@ function FriendProfile(props: FriendProfileProps) {
     return () => {
       active = false;
     };
-  }, [id, outgoingRequest.state]);
+  }, [id, outgoingRequest.state, readFriendStatus, profileAttempt]);
 
   const changeFriend = async () => {
     setBusy(true);
@@ -106,10 +111,12 @@ function FriendProfile(props: FriendProfileProps) {
     try {
       if (relation === "friend" || relation === "pending") {
         await removeFriend(id);
+        confirmFriendStatus(id, "none");
         outgoingRequest.setState("none");
         setRelation("none");
       } else {
         const result = await addFriend(id);
+        confirmFriendStatus(id, result.pending ? "none" : "friend");
         if (result.pending) outgoingRequest.setState("pending");
         setRelation(result.pending ? "pending" : "friend");
         analytics.log("friend_request_sent");
@@ -136,7 +143,13 @@ function FriendProfile(props: FriendProfileProps) {
           gap: theme.spacing.lg,
         }}
       >
-        <SocialBackButton label="Back" onPress={() => navigation.goBack()} />
+        <SocialBackButton
+          label={socialBackLabel(
+            props.navigation.getState().routes,
+            props.route.key,
+          )}
+          onPress={() => navigation.goBack()}
+        />
         {profileLoading ? (
           <SocialState title="Loading profile" loading />
         ) : profileError || !user ? (
@@ -152,12 +165,26 @@ function FriendProfile(props: FriendProfileProps) {
                 : "This profile could not be loaded."
             }
             action={
-              <Button
-                label="Back to friends"
-                accessibilityLabel="Back to friends"
-                variant="ghost"
-                onPress={() => navigation.goBack()}
-              />
+              profileError === "unavailable" ? (
+                <Button
+                  label="Retry"
+                  accessibilityLabel="Retry loading profile"
+                  variant="highlight"
+                  onPress={() => {
+                    setProfileLoading(true);
+                    setProfileError(null);
+                    setRelation("unknown");
+                    setProfileAttempt((n) => n + 1);
+                  }}
+                />
+              ) : (
+                <Button
+                  label="Back"
+                  accessibilityLabel="Go back"
+                  variant="ghost"
+                  onPress={() => navigation.goBack()}
+                />
+              )
             }
           />
         ) : (
@@ -261,7 +288,7 @@ function FriendProfile(props: FriendProfileProps) {
                       setRelation("unknown");
                       void Promise.all([
                         getOtherUserProfile(id),
-                        getFriendStatus(id),
+                        readFriendStatus(id),
                       ])
                         .then(([, status]) => {
                           if (status === "forbidden") {
