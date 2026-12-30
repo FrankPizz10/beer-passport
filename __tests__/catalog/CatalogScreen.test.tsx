@@ -17,7 +17,15 @@ const detail = {
   refetch: jest.fn(),
 };
 const beers = {
-  data: undefined as { id: number; name: string }[] | undefined,
+  data: undefined as
+    | {
+        id: number;
+        name: string;
+        styleId?: number;
+        style?: string;
+        abv?: number;
+      }[]
+    | undefined,
   isPending: false,
   isPaused: false,
   isError: false,
@@ -27,6 +35,20 @@ jest.mock("../../features/catalog/hooks", () => ({
   useCatalog: () => ({ detail: mockDetail, beers: mockBeers }),
 }));
 jest.mock("@expo/vector-icons", () => ({ Ionicons: () => null }));
+jest.mock("../../features/collections/useCollectionTried", () => ({
+  useCollectionTried: () => ({ ids: new Set([7]) }),
+}));
+jest.mock("../../features/catalog/useCatalogRows", () => ({
+  useCatalogRows: (
+    rows: {
+      id: number;
+      name: string;
+      styleId?: number;
+      style?: string;
+      abv?: number;
+    }[],
+  ) => rows.map((row) => ({ ...row, styleId: row.styleId ?? null })),
+}));
 const mockDetail = detail;
 const mockBeers = beers;
 const onBeer = jest.fn();
@@ -51,7 +73,7 @@ beforeEach(() => {
 });
 it("opens a beer from the brewery", async () => {
   await show();
-  fireEvent.press(screen.getByLabelText("Open Harbor Ale"));
+  fireEvent.press(screen.getByLabelText("Open Harbor Ale, tried"));
   expect(onBeer).toHaveBeenCalledWith(7);
 });
 it("labels category results as trending and displays empty state", async () => {
@@ -61,6 +83,7 @@ it("labels category results as trending and displays empty state", async () => {
   expect(screen.getByText("No beers to show yet.")).toBeTruthy();
 });
 it("shows loading and missing detail distinctly", async () => {
+  detail.data = undefined;
   detail.isPending = true;
   const view = await show();
   expect(screen.getByLabelText("Loading Brewery")).toBeTruthy();
@@ -80,6 +103,7 @@ it("shows loading and missing detail distinctly", async () => {
   expect(screen.getByText("Brewery not found")).toBeTruthy();
 });
 it("retries a failed beer list", async () => {
+  beers.data = undefined;
   beers.isError = true;
   await show();
   fireEvent.press(screen.getByLabelText("Retry beers"));
@@ -117,10 +141,11 @@ it.each([
 ] as const)(
   "retries a failed %s detail without showing beers",
   async (kind, label) => {
+    detail.data = undefined;
     detail.isError = true;
     detail.error = new ApiError("network", "Offline");
     await show(kind);
-    expect(screen.queryByLabelText("Open Harbor Ale")).toBeNull();
+    expect(screen.queryByLabelText("Open Harbor Ale, tried")).toBeNull();
     fireEvent.press(screen.getByLabelText(`Retry ${label}`));
     expect(detail.refetch).toHaveBeenCalledTimes(1);
   },
@@ -133,4 +158,55 @@ it.each([
   [undefined, "Back to Home"],
 ] as const)("keeps catalog return context from %s", (source, label) => {
   expect(catalogReturnLabel(source)).toBe(label);
+});
+
+it("filters real rows by style and restores the full list", async () => {
+  beers.data = [
+    { id: 7, name: "Harbor Ale", styleId: 3, style: "IPA", abv: 6.8 },
+    { id: 8, name: "Porter", styleId: 4, style: "Stout", abv: 5.1 },
+  ];
+  await show("categories");
+  expect(screen.getByText("6.8% ABV")).toBeTruthy();
+  await fireEvent.press(screen.getByRole("button", { name: "Stout" }));
+  expect(screen.queryByText("Harbor Ale")).toBeNull();
+  expect(screen.getByText("Porter")).toBeTruthy();
+  await fireEvent.press(screen.getByRole("button", { name: "All styles" }));
+  expect(screen.getByText("Harbor Ale")).toBeTruthy();
+});
+
+it("keeps cached rows available after a failed refresh", async () => {
+  beers.isError = true;
+  await show();
+  expect(screen.getByText("Harbor Ale")).toBeTruthy();
+});
+
+it("selects appearance-specific artwork for both screens", async () => {
+  const view = await render(
+    <ThemeProvider appearance="light">
+      <CatalogScreen
+        kind="breweries"
+        id={1}
+        onBack={jest.fn()}
+        onBeer={onBeer}
+      />
+    </ThemeProvider>,
+  );
+  const day = screen.getByTestId("discover-artwork-brewery", {
+    includeHiddenElements: true,
+  }).props.source;
+  await view.rerender(
+    <ThemeProvider appearance="dark">
+      <CatalogScreen
+        kind="breweries"
+        id={1}
+        onBack={jest.fn()}
+        onBeer={onBeer}
+      />
+    </ThemeProvider>,
+  );
+  expect(
+    screen.getByTestId("discover-artwork-brewery", {
+      includeHiddenElements: true,
+    }).props.source,
+  ).not.toEqual(day);
 });
