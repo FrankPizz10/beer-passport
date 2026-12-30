@@ -31,3 +31,22 @@ export function resolveFriendRelation(
   if (!targetIsPrivate) return "none";
   return outgoingRequest;
 }
+
+/** Resolve the other member of each pair only for a confirmed local profile. */
+export function friendUsers(
+  rows: import("../../types/models").Friend[],
+  ownId: number,
+): import("../../types/models").User[] {
+  if (!Number.isSafeInteger(ownId) || ownId <= 0) {
+    throw new Error("A confirmed profile is required.");
+  }
+  return rows.map((row) => {
+    if (row.user_1 === ownId && row.user_2 !== ownId) {
+      return row.users_friends_user_2Tousers;
+    }
+    if (row.user_2 === ownId && row.user_1 !== ownId) {
+      return row.users_friends_user_1Tousers;
+    }
+    throw new Error("Friendship does not include the current profile.");
+  });
+}

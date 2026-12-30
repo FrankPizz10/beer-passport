@@ -56,6 +56,9 @@ export function UserRow({
         </View>
         <View style={{ flex: 1, gap: theme.spacing.xs }}>
           <AppText weight="semibold">{user.user_name}</AppText>
+          <AppText variant="bodySmall" color="textSecondary">
+            @{user.user_name}
+          </AppText>
           {detail && (
             <AppText variant="bodySmall" color="textSecondary">
               {detail}

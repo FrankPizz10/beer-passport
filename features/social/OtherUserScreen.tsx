@@ -6,12 +6,18 @@ import type { FriendProfileProps } from "../../app/navigationTypes";
 import { AppText } from "../../components/AppText";
 import { Button } from "../../components/Button";
 import { Card } from "../../components/Card";
-import { ContextualBackButton } from "../../components/ContextualBackButton";
+import { SocialBackButton } from "./SocialBackButton";
+import { socialBackLabel } from "./navigation";
 import { EarnedBadgeStamp } from "../../components/EarnedBadgeStamp";
 import { useTheme } from "../../theme/ThemeProvider";
 import { addFriend, removeFriend } from "../../api/legacyRequests";
-import { getFriendStatus, getOtherUserProfile } from "./api";
-import { canViewProfileSections, resolveFriendRelation } from "./relationship";
+import { getOtherUserProfile } from "./api";
+import { useFriendStatusReader } from "./friendStatusHooks";
+import {
+  canViewProfileSections,
+  resolveFriendRelation,
+  initials,
+} from "./relationship";
 import { useOutgoingRequestState } from "./relationshipHooks";
 import { isApiError } from "../../api/errors";
 import { useYourBeers } from "../library/useYourBeers";
@@ -19,6 +25,9 @@ import { useYourBadges } from "../library/useYourBadges";
 import { analytics } from "../../analytics";
 import type { User } from "../../types/models";
 import { SocialState } from "./SocialPrimitives";
+import { SocialArtwork } from "./SocialArtwork";
+import { ProfileStats } from "./ProfileStats";
+import { BeerArtwork } from "../../components/BeerArtwork";
 
 type Relation =
   "unknown" | "none" | "friend" | "pending" | "forbidden" | "error";
@@ -34,11 +43,14 @@ function FriendProfile(props: FriendProfileProps) {
   const id = props.route.params.friend_id;
   const [user, setUser] = useState<User | null>(null);
   const [profileLoading, setProfileLoading] = useState(true);
+  const [profileAttempt, setProfileAttempt] = useState(0);
   const [profileError, setProfileError] = useState<
     "private" | "unavailable" | null
   >(null);
   const [relation, setRelation] = useState<Relation>("unknown");
   const outgoingRequest = useOutgoingRequestState(id);
+  const { read: readFriendStatus, confirm: confirmFriendStatus } =
+    useFriendStatusReader();
   const profileSectionsAllowed = canViewProfileSections(relation);
   const [busy, setBusy] = useState(false);
   const [section, setSection] = useState<Section>("tried");
@@ -53,7 +65,7 @@ function FriendProfile(props: FriendProfileProps) {
     let active = true;
     void Promise.allSettled([
       getOtherUserProfile(id),
-      getFriendStatus(id),
+      readFriendStatus(id),
     ]).then(([profileResult, friendResult]) => {
       if (!active) return;
       if (profileResult.status === "fulfilled") {
@@ -91,7 +103,7 @@ function FriendProfile(props: FriendProfileProps) {
     return () => {
       active = false;
     };
-  }, [id, outgoingRequest.state]);
+  }, [id, outgoingRequest.state, readFriendStatus, profileAttempt]);
 
   const changeFriend = async () => {
     setBusy(true);
@@ -99,10 +111,12 @@ function FriendProfile(props: FriendProfileProps) {
     try {
       if (relation === "friend" || relation === "pending") {
         await removeFriend(id);
+        confirmFriendStatus(id, "none");
         outgoingRequest.setState("none");
         setRelation("none");
       } else {
         const result = await addFriend(id);
+        confirmFriendStatus(id, result.pending ? "none" : "friend");
         if (result.pending) outgoingRequest.setState("pending");
         setRelation(result.pending ? "pending" : "friend");
         analytics.log("friend_request_sent");
@@ -129,8 +143,11 @@ function FriendProfile(props: FriendProfileProps) {
           gap: theme.spacing.lg,
         }}
       >
-        <ContextualBackButton
-          label="Back"
+        <SocialBackButton
+          label={socialBackLabel(
+            props.navigation.getState().routes,
+            props.route.key,
+          )}
           onPress={() => navigation.goBack()}
         />
         {profileLoading ? (
@@ -148,12 +165,26 @@ function FriendProfile(props: FriendProfileProps) {
                 : "This profile could not be loaded."
             }
             action={
-              <Button
-                label="Back to friends"
-                accessibilityLabel="Back to friends"
-                variant="ghost"
-                onPress={() => navigation.goBack()}
-              />
+              profileError === "unavailable" ? (
+                <Button
+                  label="Retry"
+                  accessibilityLabel="Retry loading profile"
+                  variant="highlight"
+                  onPress={() => {
+                    setProfileLoading(true);
+                    setProfileError(null);
+                    setRelation("unknown");
+                    setProfileAttempt((n) => n + 1);
+                  }}
+                />
+              ) : (
+                <Button
+                  label="Back"
+                  accessibilityLabel="Go back"
+                  variant="ghost"
+                  onPress={() => navigation.goBack()}
+                />
+              )
             }
           />
         ) : (
@@ -169,12 +200,29 @@ function FriendProfile(props: FriendProfileProps) {
                 gap: theme.spacing.md,
               }}
             >
+              <View
+                style={{
+                  width: 72,
+                  height: 72,
+                  borderRadius: theme.radii.xxl,
+                  backgroundColor: theme.colors.surfaceMuted,
+                  alignItems: "center",
+                  justifyContent: "center",
+                }}
+              >
+                <AppText variant="title" color="title">
+                  {initials(user.user_name)}
+                </AppText>
+              </View>
               <AppText
                 variant="display"
                 color="title"
                 accessibilityRole="header"
               >
                 {user.user_name}
+              </AppText>
+              <AppText variant="bodySmall" color="textSecondary">
+                @{user.user_name}
               </AppText>
               {relation === "friend" ? (
                 <AppText variant="bodySmall" color="success">
@@ -187,7 +235,7 @@ function FriendProfile(props: FriendProfileProps) {
               ) : null}
               {relation === "friend" ? (
                 <Button
-                  label="Remove friend"
+                  label="Following"
                   variant="ghost"
                   accessibilityLabel={`Remove ${user.user_name} as a friend`}
                   onPress={() => void changeFriend()}
@@ -195,7 +243,7 @@ function FriendProfile(props: FriendProfileProps) {
                 />
               ) : relation === "pending" ? (
                 <Button
-                  label="Cancel request"
+                  label="Requested"
                   accessibilityLabel={`Cancel friend request to ${user.user_name}`}
                   variant="ghost"
                   onPress={() => void changeFriend()}
@@ -240,7 +288,7 @@ function FriendProfile(props: FriendProfileProps) {
                       setRelation("unknown");
                       void Promise.all([
                         getOtherUserProfile(id),
-                        getFriendStatus(id),
+                        readFriendStatus(id),
                       ])
                         .then(([, status]) => {
                           if (status === "forbidden") {
@@ -261,7 +309,7 @@ function FriendProfile(props: FriendProfileProps) {
                 </>
               ) : (
                 <Button
-                  label="Add friend"
+                  label="Follow"
                   accessibilityLabel={`Add ${user.user_name} as a friend`}
                   variant="highlight"
                   onPress={() => void changeFriend()}
@@ -274,8 +322,29 @@ function FriendProfile(props: FriendProfileProps) {
                 </AppText>
               )}
             </Card>
+            {user.private && !profileSectionsAllowed && (
+              <Card
+                color="surface"
+                elevation="none"
+                padding="xl"
+                style={{ alignItems: "center", gap: theme.spacing.md }}
+              >
+                <SocialArtwork name="lock" size={48} />
+                <AppText variant="title" color="title">
+                  Private account
+                </AppText>
+                <AppText color="textSecondary">
+                  Only approved followers can view this passport.
+                </AppText>
+              </Card>
+            )}
             {profileSectionsAllowed && (
               <>
+                <ProfileStats
+                  tried={triedQuery.isSuccess ? triedBeers?.length : undefined}
+                  likes={likedQuery.isSuccess ? likedBeers?.length : undefined}
+                  badges={earnedBadges?.length}
+                />
                 <View
                   accessibilityRole="tablist"
                   accessibilityLabel="Public profile sections"
@@ -414,7 +483,16 @@ function FriendProfile(props: FriendProfileProps) {
                             borderWidth: theme.borderWidths.thin,
                           }}
                         >
-                          <AppText weight="semibold">{beer.name}</AppText>
+                          <View
+                            style={{
+                              flexDirection: "row",
+                              alignItems: "center",
+                              gap: theme.spacing.md,
+                            }}
+                          >
+                            <BeerArtwork size={56} />
+                            <AppText weight="semibold">{beer.name}</AppText>
+                          </View>
                         </Card>
                       </Pressable>
                     ))}

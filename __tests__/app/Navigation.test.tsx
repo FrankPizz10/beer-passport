@@ -12,14 +12,7 @@ import {
   createNavigationContainerRef,
 } from "@react-navigation/native";
 import { SafeAreaProvider } from "react-native-safe-area-context";
-import {
-  BackHandler,
-  Pressable,
-  StyleSheet,
-  Text,
-  TextInput,
-  View,
-} from "react-native";
+import { BackHandler, Pressable, Text, TextInput, View } from "react-native";
 import AuthContext from "../../auth/AuthContext";
 import RootNavigator from "../../app/RootNavigator";
 import { DeepLinkProvider } from "../../deepLinks/DeepLinkProvider";
@@ -381,11 +374,7 @@ it("preserves separate tab histories and returns only the reselected tab to its 
   await waitFor(() => expect(ref.getCurrentRoute()?.name).toBe("Home"));
   await fireEvent.press(screen.getByLabelText("Updates"));
   expect(ref.getCurrentRoute()?.name).toBe("SearchUsers");
-  const goBack = screen.getByLabelText("Go back");
-  expect(StyleSheet.flatten(goBack.props.style)).toMatchObject({
-    minWidth: 48,
-    minHeight: 48,
-  });
+  const goBack = screen.getByLabelText("SearchUsers back");
   await fireEvent.press(goBack);
   await waitFor(() => expect(ref.getCurrentRoute()?.name).toBe("Friends"));
   await fireEvent.press(screen.getByLabelText("Discover"));

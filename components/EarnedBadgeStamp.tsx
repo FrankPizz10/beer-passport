@@ -1,6 +1,6 @@
 import React from "react";
 import { Pressable, StyleSheet } from "react-native";
-import { Ionicons } from "@expo/vector-icons";
+import { CollectionArtwork } from "../features/collections/CollectionArtwork";
 import { AppText } from "./AppText";
 import { useTheme } from "../theme/ThemeProvider";
 
@@ -26,12 +26,7 @@ export function EarnedBadgeStamp({
         },
       ]}
     >
-      <Ionicons
-        name="ribbon-outline"
-        color={colors.accentEarnedLine}
-        size={34}
-        accessible={false}
-      />
+      <CollectionArtwork name="stamp" size={52} />
       <AppText
         variant="bodySmall"
         color="title"

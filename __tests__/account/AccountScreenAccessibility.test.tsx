@@ -12,20 +12,22 @@ import AccountScreen from "../../features/account/AccountScreen";
 import type { AccountProps } from "../../app/navigationTypes";
 import { ThemeProvider } from "../../theme/ThemeProvider";
 
-let mockShowUsername = false;
+const mockNavigate = jest.fn();
 jest.mock("react-native/Libraries/Modal/Modal", () => {
   return {
     __esModule: true,
     default: (props: React.ComponentProps<typeof Modal>) =>
-      props.visible || (mockShowUsername && props.id === "UsernameModal")
-        ? props.children
-        : null,
+      props.visible ? props.children : null,
   };
 });
 
 jest.mock("@expo/vector-icons", () => ({ Ionicons: () => null }));
 jest.mock("@react-navigation/native", () => ({
-  useNavigation: () => ({ goBack: jest.fn(), replace: jest.fn() }),
+  useNavigation: () => ({
+    goBack: jest.fn(),
+    replace: jest.fn(),
+    navigate: mockNavigate,
+  }),
 }));
 jest.mock("firebase/auth", () => ({
   EmailAuthProvider: { credential: jest.fn() },
@@ -47,7 +49,7 @@ jest.mock("../../features/auth/CreateNewAccount", () => ({
 jest.mock("../../features/account/DeleteAccountButton", () => () => null);
 
 afterEach(() => {
-  mockShowUsername = false;
+  mockNavigate.mockClear();
   cleanup();
 });
 
@@ -177,24 +179,13 @@ describe("AccountScreen accessibility scaling", () => {
     expect(screen.queryByTestId("email-dialog-scroll")).toBeNull();
   });
 
-  it("keeps the existing username dialog in a keyboard-aware scroll surface", async () => {
-    // The settings screen has no username entry point, so expose the existing modal.
-    mockShowUsername = true;
+  it("opens the shared profile destination without a username save control", async () => {
     const screen = await render(<AccountScreen {...props} />);
-    expect(screen.getByTestId("username-dialog-keyboard")).toBeOnTheScreen();
-    const scroll = screen.getByTestId("username-dialog-scroll");
-    expect(scroll.props.keyboardShouldPersistTaps).toBe("handled");
-    expect(scroll.props.keyboardDismissMode).toBe("none");
-    expect(within(scroll).getByLabelText("Username")).toBeOnTheScreen();
-    expect(
-      within(scroll).getByRole("button", { name: "Update username" }),
-    ).toBeOnTheScreen();
-    const close = within(scroll).getByRole("button", {
-      name: "Close username dialog",
-    });
-    expect(StyleSheet.flatten(close.props.style)).toMatchObject({
-      minWidth: 48,
-      minHeight: 48,
-    });
+    await fireEvent.press(
+      screen.getByRole("button", { name: "Open edit profile" }),
+    );
+    expect(mockNavigate).toHaveBeenCalledWith("EditProfile");
+    expect(screen.queryByLabelText("Update username")).toBeNull();
+    expect(screen.queryByTestId("username-dialog-scroll")).toBeNull();
   });
 });

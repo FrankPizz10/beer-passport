@@ -79,6 +79,9 @@ export default function NotificationsScreen(props: NotificationsProps) {
         previous?.filter((row) => row.requester_id !== id),
       );
       void client.invalidateQueries({ queryKey: requestsKey });
+      void client.invalidateQueries({
+        queryKey: socialKeys.friendStatus(uid, id),
+      });
     } catch (error) {
       setErrors((previous) => ({
         ...previous,
@@ -226,7 +229,14 @@ export default function NotificationsScreen(props: NotificationsProps) {
                     gap: theme.spacing.md,
                   }}
                 >
-                  <View
+                  <Pressable
+                    accessibilityRole="button"
+                    accessibilityLabel={`Open ${requester.user_name}'s profile`}
+                    onPress={() =>
+                      navigation.navigate("FriendProfile", {
+                        friend_id: requester.id,
+                      })
+                    }
                     style={{
                       flexDirection: "row",
                       alignItems: "center",
@@ -254,7 +264,7 @@ export default function NotificationsScreen(props: NotificationsProps) {
                         wants to follow you
                       </AppText>
                     </View>
-                  </View>
+                  </Pressable>
                   <View
                     style={{
                       flexDirection: stacked ? "column" : "row",
