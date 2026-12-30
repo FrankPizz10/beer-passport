@@ -6,6 +6,8 @@ import type { AllCollectionsProps } from "../../app/navigationTypes";
 
 const mockNavigate = jest.fn();
 const mockMemberships = new Map<number, { beer_id: number }[]>();
+const mockMembershipFailures = new Set<number>();
+const mockMembershipRetry = jest.fn();
 const mockCollections = {
   data: [] as {
     id: number;
@@ -39,7 +41,17 @@ jest.mock("@react-navigation/native", () => ({
 jest.mock("@expo/vector-icons", () => ({ Ionicons: () => null }));
 jest.mock("../../features/collections/hooks", () => ({
   useCollections: () => mockCollections,
-  useCollectionMemberships: () => mockMemberships,
+  useCollectionMemberships: () => ({
+    states: new Map<number, { kind: string; data?: { beer_id: number }[] }>([
+      ...[...mockMemberships].map(
+        ([id, data]) => [id, { kind: "ready", data }] as const,
+      ),
+      ...[...mockMembershipFailures].map(
+        (id) => [id, { kind: "unavailable" }] as const,
+      ),
+    ]),
+    retry: mockMembershipRetry,
+  }),
 }));
 jest.mock("../../features/collections/useCollectionTried", () => ({
   useCollectionTried: () => ({ ids: undefined }),
@@ -65,6 +77,8 @@ const props = {
 beforeEach(() => {
   mockNavigate.mockClear();
   mockMemberships.clear();
+  mockMembershipFailures.clear();
+  mockMembershipRetry.mockClear();
   mockCollections.data = [];
   mockCollections.isPending = false;
   mockCollections.isPaused = false;
@@ -96,10 +110,10 @@ it("keeps completed collections in the catalog and shows verified status", async
 
   await render(<AllCollectionsScreen {...props} />);
   await fireEvent.press(
-    screen.getByLabelText("Open Harbor collection, Complete"),
+    screen.getByLabelText("Open Harbor collection, Stamp earned"),
   );
 
-  expect(screen.getByText("Complete")).toBeTruthy();
+  expect(screen.getByText("Stamp earned")).toBeTruthy();
   expect(mockNavigate).toHaveBeenCalledWith("Collection", {
     collection_id: 1,
   });
@@ -257,4 +271,18 @@ it("does not show an earned stamp or a zero progress bar after a failed read", a
     }),
   ).toBeNull();
   expect(screen.queryByRole("progressbar")).toBeNull();
+});
+
+it("retains collections with failed membership and offers a bounded retry", async () => {
+  mockCollections.data = [{ id: 7, name: "Unverified", description: "" }];
+  mockMembershipFailures.add(7);
+  await render(<AllCollectionsScreen {...props} />);
+  expect(
+    screen.getByLabelText("Open Unverified collection, Not started"),
+  ).toBeTruthy();
+  expect(screen.queryByText(/0 beers/)).toBeNull();
+  await fireEvent.press(
+    screen.getByLabelText("Retry loading collection membership"),
+  );
+  expect(mockMembershipRetry).toHaveBeenCalledTimes(1);
 });

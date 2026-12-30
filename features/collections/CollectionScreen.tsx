@@ -17,7 +17,6 @@ import { Card } from "../../components/Card";
 import { canonicalUrlFor } from "../../deepLinks/routes";
 import { analytics } from "../../analytics";
 import { useTheme } from "../../theme/ThemeProvider";
-import { useBeer } from "../beers/hooks";
 import { BeerDetailArtwork } from "../catalog/BeerDetailArtwork";
 import { useYourBadges } from "../library/useYourBadges";
 import { CollectionArtwork } from "./CollectionArtwork";
@@ -25,6 +24,7 @@ import { CollectionProgress } from "./CollectionProgress";
 import { useCollection, useCollectionBeers } from "./hooks";
 import { collectionCounts, collectionStatus } from "./presentation";
 import { useCollectionTried } from "./useCollectionTried";
+import { useCollectionLabels } from "./useCollectionLabels";
 
 const CollectionScreen = (props: CollectionProps) => {
   const theme = useTheme();
@@ -45,6 +45,9 @@ const CollectionScreen = (props: CollectionProps) => {
   const beers = useCollectionBeers(id);
   const badges = useYourBadges();
   const tried = useCollectionTried();
+  const labels = useCollectionLabels(
+    (beers.data ?? []).flatMap(({ beer }) => (beer ? [beer] : [])),
+  );
   const badge = badges.data?.find(({ collection: item }) => item.id === id);
   const status = collectionStatus(
     badge,
@@ -186,14 +189,14 @@ const CollectionScreen = (props: CollectionProps) => {
                     <CollectionArtwork name="stamp" size={68} />
                     <View style={styles.copy}>
                       <AppText variant="title" color="title">
-                        Collection complete
+                        Stamp earned
                       </AppText>
                       <AppText
                         variant="bodySmall"
                         color="accentEarnedLine"
                         weight="semibold"
                       >
-                        Passport stamp earned
+                        Your earned stamp is kept when tried activity changes.
                       </AppText>
                     </View>
                   </View>
@@ -220,13 +223,13 @@ const CollectionScreen = (props: CollectionProps) => {
                 {status.kind === "completed" && count && (
                   <AppText variant="bodySmall" color="textSecondary">
                     {count.tried === undefined
-                      ? `${count.total} beers`
-                      : `${count.tried} of ${count.total} beers`}
+                      ? `${count.total} beers in the current collection`
+                      : `Current activity · ${count.tried} of ${count.total} beers tried`}
                   </AppText>
                 )}
                 {status.kind === "completed" && count?.tried !== undefined && (
                   <AppText variant="bodySmall" color="textSecondary">
-                    {count.total - count.tried} remaining
+                    {count.total - count.tried} left to try
                   </AppText>
                 )}
               </Card>
@@ -314,6 +317,7 @@ const CollectionScreen = (props: CollectionProps) => {
                     key={beerId}
                     beerId={beerId}
                     name={beer?.name}
+                    subtitle={labels.get(beerId)}
                     tried={tried.ids ? tried.ids.has(beerId) : undefined}
                     onPress={() =>
                       navigation.navigate("Beer", {
@@ -335,21 +339,18 @@ const CollectionScreen = (props: CollectionProps) => {
 function CollectionBeerRow({
   beerId,
   name,
+  subtitle,
   tried,
   onPress,
 }: {
   beerId: number;
   name?: string;
+  subtitle?: string;
   tried: boolean | undefined;
   onPress: () => void;
 }) {
   const { colors } = useTheme();
-  const detail = useBeer(beerId);
   const unavailable = !name;
-  const brewery = detail.data?.brewery?.name;
-  const style =
-    detail.data?.style?.style_name ?? detail.data?.category?.cat_name;
-  const subtitle = [brewery, style].filter(Boolean).join(" · ");
   return (
     <Pressable
       accessibilityRole="button"

@@ -97,10 +97,8 @@ jest.mock("../../features/collections/useCollectionTried", () => ({
       : undefined,
   }),
 }));
-jest.mock("../../features/beers/hooks", () => ({
-  useBeer: () => ({
-    data: { brewery: { name: "Harbor Brewery" }, style: { style_name: "Ale" } },
-  }),
+jest.mock("../../features/collections/useCollectionLabels", () => ({
+  useCollectionLabels: () => new Map([[17, "Harbor Brewery · Ale"]]),
 }));
 
 const props = {
@@ -322,4 +320,35 @@ it("renders shared beer artwork and real brewery and style", async () => {
       includeHiddenElements: true,
     }),
   ).toBeTruthy();
+});
+
+it("distinguishes a durable stamp from current tried activity", async () => {
+  mockBadges.data = [
+    {
+      id: "badge-1",
+      earned: true,
+      progress: 1,
+      collection: { id: 4, name: "Harbor collection" },
+    },
+  ];
+  mockBeers.data = [
+    {
+      id: 9,
+      collection_id: 4,
+      beer_id: 17,
+      beer: { id: 17, name: "Harbor Ale" },
+    },
+    {
+      id: 10,
+      collection_id: 4,
+      beer_id: 18,
+      beer: { id: 18, name: "Coast Ale" },
+    },
+  ];
+  await render(<CollectionScreen {...props} />);
+  expect(screen.getByText("Stamp earned")).toBeTruthy();
+  expect(
+    screen.getByText("Current activity · 1 of 2 beers tried"),
+  ).toBeTruthy();
+  expect(screen.getByText("1 left to try")).toBeTruthy();
 });

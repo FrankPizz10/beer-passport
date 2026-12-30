@@ -4,6 +4,7 @@ import { useAuthUid } from "../../api/auth";
 import { createBeersApi } from "../beers/api";
 import { beerKeys, collectionKeys } from "../beers/keys";
 import { createCollectionsApi } from "./api";
+import type { CollectionBeerResponse } from "../../api/schemas/collectionBeer";
 
 const collectionsApi = createCollectionsApi(api);
 const beersApi = createBeersApi(api);
@@ -26,7 +27,7 @@ export function useCollection(id: number) {
   });
 }
 
-/** Join membership links to the cached, validated basic catalog rows. */
+/** Join membership links to the cached, validated catalog rows. */
 export function useCollectionBeers(id: number) {
   const uid = useAuthUid();
   const enabled = uid !== null;
@@ -36,8 +37,8 @@ export function useCollectionBeers(id: number) {
     enabled,
   });
   const catalog = useQuery({
-    queryKey: beerKeys.basicCatalog(),
-    queryFn: ({ signal }) => beersApi.getBasicCatalog({ signal }),
+    queryKey: beerKeys.catalog(),
+    queryFn: ({ signal }) => beersApi.getCatalog({ signal }),
     enabled,
   });
   const catalogById = new Map(
@@ -49,7 +50,13 @@ export function useCollectionBeers(id: number) {
   }));
 
   return {
-    data: memberships.isSuccess && catalog.isSuccess ? data : undefined,
+    data:
+      memberships.isSuccess &&
+      catalog.isSuccess &&
+      !memberships.isPaused &&
+      !catalog.isPaused
+        ? data
+        : undefined,
     isPending: memberships.isPending || catalog.isPending,
     isError: memberships.isError || catalog.isError,
     isPaused: memberships.isPaused || catalog.isPaused,
@@ -58,6 +65,10 @@ export function useCollectionBeers(id: number) {
 }
 
 /** Catalog membership is independent of the personal badge response. */
+export type MembershipState =
+  | { kind: "ready"; data: CollectionBeerResponse[] }
+  | { kind: "loading" | "unavailable" };
+
 export function useCollectionMemberships(ids: readonly number[]) {
   const uid = useAuthUid();
   const queries = useQueries({
@@ -69,10 +80,35 @@ export function useCollectionMemberships(ids: readonly number[]) {
       staleTime: 5 * 60_000,
     })),
   });
-  return new Map(
-    ids.flatMap((id, index) => {
+  const states = new Map<number, MembershipState>(
+    ids.map((id, index): [number, MembershipState] => {
       const query = queries[index];
-      return query?.isSuccess ? [[id, query.data] as const] : [];
+      if (
+        query?.isSuccess &&
+        !query.isPaused &&
+        !query.isError &&
+        !query.isFetching
+      ) {
+        return [id, { kind: "ready" as const, data: query.data }];
+      }
+      return [
+        id,
+        {
+          kind:
+            query?.isError || query?.isPaused
+              ? ("unavailable" as const)
+              : ("loading" as const),
+        },
+      ];
     }),
   );
+  return {
+    states,
+    retry: () =>
+      Promise.all(
+        queries
+          .filter((query) => query.isError || query.isPaused)
+          .map((query) => query.refetch({ cancelRefetch: false })),
+      ),
+  };
 }

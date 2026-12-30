@@ -18,6 +18,9 @@ export const SIGNED_OUT_UID = "signed-out";
 export const beerKeys = {
   root: ["beers"] as const,
   basicCatalog: () => ["beers", "basicCatalog"] as const,
+  catalog: () => ["beers", "catalog"] as const,
+  breweryNames: () => ["beers", "breweryNames"] as const,
+  categoryNames: () => ["beers", "categoryNames"] as const,
   detail: (beerId: number) => ["beers", "detail", beerId] as const,
   /** Collection memberships of one beer (collection_beers rows). */
   collectionsForBeer: (beerId: number) =>
@@ -42,6 +45,8 @@ export const userKeys = {
     profileId === undefined
       ? (["user", uid, "triedBeers"] as const)
       : (["user", uid, "triedBeers", profileId] as const),
+  collectionTried: (uid: string, profileId: number) =>
+    ["user", uid, "triedBeers", profileId, "collectionActivity"] as const,
   likedBeers: (uid: string, profileId?: number) =>
     profileId === undefined
       ? (["user", uid, "likedBeers"] as const)

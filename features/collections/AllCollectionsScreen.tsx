@@ -59,12 +59,21 @@ const AllCollectionsScreen = (props: AllCollectionsProps) => {
   );
   const readConfirmed = badges.isSuccess && !badges.isPaused && !badges.isError;
   const rows = (collections.data ?? [])
-    .filter(({ id }) => memberships.get(id)?.length !== 0)
-    .map((collection) => ({
-      collection,
-      status: collectionStatus(badgeById.get(collection.id), readConfirmed),
-      count: collectionCounts(memberships.get(collection.id), tried.ids),
-    }));
+    .filter(({ id }) => {
+      const membership = memberships.states.get(id);
+      return membership?.kind !== "ready" || membership.data.length !== 0;
+    })
+    .map((collection) => {
+      const membership = memberships.states.get(collection.id);
+      return {
+        collection,
+        status: collectionStatus(badgeById.get(collection.id), readConfirmed),
+        count: collectionCounts(
+          membership?.kind === "ready" ? membership.data : undefined,
+          tried.ids,
+        ),
+      };
+    });
 
   return (
     <SafeAreaView
@@ -153,6 +162,36 @@ const AllCollectionsScreen = (props: AllCollectionsProps) => {
           </Card>
         ) : (
           <>
+            {[...memberships.states.values()].some(
+              (state) => state.kind === "loading",
+            ) && (
+              <ActivityIndicator
+                accessibilityLabel="Loading collection membership"
+                color={theme.colors.highlight}
+              />
+            )}
+            {[...memberships.states.values()].some(
+              (state) => state.kind === "unavailable",
+            ) && (
+              <Card
+                color="surfaceMuted"
+                elevation="none"
+                radius="lg"
+                padding="lg"
+                style={styles.stateCard}
+              >
+                <AppText variant="bodySmall" color="textSecondary">
+                  Some collection contents couldn’t be checked. Those
+                  collections remain listed.
+                </AppText>
+                <Button
+                  label="Retry contents"
+                  accessibilityLabel="Retry loading collection membership"
+                  variant="ghost"
+                  onPress={() => void memberships.retry()}
+                />
+              </Card>
+            )}
             {!readConfirmed && (
               <Card
                 color="surfaceMuted"
@@ -231,7 +270,7 @@ function CollectionRow({
   const { colors } = useTheme();
   const label =
     status.kind === "completed"
-      ? "Complete"
+      ? "Stamp earned"
       : status.kind === "inProgress"
         ? `In progress · ${status.percent}%`
         : status.kind === "notStarted"
