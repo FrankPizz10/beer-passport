@@ -13,45 +13,84 @@ import type { AllCollectionsProps } from "../../app/navigationTypes";
 import { AppText } from "../../components/AppText";
 import { Button } from "../../components/Button";
 import { Card } from "../../components/Card";
-import { ContextualBackButton } from "../../components/ContextualBackButton";
 import { useTheme } from "../../theme/ThemeProvider";
+import { BeerDetailArtwork } from "../catalog/BeerDetailArtwork";
+import { DiscoverArtwork } from "../search/DiscoverArtwork";
 import { useYourBadges } from "../library/useYourBadges";
-import { useCollections } from "./hooks";
+import { CollectionArtwork } from "./CollectionArtwork";
+import { CollectionProgress } from "./CollectionProgress";
+import { useCollectionMemberships, useCollections } from "./hooks";
+import {
+  collectionCounts,
+  collectionStatus,
+  type CollectionStatus,
+} from "./presentation";
+import { useCollectionTried } from "./useCollectionTried";
+
+const sections = [
+  ["inProgress", "In progress"],
+  ["completed", "Completed"],
+  ["notStarted", "Not started"],
+  ["unknown", "Status unavailable"],
+] as const;
 
 const AllCollectionsScreen = (props: AllCollectionsProps) => {
   const navigation = useNavigation<(typeof props)["navigation"]>();
   const theme = useTheme();
   const collections = useCollections();
   const badges = useYourBadges();
-  const routeIndex = props.navigation
-    .getState()
-    .routes.findIndex(({ key }) => key === props.route.key);
-  const previous = props.navigation.getState().routes[routeIndex - 1];
-  const previousScreen = previous?.name;
+  const memberships = useCollectionMemberships(
+    (collections.data ?? []).map(({ id }) => id),
+  );
+  const tried = useCollectionTried();
+  const routes = props.navigation.getState().routes;
+  const previous =
+    routes[routes.findIndex(({ key }) => key === props.route.key) - 1]?.name;
   const backLabel =
-    previousScreen === "SearchBeers"
+    previous === "SearchBeers"
       ? "Back to Discover"
-      : previousScreen === "YourBeers"
+      : previous === "YourBeers"
         ? "Back to Passport"
-        : previousScreen === "Collection"
+        : previous === "Collection"
           ? "Back to collection"
           : "Back to Home";
-  const badgeByCollectionId = new Map(
+  const badgeById = new Map(
     (badges.data ?? []).map((badge) => [badge.collection.id, badge]),
   );
+  const readConfirmed = badges.isSuccess && !badges.isPaused && !badges.isError;
+  const rows = (collections.data ?? [])
+    .filter(({ id }) => memberships.get(id)?.length !== 0)
+    .map((collection) => ({
+      collection,
+      status: collectionStatus(badgeById.get(collection.id), readConfirmed),
+      count: collectionCounts(memberships.get(collection.id), tried.ids),
+    }));
 
   return (
     <SafeAreaView
       style={[styles.safeArea, { backgroundColor: theme.colors.background }]}
     >
-      <View style={{ paddingHorizontal: theme.spacing.xl }}>
-        <ContextualBackButton
-          label={backLabel}
+      <View style={[styles.header, { paddingHorizontal: theme.spacing.xl }]}>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={backLabel}
+          style={styles.iconButton}
           onPress={() => {
             if (props.navigation.canGoBack()) props.navigation.goBack();
             else navigation.navigate("HomeTab");
           }}
-        />
+        >
+          <BeerDetailArtwork name="back" size={30} />
+        </Pressable>
+        <CollectionArtwork name="plane" size={48} />
+        <AppText
+          variant="display"
+          color="title"
+          accessibilityRole="header"
+          style={[styles.heading, { fontFamily: theme.fontFamilies.display }]}
+        >
+          Collections
+        </AppText>
       </View>
       <ScrollView
         contentContainerStyle={[
@@ -59,38 +98,17 @@ const AllCollectionsScreen = (props: AllCollectionsProps) => {
           {
             paddingHorizontal: theme.spacing.xl,
             paddingBottom: theme.spacing.xxxxl,
-            gap: theme.spacing.lg,
+            gap: theme.spacing.xl,
           },
         ]}
         showsVerticalScrollIndicator={false}
       >
-        <AppText
-          variant="display"
-          color="title"
-          accessibilityRole="header"
-          style={{ fontFamily: theme.fontFamilies.display }}
-        >
-          Collections
-        </AppText>
-
-        {collections.isPending && !collections.isPaused ? (
-          <Card
-            color="surface"
-            elevation="none"
-            radius="lg"
-            padding="xxl"
-            style={styles.stateCard}
-          >
-            <ActivityIndicator
-              accessibilityLabel="Loading collections"
-              color={theme.colors.highlight}
-            />
-            <AppText variant="body" color="textSecondary">
-              Gathering collections…
-            </AppText>
-          </Card>
-        ) : collections.isError ||
-          (collections.isPaused && !collections.data) ? (
+        {collections.isPending && !collections.isPaused && !collections.data ? (
+          <ActivityIndicator
+            accessibilityLabel="Loading collections"
+            color={theme.colors.highlight}
+          />
+        ) : !collections.data ? (
           <Card
             color="surface"
             elevation="none"
@@ -103,9 +121,6 @@ const AllCollectionsScreen = (props: AllCollectionsProps) => {
                 ? "Collections are waiting for a connection."
                 : "Collections aren’t available right now."}
             </AppText>
-            <AppText variant="body" color="textSecondary">
-              Check your connection and try again.
-            </AppText>
             <Button
               label="Try again"
               accessibilityLabel="Retry loading collections"
@@ -113,7 +128,7 @@ const AllCollectionsScreen = (props: AllCollectionsProps) => {
               onPress={() => void collections.refetch()}
             />
           </Card>
-        ) : collections.data?.length === 0 ? (
+        ) : rows.length === 0 ? (
           <Card
             color="surface"
             elevation="none"
@@ -123,9 +138,6 @@ const AllCollectionsScreen = (props: AllCollectionsProps) => {
           >
             <AppText variant="title" color="title">
               No collections are available yet.
-            </AppText>
-            <AppText variant="body" color="textSecondary">
-              You can still browse and search the beer catalog.
             </AppText>
             <Button
               label="Discover beers"
@@ -141,7 +153,7 @@ const AllCollectionsScreen = (props: AllCollectionsProps) => {
           </Card>
         ) : (
           <>
-            {(badges.isError || (badges.isPaused && !badges.data)) && (
+            {!readConfirmed && (
               <Card
                 color="surfaceMuted"
                 elevation="none"
@@ -150,109 +162,52 @@ const AllCollectionsScreen = (props: AllCollectionsProps) => {
                 style={styles.stateCard}
               >
                 <AppText variant="bodySmall" color="textSecondary">
-                  {badges.isPaused
-                    ? "Progress is waiting for a connection. Collection status may not be shown."
-                    : "Progress is temporarily unavailable. Collection status may not be shown."}
+                  {badges.isPending && !badges.isPaused
+                    ? "Checking your progress…"
+                    : badges.isPaused
+                      ? "Progress is waiting for a connection."
+                      : "Progress is temporarily unavailable."}
                 </AppText>
-                <Button
-                  label="Retry progress"
-                  accessibilityLabel="Retry loading collection progress"
-                  variant="ghost"
-                  onPress={() => void badges.refetch()}
-                />
+                {(!badges.isPending || badges.isPaused) && (
+                  <Button
+                    label="Retry progress"
+                    accessibilityLabel="Retry loading collection progress"
+                    variant="ghost"
+                    onPress={() => void badges.refetch()}
+                  />
+                )}
               </Card>
             )}
-            <View style={{ gap: theme.spacing.md }}>
-              {collections.data?.map((collection) => {
-                const progress = badgeByCollectionId.get(collection.id);
-                const status =
-                  badges.isPending && !badges.isPaused
-                    ? "Checking your progress…"
-                    : badges.isError || (badges.isPaused && !badges.data)
-                      ? "Progress unavailable"
-                      : progress?.earned
-                        ? "Complete"
-                        : progress
-                          ? `In progress · ${Math.round(
-                              Math.min(1, Math.max(0, progress.progress)) * 100,
-                            )}%`
-                          : "Not started";
-                return (
-                  <Pressable
-                    key={collection.id}
-                    accessibilityRole="button"
-                    accessibilityLabel={`Open ${collection.name} collection, ${status}`}
-                    onPress={() =>
-                      navigation.navigate("Collection", {
-                        collection_id: collection.id,
-                      })
-                    }
-                    style={({ pressed }) => [
-                      styles.collectionPressable,
-                      { opacity: pressed ? 0.78 : 1 },
-                    ]}
+            {sections.map(([kind, title]) => {
+              const group = rows.filter(({ status }) => status.kind === kind);
+              if (!group.length) return null;
+              return (
+                <View key={kind} style={styles.section}>
+                  <AppText
+                    variant="title"
+                    color="title"
+                    accessibilityRole="header"
+                    style={{ fontFamily: theme.fontFamilies.display }}
                   >
-                    <Card
-                      color="surface"
-                      elevation="none"
-                      radius="lg"
-                      padding="lg"
-                      style={[
-                        styles.collectionCard,
-                        { borderColor: theme.colors.borderMuted },
-                      ]}
-                    >
-                      <View
-                        style={[
-                          styles.stamp,
-                          { borderColor: theme.colors.accentEarnedLine },
-                        ]}
-                        accessible={false}
-                      >
-                        <Ionicons
-                          name={progress?.earned ? "ribbon" : "ribbon-outline"}
-                          size={25}
-                          color={theme.colors.accentEarnedLine}
-                          accessible={false}
-                        />
-                      </View>
-                      <View style={styles.copy}>
-                        <AppText
-                          variant="title"
-                          color="title"
-                          style={{ fontFamily: theme.fontFamilies.display }}
-                        >
-                          {collection.name}
-                        </AppText>
-                        <AppText variant="bodySmall" color="textSecondary">
-                          {collection.description}
-                        </AppText>
-                        <View style={styles.metadata}>
-                          {collection.difficulty != null && (
-                            <AppText variant="bodySmall" color="textSecondary">
-                              Difficulty {collection.difficulty}
-                            </AppText>
-                          )}
-                          <AppText
-                            variant="bodySmall"
-                            color={progress?.earned ? "title" : "textSecondary"}
-                            weight="semibold"
-                          >
-                            {status}
-                          </AppText>
-                        </View>
-                      </View>
-                      <Ionicons
-                        name="chevron-forward"
-                        size={19}
-                        color={theme.colors.textSecondary}
-                        accessible={false}
-                      />
-                    </Card>
-                  </Pressable>
-                );
-              })}
-            </View>
+                    {title}
+                  </AppText>
+                  {group.map(({ collection, status, count }) => (
+                    <CollectionRow
+                      key={collection.id}
+                      name={collection.name}
+                      description={collection.description}
+                      status={status}
+                      count={count}
+                      onPress={() =>
+                        navigation.navigate("Collection", {
+                          collection_id: collection.id,
+                        })
+                      }
+                    />
+                  ))}
+                </View>
+              );
+            })}
           </>
         )}
       </ScrollView>
@@ -260,28 +215,116 @@ const AllCollectionsScreen = (props: AllCollectionsProps) => {
   );
 };
 
+function CollectionRow({
+  name,
+  description,
+  status,
+  count,
+  onPress,
+}: {
+  name: string;
+  description: string;
+  status: CollectionStatus;
+  count?: { total: number; tried: number | undefined };
+  onPress: () => void;
+}) {
+  const { colors } = useTheme();
+  const label =
+    status.kind === "completed"
+      ? "Complete"
+      : status.kind === "inProgress"
+        ? `In progress · ${status.percent}%`
+        : status.kind === "notStarted"
+          ? "Not started"
+          : "Progress unavailable";
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={`Open ${name} collection, ${label}`}
+      onPress={onPress}
+      style={({ pressed }) => ({ opacity: pressed ? 0.76 : 1 })}
+    >
+      <Card
+        color={status.kind === "notStarted" ? "surfaceMuted" : "surface"}
+        elevation="none"
+        radius="lg"
+        padding="lg"
+        style={[styles.card, { borderColor: colors.borderMuted }]}
+      >
+        <View style={styles.art}>
+          {status.kind === "completed" ? (
+            <CollectionArtwork name="stamp" size={48} />
+          ) : (
+            <DiscoverArtwork name="globe" size={42} />
+          )}
+        </View>
+        <View style={styles.copy}>
+          <AppText
+            variant="title"
+            color={status.kind === "notStarted" ? "textSecondary" : "title"}
+          >
+            {name}
+          </AppText>
+          {status.kind === "inProgress" ? (
+            <CollectionProgress percent={status.percent} count={count} />
+          ) : (
+            <AppText
+              variant="bodySmall"
+              color={
+                status.kind === "completed"
+                  ? "accentEarnedLine"
+                  : "textSecondary"
+              }
+              weight="semibold"
+            >
+              {label}
+              {count && status.kind === "notStarted"
+                ? ` · ${count.total} beers`
+                : ""}
+            </AppText>
+          )}
+          {description ? (
+            <AppText variant="bodySmall" color="textSecondary">
+              {description}
+            </AppText>
+          ) : null}
+        </View>
+        {status.kind === "completed" ? (
+          <BeerDetailArtwork name="tried" size={28} />
+        ) : (
+          <Ionicons
+            name="chevron-forward"
+            size={19}
+            color={colors.textSecondary}
+            accessible={false}
+          />
+        )}
+      </Card>
+    </Pressable>
+  );
+}
+
 export default AllCollectionsScreen;
 
 const styles = StyleSheet.create({
   safeArea: { flex: 1 },
-  content: { paddingTop: 8 },
-  stateCard: { gap: 12 },
-  collectionPressable: { borderRadius: 12 },
-  collectionCard: {
-    flexDirection: "row",
-    alignItems: "center",
-    borderWidth: StyleSheet.hairlineWidth,
-    gap: 12,
-  },
-  stamp: {
-    width: 48,
-    height: 54,
-    borderRadius: 9,
-    borderWidth: 1,
-    borderStyle: "dashed",
+  header: { flexDirection: "row", alignItems: "center", gap: 8 },
+  iconButton: {
+    minWidth: 48,
+    minHeight: 48,
     alignItems: "center",
     justifyContent: "center",
   },
-  copy: { flex: 1, gap: 4 },
-  metadata: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
+  heading: { flex: 1 },
+  content: { paddingTop: 16 },
+  stateCard: { gap: 12 },
+  section: { gap: 10 },
+  card: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 12,
+    borderWidth: StyleSheet.hairlineWidth,
+  },
+  art: { width: 52, alignItems: "center", justifyContent: "center" },
+  copy: { flex: 1, gap: 5 },
 });

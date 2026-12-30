@@ -1,4 +1,4 @@
-import { useQuery } from "@tanstack/react-query";
+import { useQueries, useQuery } from "@tanstack/react-query";
 import { api } from "../../api";
 import { useAuthUid } from "../../api/auth";
 import { createBeersApi } from "../beers/api";
@@ -55,4 +55,24 @@ export function useCollectionBeers(id: number) {
     isPaused: memberships.isPaused || catalog.isPaused,
     refetch: () => Promise.all([memberships.refetch(), catalog.refetch()]),
   };
+}
+
+/** Catalog membership is independent of the personal badge response. */
+export function useCollectionMemberships(ids: readonly number[]) {
+  const uid = useAuthUid();
+  const queries = useQueries({
+    queries: ids.map((id) => ({
+      queryKey: collectionKeys.beersInCollection(id),
+      queryFn: ({ signal }: { signal: AbortSignal }) =>
+        collectionsApi.getBeerLinks(id, { signal }),
+      enabled: uid !== null,
+      staleTime: 5 * 60_000,
+    })),
+  });
+  return new Map(
+    ids.flatMap((id, index) => {
+      const query = queries[index];
+      return query?.isSuccess ? [[id, query.data] as const] : [];
+    }),
+  );
 }

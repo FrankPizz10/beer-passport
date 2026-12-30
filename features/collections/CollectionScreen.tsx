@@ -3,84 +3,122 @@ import {
   ActivityIndicator,
   Pressable,
   ScrollView,
+  Share,
   StyleSheet,
   View,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
-import { useNavigation } from "@react-navigation/native";
-import { Ionicons, MaterialCommunityIcons } from "@expo/vector-icons";
+import { Ionicons } from "@expo/vector-icons";
 import type { CollectionProps } from "../../app/navigationTypes";
-import { useAuthContext } from "../../auth/AuthContext";
 import { AppText } from "../../components/AppText";
+import { BeerArtwork } from "../../components/BeerArtwork";
 import { Button } from "../../components/Button";
 import { Card } from "../../components/Card";
-import { ContextualBackButton } from "../../components/ContextualBackButton";
+import { canonicalUrlFor } from "../../deepLinks/routes";
+import { analytics } from "../../analytics";
 import { useTheme } from "../../theme/ThemeProvider";
-import { useYourBeers } from "../library/useYourBeers";
+import { useBeer } from "../beers/hooks";
+import { BeerDetailArtwork } from "../catalog/BeerDetailArtwork";
 import { useYourBadges } from "../library/useYourBadges";
+import { CollectionArtwork } from "./CollectionArtwork";
+import { CollectionProgress } from "./CollectionProgress";
 import { useCollection, useCollectionBeers } from "./hooks";
+import { collectionCounts, collectionStatus } from "./presentation";
+import { useCollectionTried } from "./useCollectionTried";
 
 const CollectionScreen = (props: CollectionProps) => {
-  const navigation = useNavigation<(typeof props)["navigation"]>();
   const theme = useTheme();
-  const routes = props.navigation.getState().routes;
+  const { navigation, route } = props;
+  const id = route.params.collection_id;
+  const routes = navigation.getState().routes;
   const previous =
-    routes[routes.findIndex(({ key }) => key === props.route.key) - 1]?.name;
-  const collectionId = props.route.params.collection_id;
-  const collection = useCollection(collectionId);
-  const beers = useCollectionBeers(collectionId);
+    routes[routes.findIndex(({ key }) => key === route.key) - 1]?.name;
+  const backLabel =
+    previous === "AllCollections"
+      ? "Back to collections"
+      : previous === "SearchBeers"
+        ? "Back to Discover"
+        : previous === "YourBeers"
+          ? "Back to Passport"
+          : "Back";
+  const collection = useCollection(id);
+  const beers = useCollectionBeers(id);
   const badges = useYourBadges();
-  const { profile } = useAuthContext();
-  const profileId =
-    profile.status === "loaded" ? profile.profile.id : undefined;
-  const { triedQuery, triedBeers } = useYourBeers(profileId, { liked: false });
-  const triedIds = new Set(triedBeers?.map((beer) => beer.id) ?? []);
-  const collectionProgress = badges.data?.find(
-    (badge) => badge.collection.id === collectionId,
+  const tried = useCollectionTried();
+  const badge = badges.data?.find(({ collection: item }) => item.id === id);
+  const status = collectionStatus(
+    badge,
+    badges.isSuccess && !badges.isPaused && !badges.isError,
   );
-  const progressRatio = collectionProgress
-    ? Math.min(1, Math.max(0, collectionProgress.progress))
-    : 0;
-  const progressPercent = Math.round(progressRatio * 100);
+  const count = collectionCounts(beers.data, tried.ids);
+  const share = async () => {
+    if (!collection.data) return;
+    try {
+      await Share.share({
+        title: "Share collection",
+        message: `${collection.data.name}\n${canonicalUrlFor({ screen: "Collection", params: { collection_id: id }, key: String(id) })}`,
+      });
+      analytics.log("share_opened", { target: "collection" });
+    } catch {
+      // The native share sheet may be dismissed or unavailable.
+    }
+  };
 
   return (
     <SafeAreaView
-      style={[styles.safeArea, { backgroundColor: theme.colors.background }]}
+      style={[styles.root, { backgroundColor: theme.colors.background }]}
     >
-      <View style={styles.navigation}>
-        <ContextualBackButton
-          label={previous === "SearchBeers" ? "Back to Discover" : "Back"}
+      <View style={[styles.header, { paddingHorizontal: theme.spacing.xl }]}>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={backLabel}
+          style={styles.iconButton}
           onPress={() => {
-            if (props.navigation.canGoBack()) props.navigation.goBack();
+            if (navigation.canGoBack()) navigation.goBack();
             else navigation.navigate("HomeTab");
           }}
-        />
+        >
+          <BeerDetailArtwork name="back" size={30} />
+        </Pressable>
+        {collection.data && (
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Share collection"
+            style={styles.iconButton}
+            onPress={() => void share()}
+          >
+            <BeerDetailArtwork name="share" size={30} />
+          </Pressable>
+        )}
       </View>
       <ScrollView
-        contentContainerStyle={styles.content}
+        contentContainerStyle={[
+          styles.content,
+          {
+            paddingHorizontal: theme.spacing.xl,
+            paddingBottom: theme.spacing.xxxxl,
+            gap: theme.spacing.xxl,
+          },
+        ]}
         showsVerticalScrollIndicator={false}
       >
-        {collection.isPending && !collection.isPaused ? (
-          <StateCard
-            title="Loading collection…"
-            loading
+        {collection.isPending && !collection.isPaused && !collection.data ? (
+          <ActivityIndicator
+            accessibilityLabel="Loading collection"
             color={theme.colors.highlight}
           />
-        ) : collection.isError || (collection.isPaused && !collection.data) ? (
+        ) : !collection.data ? (
           <Card
             color="surface"
             elevation="none"
             radius="lg"
             padding="xxl"
-            style={styles.stateCard}
+            style={styles.state}
           >
             <AppText variant="title" color="title">
               {collection.isPaused
                 ? "This collection is waiting for a connection."
                 : "This collection couldn’t be loaded."}
-            </AppText>
-            <AppText variant="body" color="textSecondary">
-              Check your connection and try again.
             </AppText>
             <Button
               label="Try again"
@@ -89,7 +127,7 @@ const CollectionScreen = (props: CollectionProps) => {
               onPress={() => void collection.refetch()}
             />
           </Card>
-        ) : collection.data ? (
+        ) : (
           <>
             <View style={styles.heading}>
               <AppText
@@ -100,175 +138,116 @@ const CollectionScreen = (props: CollectionProps) => {
               >
                 {collection.data.name}
               </AppText>
-              <AppText variant="body" color="textSecondary">
-                {collection.data.description}
-              </AppText>
-              {collection.data.difficulty != null && (
-                <AppText variant="bodySmall" color="textSecondary">
-                  Difficulty {collection.data.difficulty}
-                </AppText>
-              )}
-            </View>
-
-            {badges.isPending && !badges.isPaused ? (
-              <Card
-                color="surfaceMuted"
-                elevation="none"
-                radius="lg"
-                padding="lg"
-                style={styles.progressCard}
-              >
-                <ActivityIndicator color={theme.colors.highlight} />
-                <AppText variant="bodySmall" color="textSecondary">
-                  Checking your collection progress…
-                </AppText>
-              </Card>
-            ) : badges.isError || (badges.isPaused && !badges.data) ? (
-              <Card
-                color="surfaceMuted"
-                elevation="none"
-                radius="lg"
-                padding="lg"
-                style={styles.progressError}
-              >
+              {collection.data.description ? (
                 <AppText variant="body" color="textSecondary">
-                  {badges.isPaused
-                    ? "Your progress is waiting for a connection. The beer list is still available."
-                    : "Your progress and badge status couldn’t be loaded. The beer list is still available."}
+                  {collection.data.description}
                 </AppText>
-                <Button
-                  label="Retry"
-                  accessibilityLabel="Retry loading collection progress"
-                  variant="highlight"
-                  onPress={() => void badges.refetch()}
-                />
+              ) : null}
+            </View>
+            {status.kind === "unknown" ? (
+              <Card
+                color="surfaceMuted"
+                elevation="none"
+                radius="lg"
+                padding="lg"
+                style={styles.state}
+              >
+                {badges.isPending && !badges.isPaused ? (
+                  <ActivityIndicator
+                    accessibilityLabel="Checking collection progress"
+                    color={theme.colors.highlight}
+                  />
+                ) : (
+                  <>
+                    <AppText variant="body" color="textSecondary">
+                      {badges.isPaused
+                        ? "Your progress is waiting for a connection. The beer list is still available."
+                        : "Your progress and badge status couldn’t be loaded. The beer list is still available."}
+                    </AppText>
+                    <Button
+                      label="Retry"
+                      accessibilityLabel="Retry loading collection progress"
+                      variant="highlight"
+                      onPress={() => void badges.refetch()}
+                    />
+                  </>
+                )}
               </Card>
             ) : (
               <Card
-                color={
-                  collectionProgress?.earned ? "surfaceInverse" : "surface"
-                }
+                color="surface"
                 elevation="none"
                 radius="xl"
                 padding="lg"
-                style={[
-                  styles.progressCard,
-                  !collectionProgress?.earned && {
-                    borderColor: theme.colors.borderMuted,
-                    borderWidth: StyleSheet.hairlineWidth,
-                  },
-                ]}
+                style={styles.state}
               >
-                <Ionicons
-                  name={
-                    collectionProgress?.earned ? "ribbon" : "albums-outline"
-                  }
-                  size={25}
-                  color={theme.colors.accentEarnedLine}
-                  accessible={false}
-                />
-                <View style={styles.progressCopy}>
-                  <AppText
-                    variant="bodySmall"
-                    color={
-                      collectionProgress?.earned
-                        ? "textInverse"
-                        : "textSecondary"
-                    }
-                    weight="semibold"
-                  >
-                    Your progress
-                  </AppText>
-                  <AppText
-                    variant="title"
-                    color={collectionProgress?.earned ? "textInverse" : "title"}
-                  >
-                    {collectionProgress?.earned
-                      ? "Collection complete"
-                      : collectionProgress
-                        ? "In progress"
-                        : "Not started"}
-                  </AppText>
-                  <AppText
-                    variant="bodySmall"
-                    color={
-                      collectionProgress?.earned
-                        ? "textInverse"
-                        : "textSecondary"
-                    }
-                  >
-                    {collectionProgress?.earned
-                      ? "Badge earned"
-                      : progressPercent > 0
-                        ? `${progressPercent}% complete`
-                        : collectionProgress
-                          ? "0% complete"
-                          : "No progress yet"}
-                  </AppText>
-                  {!collectionProgress?.earned && (
-                    <View
-                      accessibilityRole="progressbar"
-                      accessibilityLabel={`Collection progress ${progressPercent}%`}
-                      accessibilityValue={{
-                        min: 0,
-                        max: 100,
-                        now: progressPercent,
-                      }}
-                      style={[
-                        styles.track,
-                        {
-                          backgroundColor: theme.colors.background,
-                          borderColor: theme.colors.borderMuted,
-                        },
-                      ]}
-                    >
-                      <View
-                        style={[
-                          styles.fill,
-                          {
-                            backgroundColor: theme.colors.accentEarnedLine,
-                            width: `${progressRatio * 100}%`,
-                          },
-                        ]}
-                      />
+                {status.kind === "completed" ? (
+                  <View style={styles.earned}>
+                    <CollectionArtwork name="stamp" size={68} />
+                    <View style={styles.copy}>
+                      <AppText variant="title" color="title">
+                        Collection complete
+                      </AppText>
+                      <AppText
+                        variant="bodySmall"
+                        color="accentEarnedLine"
+                        weight="semibold"
+                      >
+                        Passport stamp earned
+                      </AppText>
                     </View>
-                  )}
-                </View>
+                  </View>
+                ) : (
+                  <>
+                    <AppText variant="title" color="title">
+                      {status.kind === "inProgress"
+                        ? "Your progress"
+                        : "Not started"}
+                    </AppText>
+                    <CollectionProgress
+                      percent={
+                        status.kind === "inProgress" ? status.percent : 0
+                      }
+                      count={count}
+                    />
+                    {count?.tried !== undefined && (
+                      <AppText variant="bodySmall" color="textSecondary">
+                        {count.total - count.tried} remaining
+                      </AppText>
+                    )}
+                  </>
+                )}
+                {status.kind === "completed" && count && (
+                  <AppText variant="bodySmall" color="textSecondary">
+                    {count.tried === undefined
+                      ? `${count.total} beers`
+                      : `${count.tried} of ${count.total} beers`}
+                  </AppText>
+                )}
+                {status.kind === "completed" && count?.tried !== undefined && (
+                  <AppText variant="bodySmall" color="textSecondary">
+                    {count.total - count.tried} remaining
+                  </AppText>
+                )}
               </Card>
             )}
-
-            {beers.isPending && !beers.isPaused && !beers.isError ? (
+            {beers.isPending && !beers.isPaused && !beers.data ? (
+              <ActivityIndicator
+                accessibilityLabel="Loading collection beers"
+                color={theme.colors.highlight}
+              />
+            ) : !beers.data ? (
               <Card
                 color="surface"
                 elevation="none"
                 radius="lg"
                 padding="xxl"
-                style={styles.stateCard}
-              >
-                <ActivityIndicator
-                  accessibilityLabel="Loading collection beers"
-                  color={theme.colors.highlight}
-                />
-                <AppText variant="body" color="textSecondary">
-                  Loading beers…
-                </AppText>
-              </Card>
-            ) : beers.isError || (beers.isPaused && !beers.data) ? (
-              <Card
-                color="surface"
-                elevation="none"
-                radius="lg"
-                padding="xxl"
-                style={styles.stateCard}
+                style={styles.state}
               >
                 <AppText variant="title" color="title">
                   {beers.isPaused
                     ? "The beers in this collection are waiting for a connection."
                     : "The beers in this collection couldn’t be loaded."}
-                </AppText>
-                <AppText variant="body" color="textSecondary">
-                  The collection details are still available. Try loading its
-                  beers again.
                 </AppText>
                 <Button
                   label="Try again"
@@ -277,19 +256,16 @@ const CollectionScreen = (props: CollectionProps) => {
                   onPress={() => void beers.refetch()}
                 />
               </Card>
-            ) : beers.data?.length === 0 ? (
+            ) : beers.data.length === 0 ? (
               <Card
                 color="surface"
                 elevation="none"
                 radius="lg"
                 padding="xxl"
-                style={styles.stateCard}
+                style={styles.state}
               >
                 <AppText variant="title" color="title">
                   No beers are listed here yet.
-                </AppText>
-                <AppText variant="body" color="textSecondary">
-                  Browse the catalog while this collection is empty.
                 </AppText>
                 <Button
                   label="Discover beers"
@@ -304,21 +280,45 @@ const CollectionScreen = (props: CollectionProps) => {
                 />
               </Card>
             ) : (
-              <View style={styles.beerList}>
-                {beers.data?.map(({ beer_id: beerId, beer }) => (
+              <View style={styles.list}>
+                <AppText
+                  variant="title"
+                  color="title"
+                  accessibilityRole="header"
+                  style={{ fontFamily: theme.fontFamilies.display }}
+                >
+                  Beers
+                </AppText>
+                {tried.unavailable && (
+                  <Card
+                    color="surfaceMuted"
+                    elevation="none"
+                    radius="lg"
+                    padding="lg"
+                    style={styles.state}
+                  >
+                    <AppText variant="bodySmall" color="textSecondary">
+                      Tried status is unavailable. The beer list is still
+                      available.
+                    </AppText>
+                    <Button
+                      label="Retry"
+                      accessibilityLabel="Retry loading tried status"
+                      variant="ghost"
+                      onPress={() => void tried.retry()}
+                    />
+                  </Card>
+                )}
+                {beers.data.map(({ beer_id: beerId, beer }) => (
                   <CollectionBeerRow
                     key={beerId}
                     beerId={beerId}
-                    name={beer?.name ?? "Beer details unavailable"}
-                    tried={
-                      triedQuery.isSuccess &&
-                      beer !== null &&
-                      triedIds.has(beerId)
-                    }
+                    name={beer?.name}
+                    tried={tried.ids ? tried.ids.has(beerId) : undefined}
                     onPress={() =>
                       navigation.navigate("Beer", {
                         beer_id: beerId,
-                        collection_id: collectionId,
+                        collection_id: id,
                       })
                     }
                   />
@@ -326,7 +326,7 @@ const CollectionScreen = (props: CollectionProps) => {
               </View>
             )}
           </>
-        ) : null}
+        )}
       </ScrollView>
     </SafeAreaView>
   );
@@ -339,139 +339,90 @@ function CollectionBeerRow({
   onPress,
 }: {
   beerId: number;
-  name: string;
-  tried: boolean;
+  name?: string;
+  tried: boolean | undefined;
   onPress: () => void;
 }) {
   const { colors } = useTheme();
-  const unavailable = name === "Beer details unavailable";
+  const detail = useBeer(beerId);
+  const unavailable = !name;
+  const brewery = detail.data?.brewery?.name;
+  const style =
+    detail.data?.style?.style_name ?? detail.data?.category?.cat_name;
+  const subtitle = [brewery, style].filter(Boolean).join(" · ");
   return (
     <Pressable
-      accessibilityRole={unavailable ? undefined : "button"}
+      accessibilityRole="button"
       accessibilityLabel={
         unavailable
           ? `Beer ${beerId} details unavailable`
-          : tried
-            ? `View ${name}, tried`
-            : `View ${name}`
+          : `View ${name}${tried ? ", tried" : ""}`
       }
       accessibilityState={unavailable ? { disabled: true } : undefined}
       disabled={unavailable}
       onPress={onPress}
       style={({ pressed }) => [
-        styles.beerRow,
-        { borderBottomColor: colors.divider, opacity: pressed ? 0.78 : 1 },
+        styles.row,
+        { borderBottomColor: colors.divider, opacity: pressed ? 0.76 : 1 },
       ]}
     >
-      <View
-        style={[styles.beerArtwork, { backgroundColor: colors.surfaceMuted }]}
-        accessibilityElementsHidden
-        importantForAccessibility="no-hide-descendants"
-      >
-        <MaterialCommunityIcons
-          name="glass-pint-outline"
-          size={31}
-          color={colors.accentEarnedLine}
-        />
-      </View>
-      <View style={styles.beerCopy}>
-        <AppText variant="body" color="title" weight="bold">
-          {name}
+      <BeerArtwork size={56} />
+      <View style={styles.copy}>
+        <AppText variant="body" color="title" weight="semibold">
+          {name ?? "Beer details unavailable"}
         </AppText>
-        <AppText variant="bodySmall" color="textSecondary">
-          {unavailable
-            ? "This catalog entry can’t be opened right now."
-            : "Beer"}
-        </AppText>
-      </View>
-      {tried ? (
-        <View style={styles.triedLabel}>
-          <Ionicons
-            name="checkmark-circle"
-            size={18}
-            color={colors.accentEarnedLine}
-            accessible={false}
-          />
-          <AppText variant="bodySmall" color="textSecondary" weight="semibold">
-            Tried
+        {subtitle ? (
+          <AppText variant="bodySmall" color="textSecondary">
+            {subtitle}
           </AppText>
-        </View>
-      ) : (
-        !unavailable && (
-          <Ionicons
-            name="chevron-forward"
-            size={19}
-            color={colors.textSecondary}
-            accessible={false}
-          />
-        )
-      )}
+        ) : null}
+        {unavailable && (
+          <AppText variant="bodySmall" color="textSecondary">
+            This catalog entry can’t be opened right now.
+          </AppText>
+        )}
+      </View>
+      {tried === true && !unavailable ? (
+        <BeerDetailArtwork name="tried" size={28} />
+      ) : tried === false && !unavailable ? (
+        <Ionicons
+          name="ellipse-outline"
+          size={25}
+          color={colors.textSecondary}
+          accessible={false}
+        />
+      ) : null}
     </Pressable>
   );
 }
 
 export default CollectionScreen;
 
-function StateCard({
-  title,
-  loading,
-  color,
-}: {
-  title: string;
-  loading: boolean;
-  color: string;
-}) {
-  return (
-    <Card
-      color="surface"
-      elevation="none"
-      radius="lg"
-      padding="xxl"
-      style={styles.stateCard}
-    >
-      {loading && (
-        <ActivityIndicator accessibilityLabel={title} color={color} />
-      )}
-      <AppText variant="body" color="textSecondary">
-        {title}
-      </AppText>
-    </Card>
-  );
-}
-
 const styles = StyleSheet.create({
-  safeArea: { flex: 1 },
-  navigation: { paddingHorizontal: 20 },
-  content: { paddingHorizontal: 20, paddingTop: 8, paddingBottom: 36, gap: 20 },
-  heading: { gap: 8 },
-  stateCard: { alignItems: "flex-start", gap: 12 },
-  progressCard: { flexDirection: "row", alignItems: "flex-start", gap: 12 },
-  progressError: { gap: 12 },
-  progressCopy: { flex: 1, gap: 5 },
-  track: {
-    height: 8,
-    borderRadius: 5,
-    borderWidth: StyleSheet.hairlineWidth,
-    overflow: "hidden",
-    marginTop: 3,
-  },
-  fill: { height: "100%", borderRadius: 5 },
-  beerList: { gap: 2 },
-  beerRow: {
-    minHeight: 82,
+  root: { flex: 1 },
+  header: {
     flexDirection: "row",
+    justifyContent: "space-between",
     alignItems: "center",
-    gap: 12,
-    paddingVertical: 9,
-    borderBottomWidth: StyleSheet.hairlineWidth,
   },
-  beerArtwork: {
-    width: 50,
-    height: 58,
-    borderRadius: 8,
+  iconButton: {
+    minWidth: 48,
+    minHeight: 48,
     alignItems: "center",
     justifyContent: "center",
   },
-  beerCopy: { flex: 1, gap: 1 },
-  triedLabel: { flexDirection: "row", alignItems: "center", gap: 4 },
+  content: { paddingTop: 8 },
+  heading: { gap: 8 },
+  state: { gap: 12 },
+  earned: { flexDirection: "row", alignItems: "center", gap: 12 },
+  list: { gap: 8 },
+  row: {
+    minHeight: 76,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 12,
+    paddingVertical: 8,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+  },
+  copy: { flex: 1, gap: 5 },
 });
