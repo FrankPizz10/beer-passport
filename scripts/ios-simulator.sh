@@ -4,7 +4,28 @@ set -euo pipefail
 # Make the checkout being served visible even when several worktrees exist.
 cd "$(dirname "$0")/.."
 SIMULATOR_TEST_MODE="${1:-}"
+SIMULATOR_OWNER="${IOS_SIMULATOR_OWNER:-legacy}"
+case "$SIMULATOR_OWNER" in
+  legacy) ;;
+  frank) export IOS_METRO_PORT=8081 ;;
+  codex) export IOS_METRO_PORT=8082 ;;
+  *) echo "IOS_SIMULATOR_OWNER must be frank or codex." >&2; exit 2 ;;
+esac
+if [[ "$SIMULATOR_OWNER" != legacy && -z "${IOS_SIMULATOR_UDID:-}" ]]; then
+  echo "Owned sessions require an explicit IOS_SIMULATOR_UDID." >&2; exit 2
+fi
+if [[ "$SIMULATOR_OWNER" == frank ]]; then
+  if [[ "$(git rev-parse HEAD)" != "$(git rev-parse origin/release/2.0)" ]]; then
+    echo "Frank's checkout must match origin/release/2.0. Fetch and use a separate release checkout." >&2; exit 2
+  fi
+fi
 SIMULATOR_TEST_ACCOUNT="${IOS_SIMULATOR_TEST_ACCOUNT:-alex}"
+if [[ "$SIMULATOR_OWNER" == codex && ( "$SIMULATOR_TEST_MODE" != test || "$SIMULATOR_TEST_ACCOUNT" != jamie ) ]]; then
+  echo "Codex sessions require test mode and IOS_SIMULATOR_TEST_ACCOUNT=jamie." >&2; exit 2
+fi
+if [[ "$SIMULATOR_OWNER" == frank && "$SIMULATOR_TEST_MODE" == test && "$SIMULATOR_TEST_ACCOUNT" != alex ]]; then
+  echo "Frank test sessions require the alex account." >&2; exit 2
+fi
 SIMULATOR_DEV_LAUNCH_PARAMS=""
 if [[ "$SIMULATOR_TEST_MODE" == "test" ]]; then
   SIMULATOR_DEV_LAUNCH_PARAMS="&__expo_disable_fab=1"
@@ -122,6 +143,35 @@ fi
 METRO_ROOT="$(pwd -P)"
 metro_admit "$METRO_MODE" "$METRO_ACCOUNT" "$METRO_ROOT" "$METRO_FINGERPRINT"
 
+# Reserve the exact device before any service, build or simulator mutation.
+SIMULATOR_NAME="${IOS_SIMULATOR_NAME:-iPhone 18 Pro Max}"
+SIMULATOR_EXPLICIT="${IOS_SIMULATOR_NAME:+true}"
+SIMULATOR_LIST="$(xcrun simctl list devices available --json)"
+SIMULATOR_INFO="$(select_ios_simulator "$SIMULATOR_LIST" "$SIMULATOR_NAME" "$SIMULATOR_EXPLICIT" "${IOS_SIMULATOR_UDID:-}")"
+if [[ "$SIMULATOR_INFO" == __NO_DEVICE__ || "$SIMULATOR_INFO" == __INVALID_JSON__ ]]; then
+  echo "Requested simulator is unavailable or inventory is unreadable." >&2; exit 1
+fi
+IFS=$'\t' read -r SIMULATOR_ID SIMULATOR_STATE SIMULATOR_NAME <<< "$SIMULATOR_INFO"
+OWNER_ROOT="$(pwd -P)"
+python3 scripts/ios-device-owner.py acquire "$SIMULATOR_ID" "$SIMULATOR_OWNER" "$$" "$OWNER_ROOT"
+DEVICE_LEASE=true
+release_device() {
+  trap '' INT TERM
+  if [[ "${DEVICE_LEASE:-}" == true ]]; then
+    python3 scripts/ios-device-owner.py release "$SIMULATOR_ID" "$SIMULATOR_OWNER" "$$" "$OWNER_ROOT" || true
+  fi
+}
+trap release_device EXIT
+
+# Paired sessions borrow shared services only; neither launcher may stop them.
+if [[ "$SIMULATOR_OWNER" != legacy ]]; then
+  if [[ ! "$API_URL" =~ ^http://(localhost|127\.0\.0\.1):3000/?$ || ! "$AUTH_EMULATOR_URL" =~ ^http://(localhost|127\.0\.0\.1):9099/?$ || "$FIREBASE_PROJECT_ID" != beerpassport-b31d8 ]] ||
+     ! curl --fail --silent --max-time 3 --output /dev/null "${API_URL%/}/" ||
+     ! curl --fail --silent --max-time 3 --output /dev/null "${AUTH_EMULATOR_URL%/}/emulator/v1/projects/$FIREBASE_PROJECT_ID/config"; then
+    echo "Paired sessions require an already running local API and Auth Emulator; no services were started." >&2; exit 1
+  fi
+fi
+
 # Synchronize npm, generated native config, and CocoaPods before starting any
 # Docker or Firebase services. Standard and authenticated test launches share
 # this exact preflight and the lockfile remains the source of package versions.
@@ -136,7 +186,7 @@ fi
 
 # Keep SwiftPM binary artifacts out of TMPDIR, which macOS may purge while
 # leaving Xcode's package-resolution metadata behind.
-DERIVED_DATA_PATH="${BEERPASSPORT_DERIVED_DATA:-$HOME/Library/Developer/Xcode/DerivedData/BeerPassport-ios-simulator}"
+DERIVED_DATA_PATH="$(ios_derived_data_path "$SIMULATOR_ID")"
 swift_package_artifacts_are_complete() {
   local source_packages_path="$1/SourcePackages"
   local artifact_plist
@@ -206,6 +256,9 @@ fi
 
 if [[ "$API_URL" =~ ^http://(localhost|127\.0\.0\.1)(:[0-9]+)?(/.*)?$ ]]; then
   if ! curl --fail --silent --max-time 4 --output /dev/null "${API_URL%/}/"; then
+    if [[ "$SIMULATOR_OWNER" != legacy ]]; then
+      echo "Borrowed local API stopped; preserving services." >&2; exit 1
+    fi
     # The checked-in Compose file binds the API to loopback port 3000. Do not
     # start it for a custom API URL that it cannot possibly satisfy.
     if [[ ! "$API_URL" =~ ^http://(localhost|127\.0\.0\.1):3000/?$ ]]; then
@@ -257,11 +310,14 @@ cleanup() {
     rmdir "$AUTH_EMULATOR_CONFIG_DIR" 2>/dev/null || true
   fi
 }
-trap cleanup EXIT
+trap 'cleanup; release_device' EXIT
 
 if [[ "$AUTH_EMULATOR_URL" =~ ^http://(localhost|127\.0\.0\.1)(:[0-9]+)?(/.*)?$ ]]; then
   AUTH_EMULATOR_CONFIG_URL="${AUTH_EMULATOR_URL%/}/emulator/v1/projects/$FIREBASE_PROJECT_ID/config"
   if ! curl --fail --silent --max-time 2 --output /dev/null "$AUTH_EMULATOR_CONFIG_URL"; then
+    if [[ "$SIMULATOR_OWNER" != legacy ]]; then
+      echo "Borrowed Auth Emulator stopped; preserving services." >&2; exit 1
+    fi
     AUTH_EMULATOR_PORT="$(node -e 'process.stdout.write(new URL(process.argv[1]).port || "9099")' "$AUTH_EMULATOR_URL")"
     AUTH_EMULATOR_UI_DEFAULT_PORT="$(node -e 'process.stdout.write(String(require("./firebase.json").emulators.ui?.port || 4000))')"
     AUTH_EMULATOR_UI_PORT="$(node -e '
@@ -364,7 +420,7 @@ fi
 # profiles used by the local Docker API. This seeder has explicit guards
 # for the local project/database and is idempotent, so it is safe on each
 # simulator start. Never seed when pointing at a non-loopback API.
-if [[ "$API_URL" =~ ^http://(localhost|127\.0\.0\.1)(:[0-9]+)?(/.*)?$ ]]; then
+if [[ "$SIMULATOR_OWNER" == legacy && "$API_URL" =~ ^http://(localhost|127\.0\.0\.1)(:[0-9]+)?(/.*)?$ ]]; then
   metro_admit "$METRO_MODE" "$METRO_ACCOUNT" "$METRO_ROOT" "$METRO_FINGERPRINT"
   if [[ ! "$AUTH_EMULATOR_URL" =~ ^http://(localhost|127\.0\.0\.1):9099(/.*)?$ ]]; then
     echo "The local API requires the local Firebase Auth Emulator at port 9099. Set EXPO_PUBLIC_FIREBASE_EMULATOR=http://127.0.0.1:9099 in .env and retry." >&2
@@ -393,19 +449,11 @@ if [[ "$API_URL" =~ ^http://(localhost|127\.0\.0\.1)(:[0-9]+)?(/.*)?$ ]]; then
   docker exec "$API_CONTAINER" node scripts/seed-local-users.js
 fi
 
-SIMULATOR_NAME="${IOS_SIMULATOR_NAME:-iPhone 18 Pro Max}"
-SIMULATOR_EXPLICIT="${IOS_SIMULATOR_NAME:+true}"
-
+# Recheck the lease and current state before booting.
+python3 scripts/ios-device-owner.py check "$SIMULATOR_ID" "$SIMULATOR_OWNER" "$$" "$OWNER_ROOT"
 SIMULATOR_LIST="$(xcrun simctl list devices available --json)"
-SIMULATOR_INFO="$(select_ios_simulator "$SIMULATOR_LIST" "$SIMULATOR_NAME" "$SIMULATOR_EXPLICIT")"
-if [[ "$SIMULATOR_INFO" == __NO_DEVICE__ ]]; then
-  if [[ "$SIMULATOR_EXPLICIT" == true ]]; then echo "No available simulator named \"$SIMULATOR_NAME\"." >&2
-  else echo "No available iPhone simulator. Install an iOS runtime in Xcode and retry." >&2; fi
-  exit 1
-elif [[ "$SIMULATOR_INFO" == __INVALID_JSON__ ]]; then
-  echo "CoreSimulator returned an unreadable device inventory." >&2
-  exit 1
-fi
+SIMULATOR_INFO="$(select_ios_simulator "$SIMULATOR_LIST" "$SIMULATOR_NAME" true "$SIMULATOR_ID")"
+[[ "$SIMULATOR_INFO" != __NO_DEVICE__ && "$SIMULATOR_INFO" != __INVALID_JSON__ ]] || { echo "Reserved simulator disappeared." >&2; exit 1; }
 IFS=$'\t' read -r SIMULATOR_ID SIMULATOR_STATE SIMULATOR_NAME <<< "$SIMULATOR_INFO"
 
 metro_admit "$METRO_MODE" "$METRO_ACCOUNT" "$METRO_ROOT" "$METRO_FINGERPRINT"
@@ -413,10 +461,15 @@ metro_admit "$METRO_MODE" "$METRO_ACCOUNT" "$METRO_ROOT" "$METRO_FINGERPRINT"
 if [[ "$SIMULATOR_STATE" != "Booted" ]]; then
   xcrun simctl boot "$SIMULATOR_ID"
 fi
-if [[ -d /Applications/Xcode.app/Contents/Applications/DeviceHub.app ]]; then
-  open -a /Applications/Xcode.app/Contents/Applications/DeviceHub.app
+XCODE_DEVELOPER_DIR="$(xcode-select -p)"
+DEVICE_HUB="$(dirname "$XCODE_DEVELOPER_DIR")/Applications/DeviceHub.app"
+SIMULATOR_APP="$XCODE_DEVELOPER_DIR/Applications/Simulator.app"
+if [[ -d "$DEVICE_HUB" ]]; then
+  open -a "$DEVICE_HUB" || echo "DeviceHub could not open; continuing headlessly."
+elif [[ -d "$SIMULATOR_APP" ]]; then
+  open -a "$SIMULATOR_APP" || echo "Simulator could not open; continuing headlessly."
 else
-  open -a Simulator
+  echo "Simulator GUI unavailable; continuing with CoreSimulator (headless)."
 fi
 xcrun simctl bootstatus "$SIMULATOR_ID" -b
 
@@ -457,20 +510,21 @@ if [[ ! -d "$APP_PATH" ]]; then
   exit 1
 fi
 
+python3 scripts/ios-device-owner.py check "$SIMULATOR_ID" "$SIMULATOR_OWNER" "$$" "$OWNER_ROOT"
 xcrun simctl install "$SIMULATOR_ID" "$APP_PATH"
 
 if [[ -n "${METRO_ADMITTED_PID:-}" ]]; then
-  xcrun simctl openurl "$SIMULATOR_ID" "exp+beerpassport://?__expo_url=http%3A%2F%2F127.0.0.1%3A8081$SIMULATOR_DEV_LAUNCH_PARAMS"
+  xcrun simctl openurl "$SIMULATOR_ID" "exp+beerpassport://?__expo_url=http%3A%2F%2F127.0.0.1%3A$METRO_PORT$SIMULATOR_DEV_LAUNCH_PARAMS"
   echo "Keep this terminal open for the local services; press Ctrl+C to stop services started here."
   while kill -0 "$METRO_ADMITTED_PID" 2>/dev/null; do sleep 2; done
   echo "The reused Metro process stopped. Run npm run ios:simulator again."
 else
   echo "Starting Metro and opening BeerPassport on $SIMULATOR_NAME..."
-  "$EXPO_CLI" start --ios --dev-client --localhost --port 8081 &
+  "$EXPO_CLI" start --dev-client --localhost --port "$METRO_PORT" &
   METRO_LAUNCH_PID=$!
   METRO_READY=false
   for _ in {1..60}; do
-    if [[ "$(curl --silent --max-time 1 http://127.0.0.1:8081/status 2>/dev/null || true)" == packager-status:running ]]; then
+    if [[ "$(curl --silent --max-time 1 http://127.0.0.1:$METRO_PORT/status 2>/dev/null || true)" == packager-status:running ]]; then
       METRO_PID="$(metro_listener_pid)"
       if [[ "$METRO_PID" =~ ^[0-9]+$ ]]; then
         metro_record "$METRO_PID" "$METRO_MODE" "$METRO_ACCOUNT" "$METRO_ROOT" "$METRO_FINGERPRINT" "$METRO_LAUNCH_PID"
@@ -485,6 +539,6 @@ else
     echo "Metro did not become ready with a recordable listener; no ownership metadata was written." >&2
     exit 1
   fi
-  xcrun simctl openurl "$SIMULATOR_ID" "exp+beerpassport://?__expo_url=http%3A%2F%2F127.0.0.1%3A8081$SIMULATOR_DEV_LAUNCH_PARAMS"
+  xcrun simctl openurl "$SIMULATOR_ID" "exp+beerpassport://?__expo_url=http%3A%2F%2F127.0.0.1%3A$METRO_PORT$SIMULATOR_DEV_LAUNCH_PARAMS"
   wait "$METRO_LAUNCH_PID"
 fi

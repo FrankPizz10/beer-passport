@@ -19,6 +19,13 @@ const run = (command, argv, env = process.env) =>
   }).trim();
 const hash = (value) => createHash("sha256").update(value).digest("hex");
 try {
+  const owner = process.env.IOS_SIMULATOR_OWNER || "legacy";
+  if (owner !== "legacy" && owner !== "codex")
+    throw new Error(
+      "UI verification may only control the Codex or legacy session.",
+    );
+  if (owner === "codex" && !process.env.IOS_SIMULATOR_UDID)
+    throw new Error("Codex verification requires IOS_SIMULATOR_UDID.");
   const doctor = JSON.parse(
     run("bash", ["scripts/ios-doctor.sh", "--json"], {
       ...process.env,
@@ -28,6 +35,17 @@ try {
   if (!doctor.authenticatedReuseReady)
     throw new Error(
       "Doctor did not confirm authenticated test-mode reuse; run npm run ios:doctor -- --json.",
+    );
+  const account =
+    owner === "codex"
+      ? "jamie"
+      : process.env.IOS_SIMULATOR_TEST_ACCOUNT || "alex";
+  if (
+    doctor.verifiedMetroMode !== "test" ||
+    doctor.verifiedMetroAccount !== account
+  )
+    throw new Error(
+      "Metro authentication mode or account differs from the requested test session.",
     );
   if (!/^[0-9a-f]{64}$/.test(doctor.verifiedMetroConfigFingerprint ?? ""))
     throw new Error(
@@ -39,16 +57,33 @@ try {
   const devices = Object.values(inventory.devices).flat();
   const name = process.env.IOS_SIMULATOR_NAME || "iPhone 18 Pro Max";
   const device = devices.find(
-    (item) => item.name === name && item.state === "Booted",
+    (item) =>
+      item.state === "Booted" &&
+      (process.env.IOS_SIMULATOR_UDID
+        ? item.udid.toLowerCase() ===
+          process.env.IOS_SIMULATOR_UDID.toLowerCase()
+        : item.name === name),
   );
   if (!device) throw new Error(`No booted simulator named ${name}.`);
+  run("python3", [
+    "scripts/ios-device-owner.py",
+    "verify",
+    device.udid,
+    owner,
+    "-",
+    root,
+  ]);
   const appearance = run("xcrun", ["simctl", "ui", device.udid, "appearance"]);
+  const project =
+    process.env.IOS_VERIFY_COMPOSE_PROJECT || "beerpassport-local";
+  if (!/^beerpassport-(local|workflow-[a-z0-9-]+)$/.test(project))
+    throw new Error("Invalid local verification Compose project.");
   const container = run("docker", [
     "ps",
     "--filter",
     "label=com.docker.compose.service=postgres",
     "--filter",
-    "label=com.docker.compose.project=beerpassport-local",
+    `label=com.docker.compose.project=${project}`,
     "--format",
     "{{.ID}}",
   ]);
@@ -63,11 +98,12 @@ try {
     "-d",
     "beerpassport_dev",
     "-Atc",
-    "SELECT id || '|' || cat_name FROM categories WHERE id = 1 AND archived_at IS NULL",
+    "SELECT id || '|' || cat_name FROM categories WHERE cat_name = 'Local Demo Category' AND archived_at IS NULL",
   ]);
-  if (fixture !== "1|Local Demo Category")
+  const category = /^(\d+)\|Local Demo Category$/.exec(fixture);
+  if (!category)
     throw new Error(
-      "Synthetic category fixture identity differs from the expected ID 1 and name.",
+      "Cannot uniquely identify the active synthetic category fixture.",
     );
   const revision = run("git", ["rev-parse", "HEAD"]);
   const files = run("git", ["ls-files", "-co", "--exclude-standard", "-z"])
@@ -96,7 +132,12 @@ try {
   );
   const dir =
     process.env.IOS_VERIFY_RESULT_DIR ||
-    path.join(root, ".expo", "verification");
+    path.join(
+      root,
+      ".expo",
+      "verification",
+      ...(owner === "legacy" ? [] : [owner]),
+    );
   mkdirSync(dir, { recursive: true, mode: 0o700 });
   const checkpoint = path.join(dir, "a3.json");
   let previous;
@@ -114,7 +155,7 @@ try {
     {
       id: "category",
       flow: ".maestro/catalog-entry.yaml",
-      expected: "Category 1: Local Demo Category",
+      expected: `Category ${category[1]}: Local Demo Category`,
     },
   ];
   const result = {
@@ -157,7 +198,14 @@ try {
     const started = Date.now();
     const execution = spawnSync(
       "maestro",
-      ["--udid", device.udid, "test", row.flow],
+      [
+        "--udid",
+        device.udid,
+        "test",
+        "-e",
+        `CATEGORY_ID=${category[1]}`,
+        row.flow,
+      ],
       {
         cwd: root,
         encoding: "utf8",

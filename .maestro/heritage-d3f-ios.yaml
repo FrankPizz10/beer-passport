@@ -1,7 +1,7 @@
 appId: com.beerpassport
 ---
 - openLink:
-    link: "beerpassport://categories/1"
+    link: "beerpassport://categories/${typeof CATEGORY_ID === 'undefined' ? '1' : CATEGORY_ID}"
 - tapOn:
     text: "Open"
     optional: true

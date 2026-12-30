@@ -203,6 +203,98 @@ Worktrees can share ignored local settings through
 `.git/beerpassport-local.env` in the common Git directory when no checkout-local
 `.env` exists. Keep this file private and local; it is never committed.
 
+### Frank and Codex on separate iPhones
+
+Use two checkouts when Codex is working on a feature: Frank's checkout must
+match the fetched `origin/release/2.0`, and Codex uses the feature checkout.
+Both need the normal local configuration and dependencies. Select devices by
+UDID, not name; list them with `xcrun simctl list devices available`.
+The example IDs below are this workstation's iPhone 18 Pro Max and 17e;
+replace them if your inventory differs.
+
+For a separate release checkout, run these once from the hub. The link
+shares the existing ignored local configuration without committing it:
+
+```bash
+export MOBILE_SOURCE=/Users/fpizz/SoftwareProjects/BeerPassport/Frontend/beer-passport
+export BP_MOBILE_ROOT=/Users/fpizz/SoftwareProjects/BeerPassport/Frontend/beer-passport-frank-release
+git -C "$MOBILE_SOURCE" fetch origin release/2.0
+git -C "$MOBILE_SOURCE" worktree add --detach "$BP_MOBILE_ROOT" origin/release/2.0
+ln -s "$MOBILE_SOURCE/.env" "$BP_MOBILE_ROOT/.env"
+./bp exec mobile -- npm ci
+```
+
+After later merges, stop the release launcher, fetch again and update the
+clean release checkout with `git -C "$BP_MOBILE_ROOT" switch --detach origin/release/2.0`.
+Keep the feature checkout selected in the Codex terminal.
+
+Start the local stack and Auth Emulator in separate terminals. The shared
+stack command can migrate and seed the existing local database; inspect
+`./bp services` and `./bp status` first. Borrow an existing compatible
+stack instead of restarting it.
+
+```bash
+# From ProjectHub/beer-passport-project
+./bp up shared
+./bp exec mobile -- ./node_modules/.bin/firebase emulators:start --only auth --project beerpassport-b31d8 --config firebase.json
+# Once both are ready, from the same hub:
+docker compose -p beerpassport-local -f ../../Backend/beer-passport-server/docker-compose.local.yml exec -T api node scripts/seed-local-users.js >/dev/null
+```
+
+For Frank, set `BP_MOBILE_ROOT` to the absolute release checkout path when
+it differs from the hub default. Fetch the release head before launching.
+Keep the launcher terminal open; Ctrl+C stops its own Metro.
+
+```bash
+IOS_SIMULATOR_OWNER=frank IOS_SIMULATOR_UDID=76E1E706-4E47-46D1-A0F6-5BE19F48C763 IOS_SIMULATOR_TEST_ACCOUNT=alex ./bp exec mobile -- npm run ios:simulator:test
+```
+
+For Codex, set `BP_MOBILE_ROOT` to the feature checkout. Keep this launcher
+open in another terminal, then run verification with the same environment
+in a third terminal:
+
+```bash
+export IOS_SIMULATOR_OWNER=codex
+export IOS_SIMULATOR_UDID=E8C8A946-8C8F-4BBB-A3EF-8E4F3C09CEEA
+export IOS_SIMULATOR_TEST_ACCOUNT=jamie
+./bp exec mobile -- npm run ios:simulator:test
+# In another terminal, export the same variables first:
+./bp verify mobile --resume
+```
+
+Frank uses Metro 8081 and Alex; Codex uses Metro 8082 and Jamie. Frank can
+also use `ios:simulator` for manual sign in. Each launcher reserves its
+device and checks Metro identity, checkout revision, configuration and
+account. Codex has a separate native cache. Paired launchers require the
+shared services to be running and never seed or stop them. Stop each
+launcher in its own terminal before stopping shared services. The hub
+manages only one mobile session, so use `bp exec mobile` for the second
+launcher rather than replacing the hub's managed session.
+
+From the mobile checkout, capture a settled screen on the Codex device after
+navigating to it with the Beer Detail Maestro flow:
+
+```bash
+python3 scripts/capture-ios-screen.py --owner codex --udid "$IOS_SIMULATOR_UDID" --text "Local Demo IPA" --appearance light --output /tmp/beer-detail-day.png
+xcrun simctl ui "$IOS_SIMULATOR_UDID" appearance dark
+python3 scripts/capture-ios-screen.py --owner codex --udid "$IOS_SIMULATOR_UDID" --text "Local Demo IPA" --appearance dark --output /tmp/beer-detail-night.png
+```
+
+The helper checks the lease and reads text from two consecutive primary
+display captures. It refuses to overwrite a file. Earlier splash captures
+in D3f were inconsistent with the accessibility hierarchy; the cause
+remains unconfirmed. If capture fails, inspect the device and rerun the
+screen flow before trying again. Restore the device's previous appearance
+when finished. If a launcher was interrupted and left a lease, inspect the
+recorded PID first; `scripts/ios-device-owner.py reconcile UDID OWNER - CHECKOUT`
+only removes that checkout's lease when the PID no longer exists.
+
+DeviceHub can display devices when installed. If the selected Xcode lacks
+Simulator.app, the launcher continues headlessly with CoreSimulator.
+Repair the selected Xcode installation through its distributor if the
+graphical Simulator is required; changing Xcode or installing components
+requires the owner's approval.
+
 Run the app with:
 
 ```bash

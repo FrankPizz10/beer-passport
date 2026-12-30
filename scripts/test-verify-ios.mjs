@@ -18,7 +18,8 @@ try {
   mkdirSync(path.dirname(fixture), { recursive: true });
   writeFileSync(fixture, "first");
   const mocks = {
-    bash: `printf '{"authenticatedReuseReady":true,"verifiedMetroConfigFingerprint":"%s","checks":[{"name":"metro_mode","detail":"test alex"}]}\n' "\${MOCK_METRO_FINGERPRINT:-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa}"`,
+    bash: `printf '{"authenticatedReuseReady":true,"verifiedMetroMode":"test","verifiedMetroAccount":"alex","verifiedMetroConfigFingerprint":"%s","checks":[{"name":"metro_mode","detail":"test alex"}]}\n' "\${MOCK_METRO_FINGERPRINT:-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa}"`,
+    python3: `exit 0`,
     xcrun: `if [ "$2" = list ]; then echo '{"devices":{"iOS":[{"name":"iPhone 18 Pro Max","state":"Booted","udid":"device"}]}}'; else echo dark; fi`,
     docker: `if [ "$1" = ps ]; then echo container; else echo '1|Local Demo Category'; fi`,
     git: `if [ "$1" = rev-parse ]; then echo abc; else printf '.expo/verify-test-input\\0'; fi`,
@@ -41,6 +42,8 @@ try {
       encoding: "utf8",
     });
   assert.equal(run([], { FAIL_CATALOG: "1" }).status, 1);
+  assert.equal(run([], { IOS_SIMULATOR_TEST_ACCOUNT: "jamie" }).status, 1);
+  assert.equal(run([], { IOS_SIMULATOR_OWNER: "frank" }).status, 1);
   assert.equal(run(["--resume"]).status, 0);
   let calls = readFileSync(env.MOCK_LOG, "utf8").trim().split("\n");
   assert.equal(calls.length, 3, "resume should rerun only failed category");

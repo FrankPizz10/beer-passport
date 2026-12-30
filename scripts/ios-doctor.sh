@@ -4,6 +4,10 @@ set -uo pipefail
 cd "$(dirname "$0")/.."
 source scripts/metro-session.sh
 source scripts/ios-simulator-selection.sh
+VERIFY_PROJECT="${IOS_VERIFY_COMPOSE_PROJECT:-beerpassport-local}"
+if [[ ! "$VERIFY_PROJECT" =~ ^beerpassport-(local|workflow-[a-z0-9-]+)$ ]]; then
+  echo "Invalid local verification Compose project" >&2; exit 2
+fi
 SHELL_NODE_BEFORE="$(node --version 2>/dev/null || echo unavailable)"
 SHELL_NPM_BEFORE="$(npm --version 2>/dev/null || echo unavailable)"
 PIN_FOR_PATH="$(tr -d '[:space:]' < .nvmrc 2>/dev/null || true)"
@@ -123,7 +127,7 @@ fi
 PG=""
 PG_LIST_STATUS=0; PG_LIST_ERROR=""
 if [[ "$DOCKER_STATE" == ok ]]; then
-  PG_LIST_OUTPUT="$(docker ps --filter label=com.docker.compose.project=beerpassport-local --filter label=com.docker.compose.service=postgres --format '{{.ID}}' 2>&1)"; PG_LIST_STATUS=$?
+  PG_LIST_OUTPUT="$(docker ps --filter "label=com.docker.compose.project=$VERIFY_PROJECT" --filter label=com.docker.compose.service=postgres --format '{{.ID}}' 2>&1)"; PG_LIST_STATUS=$?
   if [[ "$PG_LIST_STATUS" == 0 ]]; then PG="$(head -1 <<< "$PG_LIST_OUTPUT")"; else PG_LIST_ERROR="$PG_LIST_OUTPUT"; fi
 fi
 if [[ -n "$PG" ]]; then
@@ -185,7 +189,7 @@ if ! command -v lsof >/dev/null 2>&1; then
 else
   METRO_PID="$(metro_listener_pid)"
   if [[ "$METRO_PID" == denied ]]; then add_check metro denied "permission denied while checking the Metro listener" "Check process inspection permissions."
-  elif [[ "$METRO_PID" == stopped ]]; then add_check metro stopped "no Metro listener on port 8081" "Start Metro from this checkout when ready."
+  elif [[ "$METRO_PID" == stopped ]]; then add_check metro stopped "no Metro listener on port $METRO_PORT" "Start Metro from this checkout when ready."
   elif [[ "$METRO_PID" == unknown ]]; then add_check metro unknown "Metro listener count or state could not be established" "Check Metro listener access and rerun."
   else
     METRO_CWD_OUTPUT="$(lsof -a -p "$METRO_PID" -d cwd -Fn 2>&1)"; METRO_CWD_STATUS=$?
@@ -193,13 +197,12 @@ else
       add_check metro denied "permission denied while checking the Metro process checkout" "Check process inspection permissions."
       METRO_CWD=""
     else METRO_CWD="$(sed -n 's/^n//p' <<< "$METRO_CWD_OUTPUT" | head -1)"; fi
-    METRO_HEALTH="$(curl --silent --max-time 2 http://127.0.0.1:8081/status 2>/dev/null || true)"
+    METRO_HEALTH="$(curl --silent --max-time 2 "http://127.0.0.1:$METRO_PORT/status" 2>/dev/null || true)"
     if [[ "$METRO_CWD_STATUS" != 0 && ( "$METRO_CWD_OUTPUT" == *"Permission denied"* || "$METRO_CWD_OUTPUT" == *"Operation not permitted"* ) ]]; then :
     elif [[ "$METRO_CWD" != "$ROOT" ]]; then add_check metro incompatible "listener belongs to a different or unknown checkout" "Stop the unrelated Metro process before reuse."
     elif [[ "$METRO_HEALTH" != packager-status:running ]]; then add_check metro unhealthy "listener is from this checkout but Metro status is unhealthy" "Inspect the existing Metro process before reuse."
     else
       add_check metro ok "healthy Metro from this checkout"
-      METRO_SESSION_FILE="${BEERPASSPORT_METRO_SESSION_FILE:-$ROOT/.expo/ios-simulator-metro.json}"
       METRO_IDENTITY="$(ps -p "$METRO_PID" -o lstart= 2>/dev/null | sed 's/^[[:space:]]*//;s/[[:space:]]\+/ /g')"
       METRO_RECORD="$(METRO_SESSION_FILE="$METRO_SESSION_FILE" node -e 'try{process.stdout.write(JSON.stringify(require(process.env.METRO_SESSION_FILE)))}catch{process.exit(1)}' 2>/dev/null || true)"
       METRO_MODE_ACCOUNT="$(METRO_RECORD="$METRO_RECORD" node -e 'try{const r=JSON.parse(process.env.METRO_RECORD);process.stdout.write(`${r.mode}\t${r.account}`)}catch{process.exit(1)}' 2>/dev/null || true)"
@@ -208,6 +211,8 @@ else
       if [[ -n "$METRO_RECORD_MODE" && -f "$ENV_FILE" ]]; then METRO_EXPECTED_FINGERPRINT="$(metro_config_fingerprint_from_file "$ENV_FILE" "$METRO_RECORD_MODE" "$METRO_RECORD_ACCOUNT" 2>/dev/null || true)"; fi
       if [[ -n "$METRO_RECORD" && -n "$METRO_EXPECTED_FINGERPRINT" ]] && metro_record_matches "$METRO_RECORD" "$METRO_PID" "$METRO_IDENTITY" "$ROOT" "$METRO_EXPECTED_FINGERPRINT" "$METRO_RECORD_MODE" "$METRO_RECORD_ACCOUNT"; then
         METRO_VERIFIED_FINGERPRINT="$METRO_EXPECTED_FINGERPRINT"
+        METRO_VERIFIED_MODE="$METRO_RECORD_MODE"
+        METRO_VERIFIED_ACCOUNT="$METRO_RECORD_ACCOUNT"
         METRO_MODE_LABEL="$METRO_RECORD_MODE${METRO_RECORD_ACCOUNT:+ ($METRO_RECORD_ACCOUNT)}"
         [[ "$METRO_RECORD_MODE" != test ]] || METRO_AUTHENTICATED_READY=true
         add_check metro_mode ok "launcher ownership record matches current local config and live process; mode $METRO_MODE_LABEL"
@@ -242,7 +247,7 @@ else
   else
     SIMULATOR_NAME="${IOS_SIMULATOR_NAME:-iPhone 18 Pro Max}"
     SIMULATOR_EXPLICIT="${IOS_SIMULATOR_NAME:+true}"
-    SIM="$(select_ios_simulator "$SIM_LIST" "$SIMULATOR_NAME" "$SIMULATOR_EXPLICIT")"
+    SIM="$(select_ios_simulator "$SIM_LIST" "$SIMULATOR_NAME" "$SIMULATOR_EXPLICIT" "${IOS_SIMULATOR_UDID:-}")"
     IFS=$'\t' read -r SIM_ID SIM_STATE SIM_DEVICE_NAME <<< "$SIM"
     if [[ "$SIM" == __INVALID_JSON__ ]]; then add_check simulator unknown "CoreSimulator returned an unreadable device inventory" "Check CoreSimulator access and rerun."
     elif [[ "$SIM" == __NO_DEVICE__ || -z "$SIM_ID" ]]; then add_check simulator missing "no available iPhone simulator found" "Install an iOS runtime and an iPhone simulator in Xcode."
@@ -265,7 +270,7 @@ elif [[ -z "$SIM_ID" ]]; then
 elif ! command -v xcodebuild >/dev/null 2>&1; then
   add_check native_build missing "xcodebuild is not installed; cached build compatibility cannot be checked" "Install Xcode."
 else
-  DERIVED_DATA_PATH="${BEERPASSPORT_DERIVED_DATA:-$HOME/Library/Developer/Xcode/DerivedData/BeerPassport-ios-simulator}"
+  DERIVED_DATA_PATH="$(ios_derived_data_path "$SIM_ID")"
   APP_PATH="$DERIVED_DATA_PATH/Build/Products/Debug-iphonesimulator/${WORKSPACE_SCHEME}.app"
   NATIVE_SIGNATURE="$(bash scripts/ios-dependency-preflight.sh signature 2>/dev/null)"; SIGNATURE_STATUS=$?
   XCODE_VERSION="$(xcodebuild -version 2>/dev/null)"; XCODE_STATUS=$?
@@ -282,7 +287,7 @@ else
 fi
 
 if [[ "$JSON" == true ]]; then
-  ROOT="$ROOT" BRANCH="$BRANCH" REV="$REV" BASE="$BASE" FAILURES="$FAILURES" ENV_FAILURES="$ENV_FAILURES" CHECKS="$CHECKS" METRO_AUTHENTICATED_READY="$METRO_AUTHENTICATED_READY" METRO_VERIFIED_FINGERPRINT="$METRO_VERIFIED_FINGERPRINT" node -e 'console.log(JSON.stringify({checkout:process.env.ROOT,branch:process.env.BRANCH,revision:process.env.REV,expectedBase:process.env.BASE,...(process.env.IOS_DOCTOR_INCLUDE_METRO_FINGERPRINT==="true"&&process.env.METRO_VERIFIED_FINGERPRINT?{verifiedMetroConfigFingerprint:process.env.METRO_VERIFIED_FINGERPRINT}:{}),checks:JSON.parse(process.env.CHECKS),environmentReady:Number(process.env.ENV_FAILURES)===0,safeToReuse:Number(process.env.FAILURES)===0,authenticatedReuseReady:Number(process.env.FAILURES)===0&&process.env.METRO_AUTHENTICATED_READY==="true"},null,2))'
+  ROOT="$ROOT" BRANCH="$BRANCH" REV="$REV" BASE="$BASE" FAILURES="$FAILURES" ENV_FAILURES="$ENV_FAILURES" CHECKS="$CHECKS" METRO_AUTHENTICATED_READY="$METRO_AUTHENTICATED_READY" METRO_VERIFIED_FINGERPRINT="$METRO_VERIFIED_FINGERPRINT" METRO_VERIFIED_MODE="${METRO_VERIFIED_MODE:-}" METRO_VERIFIED_ACCOUNT="${METRO_VERIFIED_ACCOUNT:-}" node -e 'console.log(JSON.stringify({checkout:process.env.ROOT,branch:process.env.BRANCH,revision:process.env.REV,expectedBase:process.env.BASE,...(process.env.IOS_DOCTOR_INCLUDE_METRO_FINGERPRINT==="true"&&process.env.METRO_VERIFIED_FINGERPRINT?{verifiedMetroConfigFingerprint:process.env.METRO_VERIFIED_FINGERPRINT,verifiedMetroMode:process.env.METRO_VERIFIED_MODE,verifiedMetroAccount:process.env.METRO_VERIFIED_ACCOUNT}:{}),checks:JSON.parse(process.env.CHECKS),environmentReady:Number(process.env.ENV_FAILURES)===0,safeToReuse:Number(process.env.FAILURES)===0,authenticatedReuseReady:Number(process.env.FAILURES)===0&&process.env.METRO_AUTHENTICATED_READY==="true"},null,2))'
 else
   CHECKS="$CHECKS" node -e 'for(const c of JSON.parse(process.env.CHECKS)) console.log(`${c.status.toUpperCase().padEnd(12)} ${c.name}: ${c.detail}${c.action?` — ${c.action}`:""}`)'
   echo "Checkout: $ROOT; branch: $BRANCH; revision: $REV; expected base: $BASE"

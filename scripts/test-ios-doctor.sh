@@ -137,8 +137,8 @@ printf '%s\n' "$BUILD_SIGNATURE" > "$TMP/derived/BeerPassport-ios-simulator.sign
 make_metro_record() {
   local path="$1" config="$2" mode="$3" account="$4" fingerprint
   fingerprint="$(metro_config_fingerprint_from_file "$config" "$mode" "$account")"
-  METRO_IDENTITY='Mon Jun 22 10:11:12 2026' METRO_PID=4567 METRO_ROOT="$PWD" METRO_MODE="$mode" METRO_ACCOUNT="$account" METRO_FINGERPRINT="$fingerprint" "$REAL_NODE" -e '
-    const fs=require("node:fs");const r={pid:Number(process.env.METRO_PID),identity:process.env.METRO_IDENTITY,checkout:process.env.METRO_ROOT,configFingerprint:process.env.METRO_FINGERPRINT,mode:process.env.METRO_MODE,account:process.env.METRO_ACCOUNT};fs.writeFileSync(process.argv[1],JSON.stringify(r),{mode:0o600});
+  METRO_IDENTITY='Mon Jun 22 10:11:12 2026' METRO_PID=4567 METRO_ROOT="$PWD" METRO_REVISION="$("$REAL_GIT" -C "$PWD" rev-parse HEAD)" METRO_MODE="$mode" METRO_ACCOUNT="$account" METRO_FINGERPRINT="$fingerprint" "$REAL_NODE" -e '
+    const fs=require("node:fs");const r={pid:Number(process.env.METRO_PID),identity:process.env.METRO_IDENTITY,checkout:process.env.METRO_ROOT,revision:process.env.METRO_REVISION,configFingerprint:process.env.METRO_FINGERPRINT,mode:process.env.METRO_MODE,account:process.env.METRO_ACCOUNT};fs.writeFileSync(process.argv[1],JSON.stringify(r),{mode:0o600});
   ' "$path"
 }
 
