@@ -6,6 +6,7 @@ export default function BreweryScreen({ navigation, route }: BreweryProps) {
   const routeIndex = routes.findIndex(({ key }) => key === route.key);
   return (
     <CatalogScreen
+      key={route.params.brewery_id}
       kind="breweries"
       id={route.params.brewery_id}
       backLabel={catalogReturnLabel(routes[routeIndex - 1]?.name)}
@@ -13,7 +14,7 @@ export default function BreweryScreen({ navigation, route }: BreweryProps) {
         if (navigation.canGoBack()) navigation.goBack();
         else navigation.navigate("HomeTab");
       }}
-      onBeer={(beer_id) => navigation.navigate("Beer", { beer_id })}
+      onBeer={(beer_id) => navigation.push("Beer", { beer_id })}
     />
   );
 }
