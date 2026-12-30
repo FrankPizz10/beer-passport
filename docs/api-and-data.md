@@ -435,3 +435,14 @@ Neither identifies the actor. The client keeps the Friends fallback for
 `NEW_FRIEND` notifications and never extracts IDs from message text.
 Incoming requests from `GET /api/friends/requests` include the requester
 projection and its ID, so their profile links navigate directly.
+
+### Username editing
+
+The current server `src/Routes/users.ts` supports creating a profile with
+`POST /api/users`, changing email with `PATCH /api/users/email`, and changing
+privacy with `PUT /api/users/me/privacy`. It exposes no authenticated username
+update route. The app therefore shows the current username read-only and
+does not submit or claim a save. D3i can enable editing after an approved
+caller-scoped update contract provides validation, uniqueness enforcement
+and a confirmed response. Refresh the signed-in profile after a confirmed
+write, preserving the Firebase session.

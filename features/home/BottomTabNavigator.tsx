@@ -25,6 +25,7 @@ import SearchUsersScreen from "../search/SearchUsersScreen";
 import OtherUserScreen from "../social/OtherUserScreen";
 import ProfileScreen from "../account/ProfileScreen";
 import AccountScreen from "../account/AccountScreen";
+import EditProfileScreen from "../account/EditProfileScreen";
 
 const Tab = createBottomTabNavigator<PrimaryTabs>();
 const Stack = createNativeStackNavigator<AuthenticatedStackParamList>();
@@ -106,7 +107,7 @@ function TabStack({
       <Stack.Screen name="AllCollections" component={AllCollectionsScreen} />
       <Stack.Screen
         name="EditProfile"
-        component={AccountScreen}
+        component={EditProfileScreen}
         options={{ headerShown: false }}
       />
       <Stack.Screen
