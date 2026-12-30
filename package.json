@@ -82,7 +82,7 @@
     "test:monitoring": "node scripts/test-monitoring.mjs",
     "test:analytics": "node scripts/test-analytics.mjs",
     "test:metro": "bash scripts/test-metro-session.sh",
-    "test:simulator-selection": "bash scripts/test-ios-simulator-selection.sh",
+    "test:simulator-selection": "bash scripts/test-ios-simulator-selection.sh && python3 -B scripts/test-ios-device-owner.py",
     "ios:doctor": "bash scripts/ios-doctor.sh",
     "ios:verify": "node scripts/verify-ios.mjs",
     "test:ios-doctor": "bash scripts/test-ios-doctor.sh",

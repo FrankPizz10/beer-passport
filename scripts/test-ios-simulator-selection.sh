@@ -8,5 +8,7 @@ INVENTORY='{"devices":{"iOS":[{"name":"iPhone 18 Pro Max","udid":"SHUTDOWN","sta
 [[ "$(select_ios_simulator "$INVENTORY" 'iPhone 18 Pro Max' true)" == $'BOOTED\tBooted\tiPhone 18 Pro Max' ]]
 [[ "$(select_ios_simulator "$INVENTORY" 'iPhone 19 Pro' '')" == $'BOOTED\tBooted\tiPhone 18 Pro Max' ]]
 [[ "$(select_ios_simulator "$INVENTORY" 'iPhone 19 Pro' true)" == __NO_DEVICE__ ]]
+[[ "$(select_ios_simulator "$INVENTORY" 'iPhone 18 Pro Max' true SHUTDOWN)" == $'SHUTDOWN\tShutdown\tiPhone 18 Pro Max' ]]
+[[ "$(select_ios_simulator "$INVENTORY" 'iPhone 18 Pro Max' '' MISSING)" == __NO_DEVICE__ ]]
 [[ "$(select_ios_simulator '{bad json' 'iPhone 18 Pro Max')" == __INVALID_JSON__ ]]
 echo "iOS simulator duplicate-name and fallback selection scenarios passed."

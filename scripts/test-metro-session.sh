@@ -57,6 +57,10 @@ test_config_fingerprint="$(metro_config_fingerprint_from_file "$TMP/config" test
 test_process_fingerprint="$(EXPO_PUBLIC_API_URL=http://localhost:3000 EXPO_PUBLIC_FIREBASE_EMULATOR=http://localhost:9099 EXPO_PUBLIC_PROJECT_ID=beerpassport-b31d8 EXPO_PUBLIC_SIMULATOR_TEST_MODE=true EXPO_PUBLIC_SIMULATOR_TEST_ACCOUNT=alex metro_config_fingerprint)"
 [[ "$test_config_fingerprint" == "$test_process_fingerprint" ]]
 [[ "$normal_config_fingerprint" != "$test_config_fingerprint" ]]
+login_config_fingerprint="$(metro_config_fingerprint_from_file "$TMP/config" login '')"
+login_process_fingerprint="$(EXPO_PUBLIC_API_URL=http://localhost:3000 EXPO_PUBLIC_FIREBASE_EMULATOR=http://localhost:9099 EXPO_PUBLIC_PROJECT_ID=beerpassport-b31d8 EXPO_PUBLIC_SIMULATOR_TEST_MODE=false EXPO_PUBLIC_SIMULATOR_LOGIN=true metro_config_fingerprint)"
+[[ "$login_config_fingerprint" == "$login_process_fingerprint" ]]
+[[ "$login_config_fingerprint" != "$normal_config_fingerprint" ]]
 METRO_FIXTURE=healthy metro_record 4567 normal '' "$PWD" "$fingerprint" 1000
 [[ "$(node -e 'process.stdout.write((require("node:fs").statSync(process.argv[1]).mode & 0o777).toString(8))' "$METRO_SESSION_FILE")" == 600 ]]
 METRO_FIXTURE=healthy metro_admit normal '' "$PWD" "$fingerprint"
@@ -83,6 +87,7 @@ expect_reject healthy test alex 'mode, or account does not match'
 expect_reject healthy test jamie 'mode, or account does not match'
 METRO_FIXTURE=healthy metro_record 4567 test alex "$PWD" "$fingerprint" 1000
 expect_reject healthy normal '' 'mode, or account does not match'
+expect_reject healthy login '' 'mode, or account does not match'
 expect_reject healthy test jamie 'mode, or account does not match'
 expect_reject foreign normal '' 'foreign, stale, or unhealthy'
 expect_reject stale normal '' 'foreign, stale, or unhealthy'

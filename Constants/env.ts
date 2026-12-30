@@ -95,6 +95,7 @@ const envSchema = z.object({
   analyticsEnabled: z.enum(["true", "false"]).optional(),
   simulatorTestAccount: z.enum(["alex", "jamie", "casey", "riley"]).optional(),
   simulatorTestMode: z.enum(["true", "false"]).optional(),
+  simulatorLogin: z.enum(["true", "false"]).optional(),
 });
 
 type EnvInput = z.infer<typeof envSchema>;
@@ -118,6 +119,7 @@ const rawEnv = {
   analyticsEnabled: process.env.EXPO_PUBLIC_ANALYTICS_ENABLED,
   simulatorTestAccount: process.env.EXPO_PUBLIC_SIMULATOR_TEST_ACCOUNT,
   simulatorTestMode: process.env.EXPO_PUBLIC_SIMULATOR_TEST_MODE,
+  simulatorLogin: process.env.EXPO_PUBLIC_SIMULATOR_LOGIN,
 };
 
 /** Maps each schema field back to the environment variable that feeds it. */
@@ -140,6 +142,7 @@ const variableNames: Record<keyof typeof rawEnv, string> = {
   analyticsEnabled: "EXPO_PUBLIC_ANALYTICS_ENABLED",
   simulatorTestAccount: "EXPO_PUBLIC_SIMULATOR_TEST_ACCOUNT",
   simulatorTestMode: "EXPO_PUBLIC_SIMULATOR_TEST_MODE",
+  simulatorLogin: "EXPO_PUBLIC_SIMULATOR_LOGIN",
 };
 
 function urlOrigin(value: string): string {
@@ -220,6 +223,18 @@ function checkGuards(env: EnvInput): string[] {
   if (env.simulatorTestMode === "true" && env.appEnv !== "development") {
     problems.push(
       "EXPO_PUBLIC_SIMULATOR_TEST_MODE may only be enabled in development builds.",
+    );
+  }
+  if (
+    env.simulatorLogin === "true" &&
+    (env.appEnv !== "development" ||
+      env.simulatorTestMode === "true" ||
+      !isLocalHost(env.apiUrl) ||
+      !env.firebaseEmulatorUrl ||
+      !isLocalHost(env.firebaseEmulatorUrl))
+  ) {
+    problems.push(
+      "Simulator login requires development mode, local services and synthetic sign-in disabled.",
     );
   }
   if (env.simulatorTestMode === "true") {
@@ -335,6 +350,7 @@ export const config = {
         : undefined,
   simulatorTestAccount: parsed.simulatorTestAccount,
   simulatorTestMode: parsed.simulatorTestMode === "true",
+  simulatorLogin: parsed.simulatorLogin === "true",
 } as const;
 
 export type AppConfig = typeof config;

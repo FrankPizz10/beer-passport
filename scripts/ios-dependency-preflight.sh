@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-cd "$(dirname "$0")/.."
+cd "${BEERPASSPORT_APP_ROOT:-$(dirname "$0")/..}"
 IOS_DIR="${BEERPASSPORT_IOS_DIR:-ios}"
 if [[ "$IOS_DIR" != /* ]]; then IOS_DIR="$PWD/$IOS_DIR"; fi
 EXPO_CLI="$PWD/node_modules/.bin/expo"

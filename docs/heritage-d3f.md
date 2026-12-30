@@ -32,3 +32,19 @@ The iPhone 18 Pro Max synthetic Alex session passed Day and Night navigation and
 Initial simulator and in-flow screenshot captures showed the splash screen. A later Maestro capture and primary-display simctl captures showed Beer Detail in both appearances, consistent with the accessibility hierarchy; the cause of the earlier captures remains unconfirmed. The Night capture must be taken after the appearance transition settles. In Night, the Tried action shares its background color with the action panel. The selected Xcode installation has no Simulator app bundle, although CoreSimulator and Maestro work. Dedicated iPhone 17e and Android acceptance remain deferred.
 
 The local mobile check passed lint, formatting, TypeScript, all scripted suites and 236 Jest tests across 39 suites. An initial check stopped on three unused declarations, which were removed before the successful run.
+
+## Workflow follow-up
+
+On iOS 27.2, the iPhone 18 Pro Max and iPhone 17e ran concurrently with
+separate Metro listeners (8081 and 8082) and synthetic accounts. The 17e
+passed Home, category and Beer Detail flows. Primary display captures
+showed Local Demo IPA in light and dark appearance after the transition;
+the capture helper confirmed the title in two consecutive frames. The
+earlier splash mismatch remains unexplained. The 17e's original accessibility
+text size and dark appearance were restored after verification.
+
+The selected Xcode was `/Applications/Xcode.app/Contents/Developer`.
+DeviceHub was present under `Contents/Applications`; the expected
+`Developer/Applications/Simulator.app` was absent. CoreSimulator worked
+headlessly. Restore the missing graphical component through the Xcode
+distributor if it is required; no installation or Xcode selection was changed.
