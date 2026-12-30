@@ -309,7 +309,7 @@ if [[ "$API_URL" =~ ^http://(localhost|127\.0\.0\.1)(:[0-9]+)?(/.*)?$ ]]; then
 fi
 
 AUTH_EMULATOR_PID=""
-AUTH_EMULATOR_IDENTITY=""
+EMULATOR_CHILD_START=""
 METRO_LAUNCH_PID=""
 METRO_LAUNCH_IDENTITY=""
 AUTH_EMULATOR_CONFIG=""
@@ -323,8 +323,8 @@ cleanup() {
     echo "Stopping the Metro process started by this launcher..."
     kill -TERM "$METRO_LAUNCH_PID" 2>/dev/null || true
   fi
-  if [[ -n "$AUTH_EMULATOR_PID" && -n "$AUTH_EMULATOR_IDENTITY" ]] &&
-     [[ "$(metro_process_identity "$AUTH_EMULATOR_PID")" == "$AUTH_EMULATOR_IDENTITY" ]]; then
+  if [[ -n "$AUTH_EMULATOR_PID" && -n "$EMULATOR_CHILD_START" ]] &&
+     [[ "$(metro_process_identity "$AUTH_EMULATOR_PID")" == "$EMULATOR_CHILD_START" ]]; then
     echo "Stopping the Firebase Auth Emulator started by this command..."
     kill -INT "$AUTH_EMULATOR_PID" 2>/dev/null || true
     wait "$AUTH_EMULATOR_PID" 2>/dev/null || true
@@ -377,7 +377,7 @@ if [[ "$AUTH_EMULATOR_URL" =~ ^http://(localhost|127\.0\.0\.1)(:[0-9]+)?(/.*)?$ 
       --import "$AUTH_EMULATOR_DATA" \
       --export-on-exit "$AUTH_EMULATOR_DATA" &
     AUTH_EMULATOR_PID=$!
-    AUTH_EMULATOR_IDENTITY="$(metro_process_identity "$AUTH_EMULATOR_PID")"
+    EMULATOR_CHILD_START="$(metro_process_identity "$AUTH_EMULATOR_PID")"
 
     AUTH_EMULATOR_READY=false
     for _ in {1..30}; do
