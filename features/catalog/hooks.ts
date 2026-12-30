@@ -24,7 +24,7 @@ export function useCatalog(kind: "breweries" | "categories", id: number) {
   const beers = useQuery({
     queryKey: catalogKeys.beers(kind, id),
     queryFn: ({ signal }) => catalog.beers(kind, id, signal),
-    enabled: detail.isSuccess,
+    enabled: !!detail.data,
   });
   return { detail, beers };
 }

@@ -38,6 +38,13 @@ jest.mock("@expo/vector-icons", () => ({ Ionicons: () => null }));
 jest.mock("../../features/collections/useCollectionTried", () => ({
   useCollectionTried: () => ({ ids: new Set([7]) }),
 }));
+const mockEnrichment = {
+  stylesComplete: true,
+  loading: false,
+  failed: false,
+  canRetry: false,
+  retry: jest.fn(),
+};
 jest.mock("../../features/catalog/useCatalogRows", () => ({
   useCatalogRows: (
     rows: {
@@ -47,7 +54,10 @@ jest.mock("../../features/catalog/useCatalogRows", () => ({
       style?: string;
       abv?: number;
     }[],
-  ) => rows.map((row) => ({ ...row, styleId: row.styleId ?? null })),
+  ) => ({
+    ...mockEnrichment,
+    rows: rows.map((row) => ({ ...row, styleId: row.styleId ?? null })),
+  }),
 }));
 const mockDetail = detail;
 const mockBeers = beers;
@@ -69,6 +79,10 @@ beforeEach(() => {
   beers.isPending = false;
   beers.isPaused = false;
   beers.isError = false;
+  mockEnrichment.stylesComplete = true;
+  mockEnrichment.loading = false;
+  mockEnrichment.failed = false;
+  mockEnrichment.canRetry = false;
   jest.clearAllMocks();
 });
 it("opens a beer from the brewery", async () => {
@@ -210,3 +224,66 @@ it("selects appearance-specific artwork for both screens", async () => {
     }).props.source,
   ).not.toEqual(day);
 });
+
+it("keeps rows navigable and hides style filters until enrichment recovers", async () => {
+  beers.data = [
+    { id: 7, name: "Harbor Ale", styleId: 3, style: "IPA" },
+    { id: 8, name: "Porter" },
+  ];
+  mockEnrichment.stylesComplete = false;
+  mockEnrichment.failed = true;
+  mockEnrichment.canRetry = true;
+  const view = await show("categories");
+  expect(screen.queryByRole("button", { name: "IPA" })).toBeNull();
+  expect(screen.getByText("Porter")).toBeTruthy();
+  await fireEvent.press(screen.getByLabelText("Open Porter"));
+  expect(onBeer).toHaveBeenCalledWith(8);
+  await fireEvent.press(screen.getByText("Retry beer details"));
+  expect(mockEnrichment.retry).toHaveBeenCalledTimes(1);
+  mockEnrichment.stylesComplete = true;
+  mockEnrichment.failed = false;
+  mockEnrichment.canRetry = false;
+  beers.data[1] = { id: 8, name: "Porter", styleId: 4, style: "Stout" };
+  await view.rerender(
+    <ThemeProvider>
+      <CatalogScreen
+        kind="categories"
+        id={1}
+        onBack={jest.fn()}
+        onBeer={onBeer}
+      />
+    </ThemeProvider>,
+  );
+  await fireEvent.press(screen.getByRole("button", { name: "Stout" }));
+  expect(screen.queryByText("Harbor Ale")).toBeNull();
+  expect(screen.getByText("Porter")).toBeTruthy();
+});
+
+it.each([
+  ["breweries", "Harbor"],
+  ["categories", "Harbor"],
+] as const)(
+  "retains the %s hero through refresh failure and retry",
+  async (kind, title) => {
+    detail.isError = true;
+    detail.error = new ApiError("network", "Offline");
+    const view = await show(kind);
+    expect(screen.getByText(title)).toBeTruthy();
+    expect(screen.getByText("Couldn’t refresh these details.")).toBeTruthy();
+    await fireEvent.press(
+      screen.getByLabelText(
+        kind === "breweries" ? "Retry Brewery" : "Retry Category",
+      ),
+    );
+    expect(detail.refetch).toHaveBeenCalledTimes(1);
+    detail.isError = false;
+    detail.data = { title: "Recovered", location: "Portland" };
+    await view.rerender(
+      <ThemeProvider>
+        <CatalogScreen kind={kind} id={1} onBack={jest.fn()} onBeer={onBeer} />
+      </ThemeProvider>,
+    );
+    expect(screen.getByText("Recovered")).toBeTruthy();
+    expect(screen.queryByText("Couldn’t refresh these details.")).toBeNull();
+  },
+);

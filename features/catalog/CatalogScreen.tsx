@@ -64,7 +64,8 @@ export function CatalogScreen({
   const mode = useAppearanceMode();
   const { detail, beers } = useCatalog(kind, id);
   const tried = useCollectionTried();
-  const rows = useCatalogRows(beers.data ?? []);
+  const enrichment = useCatalogRows(beers.data ?? []);
+  const { rows } = enrichment;
   const [styleFilter, setStyleFilter] = useState<number>();
   const label = kind === "breweries" ? "Brewery" : "Category";
   const data = detail.data;
@@ -78,7 +79,7 @@ export function CatalogScreen({
     ).entries(),
   ].sort((a, b) => a[1].localeCompare(b[1]));
   const visible =
-    styleFilter === undefined
+    styleFilter === undefined || !enrichment.stylesComplete
       ? rows
       : rows.filter((row) => row.styleId === styleFilter);
   const share = async () => {
@@ -161,6 +162,20 @@ export function CatalogScreen({
           </Card>
         ) : (
           <>
+            {(detail.isError || detail.isPaused) && (
+              <View style={layout.state} accessibilityLiveRegion="polite">
+                <AppText color="textSecondary">
+                  {detail.isPaused
+                    ? "Showing previously loaded details while offline."
+                    : "Couldn’t refresh these details."}
+                </AppText>
+                <Button
+                  label="Try again"
+                  accessibilityLabel={`Retry ${label}`}
+                  onPress={() => void detail.refetch()}
+                />
+              </View>
+            )}
             {kind === "breweries" ? (
               <Card
                 color="surface"
@@ -247,7 +262,28 @@ export function CatalogScreen({
             >
               {kind === "categories" ? "Trending beers" : "Beers"}
             </AppText>
-            {!!stylesAvailable.length && (
+            {(enrichment.loading ||
+              enrichment.failed ||
+              !enrichment.stylesComplete) && (
+              <View style={layout.state} accessibilityLiveRegion="polite">
+                <AppText color="textSecondary">
+                  {enrichment.loading
+                    ? "Loading beer details…"
+                    : enrichment.failed
+                      ? "Some beer details couldn’t load."
+                      : "Style filters are unavailable until all styles are known."}
+                </AppText>
+                {enrichment.canRetry && (
+                  <Button
+                    label="Retry beer details"
+                    accessibilityLabel="Retry beer details"
+                    variant="ghost"
+                    onPress={() => void enrichment.retry()}
+                  />
+                )}
+              </View>
+            )}
+            {enrichment.stylesComplete && !!stylesAvailable.length && (
               <ScrollView
                 horizontal
                 showsHorizontalScrollIndicator={false}
