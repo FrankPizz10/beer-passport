@@ -1,15 +1,10 @@
 import React, { useContext, useEffect, useRef, useState } from "react";
-import { View } from "react-native";
+import { Pressable, View } from "react-native";
 import { CreateAccountProps } from "../../app/navigationTypes";
 import { useNavigation } from "@react-navigation/native";
 import { createUserWithEmailAndPassword } from "firebase/auth";
 import { auth } from "../../auth/firebase";
 import { getErrorMessage } from "../../shared/utils";
-import {
-  RegExpMatcher,
-  englishDataset,
-  englishRecommendedTransformers,
-} from "obscenity";
 import AuthContext, { checkUserExists } from "../../auth/AuthContext";
 import { checkServerConnected } from "../../api/legacyRequests";
 import { provisionProfileWithApi } from "../../auth/provisioningClient";
@@ -23,11 +18,9 @@ import { analytics } from "../../analytics";
 import { AuthField, AuthPage, authStyles } from "./AuthForm";
 import { Button } from "../../components/Button";
 import { AppText } from "../../components/AppText";
-
-export const ProfanityMatcher = new RegExpMatcher({
-  ...englishDataset.build(),
-  ...englishRecommendedTransformers,
-});
+import { validateProfileFields } from "./onboardingValidation";
+import { LoginArtwork, PasswordVisibilityArtwork } from "./LoginArtwork";
+import { LoginProviderButton } from "./LoginProviderButton";
 
 const CreateNewAccount = (props: CreateAccountProps) => {
   const [email, setEmail] = useState("");
@@ -81,22 +74,12 @@ const CreateNewAccount = (props: CreateAccountProps) => {
   }, []);
 
   const validateInputs = () => {
-    let message = "";
-    if (email.length < 1) {
-      message = "Please enter an email address.";
-    }
-    const ageInt = parseInt(age);
-    if (!message && (isNaN(ageInt) || ageInt < 21))
-      message = "You must be at least 21 years old.";
-    if (!message && username.length < 1) message = "Please enter a username.";
-    if (!message && username.length > 16)
-      message = "Username cannot be longer than 16 characters.";
-    if (!message && ProfanityMatcher.hasMatch(username))
-      message = "Username contains profanity.";
-    if (!message && password.length < 1) message = "Please enter a password.";
-    if (!message && confirmPassword.length < 1)
-      message = "Please confirm your password.";
-    if (!message && confirmPassword !== password)
+    let message = !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)
+      ? "Please enter a valid email address."
+      : validateProfileFields(username, age);
+    if (!message && !password) message = "Please enter a password.";
+    if (!message && !confirmPassword) message = "Please confirm your password.";
+    if (!message && password !== confirmPassword)
       message = "Passwords do not match.";
     setFormError(message);
     return message.length === 0;
@@ -255,6 +238,7 @@ const CreateNewAccount = (props: CreateAccountProps) => {
         ) : null}
         <AuthField
           label="Email address"
+          leading={<LoginArtwork name="mail" />}
           value={email}
           onChangeText={(text) => setEmail(text.replace(/\s/g, ""))}
           keyboardType="email-address"
@@ -278,6 +262,10 @@ const CreateNewAccount = (props: CreateAccountProps) => {
         />
         <AuthField
           label="Password"
+          leading={<LoginArtwork name="lock" />}
+          visibilityIcon={(visible) => (
+            <PasswordVisibilityArtwork visible={visible} />
+          )}
           value={password}
           onChangeText={setPassword}
           secureTextEntry
@@ -287,6 +275,10 @@ const CreateNewAccount = (props: CreateAccountProps) => {
         />
         <AuthField
           label="Confirm password"
+          leading={<LoginArtwork name="lock" />}
+          visibilityIcon={(visible) => (
+            <PasswordVisibilityArtwork visible={visible} />
+          )}
           value={confirmPassword}
           onChangeText={setConfirmPassword}
           secureTextEntry
@@ -305,32 +297,30 @@ const CreateNewAccount = (props: CreateAccountProps) => {
             loading={busyMethod === "email"}
             disabled={busyMethod !== null}
           />
-          <Button
-            variant="highlight"
-            label={
-              busyMethod === "google.com"
-                ? "Connecting…"
-                : "Sign up with Google"
-            }
-            accessibilityLabel="Sign up with Google"
-            onPress={() => handleProviderSignIn("google.com")}
+          <LoginProviderButton
+            provider="google"
             disabled={busyMethod !== null || !isGoogleSignInConfigured()}
             loading={busyMethod === "google.com"}
+            onPress={() => void handleProviderSignIn("google.com")}
           />
           {appleAvailable && (
-            <Button
-              variant="highlight"
-              label={
-                busyMethod === "apple.com"
-                  ? "Connecting…"
-                  : "Sign up with Apple"
-              }
-              accessibilityLabel="Sign up with Apple"
-              onPress={() => handleProviderSignIn("apple.com")}
+            <LoginProviderButton
+              provider="apple"
               disabled={busyMethod !== null}
               loading={busyMethod === "apple.com"}
+              onPress={() => void handleProviderSignIn("apple.com")}
             />
           )}
+          <Pressable
+            accessibilityRole="link"
+            accessibilityLabel="Back to login"
+            onPress={() => navigation.goBack()}
+            style={authStyles.link}
+          >
+            <AppText color="title" weight="semibold">
+              Already have an account? Log in
+            </AppText>
+          </Pressable>
         </View>
       </View>
     </AuthPage>

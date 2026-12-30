@@ -1,17 +1,19 @@
 import React from "react";
 import { View } from "react-native";
 import { useNavigation } from "@react-navigation/native";
-import { SafeAreaView } from "react-native-safe-area-context";
 import type { EditProfileProps } from "../../app/navigationTypes";
 import { useAuthContext } from "../../auth/AuthContext";
 import { AppText } from "../../components/AppText";
 import { Button } from "../../components/Button";
 import { Card } from "../../components/Card";
+import { ScreenLayout } from "../../components/ScreenLayout";
 import { useTheme } from "../../theme/ThemeProvider";
 import { SocialBackButton } from "../social/SocialBackButton";
 import { SocialState } from "../social/SocialPrimitives";
+import { initials } from "../social/relationship";
+import { PrivacyControl } from "./PrivacyControl";
 
-/** Shared destination until the server supports authenticated username changes. */
+/** Shared destination. Username and avatar writes await their approved contracts. */
 export default function EditProfileScreen(props: EditProfileProps) {
   const navigation = useNavigation<EditProfileProps["navigation"]>();
   const theme = useTheme();
@@ -27,44 +29,74 @@ export default function EditProfileScreen(props: EditProfileProps) {
         ? "Profile"
         : "Back";
   return (
-    <SafeAreaView style={{ flex: 1, backgroundColor: theme.colors.background }}>
-      <View style={{ padding: theme.spacing.xl, gap: theme.spacing.lg }}>
-        <SocialBackButton
-          label={backLabel}
-          onPress={() => navigation.goBack()}
-        />
-        <AppText variant="display" color="title" accessibilityRole="header">
-          Edit profile
-        </AppText>
-        {profile.status === "loaded" ? (
+    <ScreenLayout
+      containerStyle={{ backgroundColor: theme.colors.background }}
+      contentContainerStyle={{
+        padding: theme.spacing.xxl,
+        gap: theme.spacing.lg,
+      }}
+    >
+      <SocialBackButton label={backLabel} onPress={() => navigation.goBack()} />
+      <AppText
+        variant="display"
+        color="title"
+        accessibilityRole="header"
+        style={{ fontFamily: theme.fontFamilies.display }}
+      >
+        Edit profile
+      </AppText>
+      {profile.status === "loaded" ? (
+        <>
           <Card
             color="surface"
             elevation="none"
             padding="lg"
-            style={{ gap: theme.spacing.sm }}
+            radius="lg"
+            style={{ gap: theme.spacing.lg }}
           >
-            <AppText weight="semibold">Username</AppText>
-            <AppText color="title">@{profile.profile.user_name}</AppText>
-            <AppText color="textSecondary">
-              Username changes are currently unavailable.
-            </AppText>
+            <View
+              accessible
+              accessibilityLabel={`${initials(profile.profile.user_name)} initials`}
+              style={{
+                width: 80,
+                height: 80,
+                borderRadius: theme.radii.xxl,
+                backgroundColor: theme.colors.highlight,
+                alignItems: "center",
+                justifyContent: "center",
+              }}
+            >
+              <AppText variant="display" color="highlightText">
+                {initials(profile.profile.user_name)}
+              </AppText>
+            </View>
+            <View style={{ gap: theme.spacing.sm }}>
+              <AppText weight="semibold">Username</AppText>
+              <AppText color="title">@{profile.profile.user_name}</AppText>
+              <AppText color="textSecondary">
+                Username changes are currently unavailable.
+              </AppText>
+            </View>
           </Card>
-        ) : profile.status === "loading" || profile.status === "idle" ? (
-          <SocialState title="Loading your profile" loading />
-        ) : (
-          <SocialState
-            title="Your profile is unavailable"
-            action={
-              <Button
-                label="Retry"
-                accessibilityLabel="Retry loading your profile"
-                variant="highlight"
-                onPress={retryProfile}
-              />
-            }
-          />
-        )}
-      </View>
-    </SafeAreaView>
+          <Card color="surface" elevation="none" padding="lg" radius="lg">
+            <PrivacyControl />
+          </Card>
+        </>
+      ) : profile.status === "loading" || profile.status === "idle" ? (
+        <SocialState title="Loading your profile" loading />
+      ) : (
+        <SocialState
+          title="Your profile is unavailable"
+          action={
+            <Button
+              label="Retry"
+              accessibilityLabel="Retry loading your profile"
+              variant="highlight"
+              onPress={retryProfile}
+            />
+          }
+        />
+      )}
+    </ScreenLayout>
   );
 }

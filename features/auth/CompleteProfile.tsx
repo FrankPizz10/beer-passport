@@ -2,10 +2,11 @@ import React, { useContext, useState } from "react";
 import { View } from "react-native";
 import { useNavigation } from "@react-navigation/native";
 import { CompleteProfileProps } from "../../app/navigationTypes";
-import AuthContext from "../../auth/AuthContext";
+import AuthContext, { checkUserExists } from "../../auth/AuthContext";
 import { providerSignInFlow } from "../../auth/providersClient";
 import { provisionProfileWithApi } from "../../auth/provisioningClient";
-import { ProfanityMatcher } from "./CreateNewAccount";
+import { validateProfileFields } from "./onboardingValidation";
+import { LoginArtwork } from "./LoginArtwork";
 import { analytics } from "../../analytics";
 import { AppText } from "../../components/AppText";
 import { Button } from "../../components/Button";
@@ -52,17 +53,7 @@ const CompleteProfileScreen = (props: CompleteProfileProps) => {
   const [formError, setFormError] = useState("");
 
   const validateInputs = () => {
-    const ageInt = parseInt(age);
-    const message =
-      isNaN(ageInt) || ageInt < 21
-        ? "You must be at least 21 years old."
-        : username.length < 1
-          ? "Please enter a username."
-          : username.length > 16
-            ? "Username cannot be longer than 16 characters."
-            : ProfanityMatcher.hasMatch(username)
-              ? "Username contains profanity."
-              : "";
+    const message = validateProfileFields(username, age);
     setFormError(message);
     return message.length === 0;
   };
@@ -86,6 +77,18 @@ const CompleteProfileScreen = (props: CompleteProfileProps) => {
     }
     setSubmitting(true);
     try {
+      // Availability is advisory. Provisioning remains authoritative, including
+      // recovery when an earlier successful response was lost.
+      try {
+        const availability = await checkUserExists(email, username);
+        if (availability.exists && availability.type !== "email") {
+          setFormError(
+            "That username may already be in use. Checking your profile…",
+          );
+        }
+      } catch {
+        /* An unavailable pre-check must not block provisioning. */
+      }
       const outcome = await provisionProfileWithApi({
         uid: user.uid,
         email,
@@ -115,6 +118,8 @@ const CompleteProfileScreen = (props: CompleteProfileProps) => {
           setFormError(outcome.message);
           break;
       }
+    } catch {
+      setFormError("Could not finish your profile. Try again.");
     } finally {
       setSubmitting(false);
     }
@@ -129,7 +134,7 @@ const CompleteProfileScreen = (props: CompleteProfileProps) => {
   };
 
   return (
-    <AuthPage title="Finish your account">
+    <AuthPage title="Complete your profile">
       <View style={authStyles.body}>
         {formError ? (
           <AppText color="danger" accessibilityRole="text">
@@ -142,6 +147,7 @@ const CompleteProfileScreen = (props: CompleteProfileProps) => {
         </AppText>
         <AuthField
           label="Username"
+          leading={<LoginArtwork name="lock" />}
           value={username}
           onChangeText={(text) => setUsername(text.replace(/\s/g, ""))}
           returnKeyType="next"

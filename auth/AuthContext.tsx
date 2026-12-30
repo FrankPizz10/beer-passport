@@ -22,6 +22,7 @@ import {
 } from "../auth/firebase";
 import { checkServerConnected } from "../api/legacyRequests";
 import { api } from "../api/index";
+import { z } from "zod";
 import { userProfileSchema } from "../api/schemas/user";
 import {
   initialSessionState,
@@ -48,20 +49,18 @@ export const checkUserExists = async (
   email: string,
   username: string,
 ): Promise<UserExists> => {
-  const userExistsURL = `${config.apiUrl}/userexists/`;
-  const userExists = await fetch(userExistsURL, {
-    method: "POST",
-    headers: {
-      Accept: "application/json",
-      "Content-Type": "application/json",
-    },
-    body: JSON.stringify({
-      email,
-      user_name: username,
+  const result = await api.post("/userexists/", {
+    auth: false,
+    body: { email, user_name: username },
+    schema: z.object({
+      exists: z.boolean(),
+      type: z.enum(["email", "user_name"]).optional(),
     }),
   });
-  const existsRes = await userExists.json();
-  return existsRes;
+  return {
+    exists: result.exists,
+    type: result.type === "email" ? "email" : "username",
+  };
 };
 
 interface AuthContextType {

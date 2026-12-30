@@ -38,6 +38,10 @@ jest.mock("../../auth/firebase", () => ({
     currentUser: mockCurrentUid ? { uid: mockCurrentUid } : null,
   }),
 }));
+jest.mock("../../features/account/api", () => ({
+  updateAccountPrivacy: jest.fn(),
+  syncAccountEmail: jest.fn(),
+}));
 jest.mock("../../auth/deletionClient", () => ({
   createAccountDeletionFlow: () => ({
     getState: () => ({ status: "idle" }),
@@ -472,7 +476,7 @@ it("clears the previous navigation history when the deletion UI completes", asyn
   await fireEvent.press(screen.getByLabelText("Login enter app"));
   await fireEvent.press(screen.getByLabelText("Home open beer"));
   await fireEvent.press(screen.getByLabelText("Beer open account"));
-  await fireEvent.press(screen.getByText("Confirm Delete"));
+  await fireEvent.press(screen.getByLabelText("Confirm account deletion"));
   expect(mockStartDeletion).toHaveBeenCalledWith("alice");
 
   mockCurrentUid = null;
@@ -494,7 +498,7 @@ it("does not navigate away if a different account exists when deletion completes
   const screen = await render(tree("alice"));
   await fireEvent.press(screen.getByLabelText("Login enter app"));
   await fireEvent.press(screen.getByLabelText("Home open account"));
-  await fireEvent.press(screen.getByText("Confirm Delete"));
+  await fireEvent.press(screen.getByLabelText("Confirm account deletion"));
 
   mockCurrentUid = "bob";
   await act(() => mockDeletionListener?.({ status: "complete" }));
