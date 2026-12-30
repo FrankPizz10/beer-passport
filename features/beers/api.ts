@@ -15,6 +15,8 @@ import { isApiErrorKind } from "../../api/errors";
 import {
   basicBeerSchema,
   beerSchema,
+  brewerySchema,
+  categorySchema,
   type BasicBeerResponse,
   type BeerResponse,
 } from "../../api/schemas/beer";
@@ -38,6 +40,24 @@ export interface SetUserBeerInput {
 
 export function createBeersApi(client: ApiClient) {
   return {
+    getCatalog(options?: { signal?: AbortSignal }) {
+      return client.get<BeerResponse[]>("/api/beers", {
+        schema: beerSchema.array(),
+        signal: options?.signal,
+      });
+    },
+    getBreweryNames(options?: { signal?: AbortSignal }) {
+      return client.get("/api/breweries/basic", {
+        schema: brewerySchema.array(),
+        signal: options?.signal,
+      });
+    },
+    getCategoryNames(options?: { signal?: AbortSignal }) {
+      return client.get("/api/categories", {
+        schema: categorySchema.array(),
+        signal: options?.signal,
+      });
+    },
     getBasicCatalog(options?: { signal?: AbortSignal }) {
       return client.get<BasicBeerResponse[]>("/api/beers/basic", {
         schema: basicBeerSchema.array(),

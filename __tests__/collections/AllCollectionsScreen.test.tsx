@@ -5,6 +5,9 @@ import AllCollectionsScreen from "../../features/collections/AllCollectionsScree
 import type { AllCollectionsProps } from "../../app/navigationTypes";
 
 const mockNavigate = jest.fn();
+const mockMemberships = new Map<number, { beer_id: number }[]>();
+const mockMembershipFailures = new Set<number>();
+const mockMembershipRetry = jest.fn();
 const mockCollections = {
   data: [] as {
     id: number;
@@ -18,6 +21,7 @@ const mockCollections = {
   refetch: jest.fn(),
 };
 const mockBadges = {
+  isSuccess: true,
   data: [] as {
     id: string;
     earned: boolean;
@@ -37,6 +41,20 @@ jest.mock("@react-navigation/native", () => ({
 jest.mock("@expo/vector-icons", () => ({ Ionicons: () => null }));
 jest.mock("../../features/collections/hooks", () => ({
   useCollections: () => mockCollections,
+  useCollectionMemberships: () => ({
+    states: new Map<number, { kind: string; data?: { beer_id: number }[] }>([
+      ...[...mockMemberships].map(
+        ([id, data]) => [id, { kind: "ready", data }] as const,
+      ),
+      ...[...mockMembershipFailures].map(
+        (id) => [id, { kind: "unavailable" }] as const,
+      ),
+    ]),
+    retry: mockMembershipRetry,
+  }),
+}));
+jest.mock("../../features/collections/useCollectionTried", () => ({
+  useCollectionTried: () => ({ ids: undefined }),
 }));
 jest.mock("../../features/library/useYourBadges", () => ({
   useYourBadges: () => mockBadges,
@@ -58,6 +76,9 @@ const props = {
 
 beforeEach(() => {
   mockNavigate.mockClear();
+  mockMemberships.clear();
+  mockMembershipFailures.clear();
+  mockMembershipRetry.mockClear();
   mockCollections.data = [];
   mockCollections.isPending = false;
   mockCollections.isPaused = false;
@@ -88,9 +109,11 @@ it("keeps completed collections in the catalog and shows verified status", async
   ];
 
   await render(<AllCollectionsScreen {...props} />);
-  fireEvent.press(screen.getByLabelText("Open Harbor collection, Complete"));
+  await fireEvent.press(
+    screen.getByLabelText("Open Harbor collection, Stamp earned"),
+  );
 
-  expect(screen.getByText("Complete")).toBeTruthy();
+  expect(screen.getByText("Stamp earned")).toBeTruthy();
   expect(mockNavigate).toHaveBeenCalledWith("Collection", {
     collection_id: 1,
   });
@@ -112,9 +135,13 @@ it("does not mark collections not started when badge reads fail", async () => {
 
   await render(<AllCollectionsScreen {...props} />);
 
-  expect(screen.getByText("Progress unavailable")).toBeTruthy();
+  expect(
+    screen.getByLabelText("Open Coast collection, Progress unavailable"),
+  ).toBeTruthy();
   expect(screen.queryByText("Not started")).toBeNull();
-  fireEvent.press(screen.getByLabelText("Retry loading collection progress"));
+  await fireEvent.press(
+    screen.getByLabelText("Retry loading collection progress"),
+  );
   expect(mockBadges.refetch).toHaveBeenCalled();
 });
 
@@ -142,7 +169,7 @@ it("keeps collection names and descriptions expandable at large text sizes", asy
 
 it("offers beer discovery when the catalog is empty", async () => {
   await render(<AllCollectionsScreen {...props} />);
-  fireEvent.press(screen.getByLabelText("Discover beers"));
+  await fireEvent.press(screen.getByLabelText("Discover beers"));
   expect(mockNavigate).toHaveBeenCalledWith("DiscoverTab", {
     screen: "SearchBeers",
     pop: true,
@@ -158,7 +185,7 @@ it("shows retry controls when catalog or progress requests are paused offline", 
   expect(
     screen.getByText("Collections are waiting for a connection."),
   ).toBeTruthy();
-  fireEvent.press(screen.getByLabelText("Retry loading collections"));
+  await fireEvent.press(screen.getByLabelText("Retry loading collections"));
   expect(mockCollections.refetch).toHaveBeenCalledTimes(1);
 
   mockCollections.isPending = false;
@@ -170,7 +197,92 @@ it("shows retry controls when catalog or progress requests are paused offline", 
   mockBadges.isPaused = true;
   mockBadges.data = undefined as never;
   await view.rerender(<AllCollectionsScreen {...props} />);
-  expect(screen.getByText("Progress unavailable")).toBeTruthy();
-  fireEvent.press(screen.getByLabelText("Retry loading collection progress"));
+  expect(
+    screen.getByLabelText("Open Coast collection, Progress unavailable"),
+  ).toBeTruthy();
+  await fireEvent.press(
+    screen.getByLabelText("Retry loading collection progress"),
+  );
   expect(mockBadges.refetch).toHaveBeenCalledTimes(1);
+});
+
+it("groups confirmed progress and hides only known empty collections", async () => {
+  mockCollections.data = [
+    { id: 1, name: "Harbor", description: "" },
+    { id: 2, name: "Coast", description: "" },
+    { id: 3, name: "Mountain", description: "" },
+    { id: 4, name: "Empty", description: "" },
+  ];
+  mockMemberships.set(1, [{ beer_id: 10 }, { beer_id: 11 }]);
+  mockMemberships.set(4, []);
+  mockBadges.data = [
+    {
+      id: "1",
+      earned: false,
+      progress: 0.5,
+      collection: { id: 1, name: "Harbor" },
+    },
+    {
+      id: "2",
+      earned: true,
+      progress: 1,
+      collection: { id: 2, name: "Coast" },
+    },
+  ];
+  await render(<AllCollectionsScreen {...props} />);
+  expect(screen.getByText("In progress")).toBeTruthy();
+  expect(screen.getByText("Completed")).toBeTruthy();
+  expect(screen.getByRole("header", { name: "Not started" })).toBeTruthy();
+  expect(screen.getByLabelText("Collection progress 50%")).toBeTruthy();
+  expect(screen.getByText("2 beers")).toBeTruthy();
+  expect(
+    screen.getByLabelText("Open Mountain collection, Not started"),
+  ).toBeTruthy();
+  expect(screen.queryByText("Empty")).toBeNull();
+  expect(
+    screen.getAllByTestId("collection-artwork-stamp", {
+      includeHiddenElements: true,
+    }),
+  ).toHaveLength(1);
+  await fireEvent.press(
+    screen.getByLabelText("Open Mountain collection, Not started"),
+  );
+  expect(mockNavigate).toHaveBeenCalledWith("Collection", { collection_id: 3 });
+});
+
+it("does not show an earned stamp or a zero progress bar after a failed read", async () => {
+  mockCollections.data = [{ id: 1, name: "Harbor", description: "" }];
+  mockBadges.data = [
+    {
+      id: "1",
+      earned: true,
+      progress: 1,
+      collection: { id: 1, name: "Harbor" },
+    },
+  ];
+  mockBadges.isError = true;
+  await render(<AllCollectionsScreen {...props} />);
+  expect(
+    screen.getByLabelText("Open Harbor collection, Progress unavailable"),
+  ).toBeTruthy();
+  expect(
+    screen.queryByTestId("collection-artwork-stamp", {
+      includeHiddenElements: true,
+    }),
+  ).toBeNull();
+  expect(screen.queryByRole("progressbar")).toBeNull();
+});
+
+it("retains collections with failed membership and offers a bounded retry", async () => {
+  mockCollections.data = [{ id: 7, name: "Unverified", description: "" }];
+  mockMembershipFailures.add(7);
+  await render(<AllCollectionsScreen {...props} />);
+  expect(
+    screen.getByLabelText("Open Unverified collection, Not started"),
+  ).toBeTruthy();
+  expect(screen.queryByText(/0 beers/)).toBeNull();
+  await fireEvent.press(
+    screen.getByLabelText("Retry loading collection membership"),
+  );
+  expect(mockMembershipRetry).toHaveBeenCalledTimes(1);
 });

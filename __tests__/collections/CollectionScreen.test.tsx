@@ -39,6 +39,7 @@ const mockBeers = {
   refetch: jest.fn(),
 };
 const mockBadges = {
+  isSuccess: true,
   data: [
     {
       id: "badge-1",
@@ -89,6 +90,16 @@ jest.mock("../../features/library/useYourBeers", () => ({
     triedBeers: mockTriedBeers,
   }),
 }));
+jest.mock("../../features/collections/useCollectionTried", () => ({
+  useCollectionTried: () => ({
+    ids: mockTriedQuery.isSuccess
+      ? new Set(mockTriedBeers.map(({ id }) => id))
+      : undefined,
+  }),
+}));
+jest.mock("../../features/collections/useCollectionLabels", () => ({
+  useCollectionLabels: () => new Map([[17, "Harbor Brewery · Ale"]]),
+}));
 
 const props = {
   route: {
@@ -103,6 +114,7 @@ const props = {
         { key: "Collection-1", name: "Collection" },
       ],
     }),
+    navigate: mockNavigate,
     canGoBack: () => true,
     goBack: jest.fn(),
   },
@@ -148,13 +160,15 @@ it("opens a collection beer with its collection_id and marks server-tried beers"
 
 it("uses an origin-neutral accessible back control", async () => {
   await render(<CollectionScreen {...props} />);
-  await fireEvent.press(screen.getByRole("button", { name: "Back" }));
+  await fireEvent.press(
+    screen.getByRole("button", { name: "Back to collections" }),
+  );
   expect(props.navigation.goBack).toHaveBeenCalled();
 });
 
 it("updates the displayed state when refreshed server progress changes", async () => {
   const view = await render(<CollectionScreen {...props} />);
-  expect(screen.getByText("0% complete")).toBeTruthy();
+  expect(screen.getByLabelText("Collection progress 0%")).toBeTruthy();
 
   mockBadges.data = [
     {
@@ -165,7 +179,7 @@ it("updates the displayed state when refreshed server progress changes", async (
     },
   ];
   await view.rerender(<CollectionScreen {...props} />);
-  expect(screen.getByText("50% complete")).toBeTruthy();
+  expect(screen.getByLabelText("Collection progress 50%")).toBeTruthy();
 });
 
 it("keeps collection beer rows when badge progress is unavailable", async () => {
@@ -196,7 +210,11 @@ it("does not show a tried mark or open a missing catalog membership", async () =
   const view = await render(<CollectionScreen {...props} />);
 
   expect(screen.getByLabelText("Beer 99 details unavailable")).toBeTruthy();
-  expect(screen.queryByText("Tried")).toBeNull();
+  expect(
+    screen.queryByTestId("beer-detail-artwork-tried", {
+      includeHiddenElements: true,
+    }),
+  ).toBeNull();
   await fireEvent.press(screen.getByLabelText("Beer 99 details unavailable"));
   expect(mockNavigate).not.toHaveBeenCalled();
 
@@ -210,7 +228,11 @@ it("does not show a tried mark or open a missing catalog membership", async () =
   ];
   mockTriedQuery.isSuccess = false;
   await view.rerender(<CollectionScreen {...props} />);
-  expect(screen.queryByText("Tried")).toBeNull();
+  expect(
+    screen.queryByTestId("beer-detail-artwork-tried", {
+      includeHiddenElements: true,
+    }),
+  ).toBeNull();
 });
 
 it("shows retry for collection progress while offline", async () => {
@@ -258,4 +280,75 @@ it("allows long collection beer names to wrap without truncation", async () => {
   await render(<CollectionScreen {...props} />);
 
   expect(screen.getByText(name).props.numberOfLines).toBeUndefined();
+});
+
+it("shows a stamp only for a server-confirmed earned badge", async () => {
+  mockBadges.data = [
+    {
+      id: "badge-1",
+      earned: true,
+      progress: 1,
+      collection: { id: 4, name: "Harbor collection" },
+    },
+  ];
+  const view = await render(<CollectionScreen {...props} />);
+  expect(
+    screen.getByTestId("collection-artwork-stamp", {
+      includeHiddenElements: true,
+    }),
+  ).toBeTruthy();
+  mockBadges.isError = true;
+  await view.rerender(<CollectionScreen {...props} />);
+  expect(
+    screen.queryByTestId("collection-artwork-stamp", {
+      includeHiddenElements: true,
+    }),
+  ).toBeNull();
+  expect(
+    screen.getByLabelText("Retry loading collection progress"),
+  ).toBeTruthy();
+});
+
+it("renders shared beer artwork and real brewery and style", async () => {
+  await render(<CollectionScreen {...props} />);
+  expect(
+    screen.getByTestId("beer-artwork", { includeHiddenElements: true }),
+  ).toBeTruthy();
+  expect(screen.getByText("Harbor Brewery · Ale")).toBeTruthy();
+  expect(
+    screen.getByTestId("beer-detail-artwork-tried", {
+      includeHiddenElements: true,
+    }),
+  ).toBeTruthy();
+});
+
+it("distinguishes a durable stamp from current tried activity", async () => {
+  mockBadges.data = [
+    {
+      id: "badge-1",
+      earned: true,
+      progress: 1,
+      collection: { id: 4, name: "Harbor collection" },
+    },
+  ];
+  mockBeers.data = [
+    {
+      id: 9,
+      collection_id: 4,
+      beer_id: 17,
+      beer: { id: 17, name: "Harbor Ale" },
+    },
+    {
+      id: 10,
+      collection_id: 4,
+      beer_id: 18,
+      beer: { id: 18, name: "Coast Ale" },
+    },
+  ];
+  await render(<CollectionScreen {...props} />);
+  expect(screen.getByText("Stamp earned")).toBeTruthy();
+  expect(
+    screen.getByText("Current activity · 1 of 2 beers tried"),
+  ).toBeTruthy();
+  expect(screen.getByText("1 left to try")).toBeTruthy();
 });
