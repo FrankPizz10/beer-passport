@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from "react";
+import React, { useState } from "react";
 import {
   ActivityIndicator,
   Pressable,
@@ -81,11 +81,9 @@ export function CatalogScreen({
   const selectedStyleAvailable =
     styleFilter === undefined ||
     stylesAvailable.some(([styleId]) => styleId === styleFilter);
-  useEffect(() => {
-    if (enrichment.stylesComplete && !selectedStyleAvailable) {
-      setStyleFilter(undefined);
-    }
-  }, [enrichment.stylesComplete, selectedStyleAvailable]);
+  if (enrichment.stylesComplete && !selectedStyleAvailable) {
+    setStyleFilter(undefined);
+  }
   const visible =
     styleFilter === undefined ||
     !enrichment.stylesComplete ||
