@@ -159,6 +159,7 @@ beforeEach(() => {
   mockSummary.isPending = false;
   mockSummary.isError = false;
   mockSummary.fetchStatus = "idle";
+  Object.assign(mockSummary, { isPaused: false });
   mockBadges.data = [];
   mockBadges.isError = false;
   mockCollections.data = [];
@@ -288,10 +289,10 @@ it("offers collections and explains stamps when no progress exists", async () =>
 it("shows a retry when collection progress is unavailable", async () => {
   mockBadges.isError = true;
   const screen = await render(<HomeScreen {...props} />);
-  expect(screen.getByText("Collection progress couldn’t load.")).toBeTruthy();
+  expect(screen.getByText("Couldn’t refresh")).toBeTruthy();
   await userEvent
     .setup()
-    .press(screen.getByRole("button", { name: "Retry collection progress" }));
+    .press(screen.getByRole("button", { name: "Retry refresh" }));
   expect(mockBadges.refetch).toHaveBeenCalled();
 });
 
@@ -351,15 +352,15 @@ it("confirms when an email verification request is sent", async () => {
 });
 
 it("shows a reconnect message for paused totals and retries failed totals", async () => {
+  Object.assign(mockSummary, { data: undefined, isPaused: true });
   mockSummary.isPending = true;
   mockSummary.fetchStatus = "paused";
   const screen = await render(<HomeScreen {...props} />);
-  expect(
-    screen.getByText("Reconnect to load your passport totals."),
-  ).toBeTruthy();
+  expect(screen.getByText("You’re offline")).toBeTruthy();
   expect(screen.queryByLabelText("Loading your passport totals")).toBeNull();
   mockSummary.isPending = false;
   mockSummary.fetchStatus = "idle";
+  Object.assign(mockSummary, { isPaused: false });
   mockSummary.isError = true;
   await screen.rerender(<HomeScreen {...props} />);
   await userEvent

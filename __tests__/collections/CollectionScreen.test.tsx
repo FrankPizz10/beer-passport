@@ -199,9 +199,7 @@ it("shows a recoverable membership error instead of an empty collection", async 
   mockBeers.isError = true;
   await render(<CollectionScreen {...props} />);
 
-  expect(
-    screen.getByText("The beers in this collection couldn’t be loaded."),
-  ).toBeTruthy();
+  expect(screen.getByText("Couldn’t load collection beers")).toBeTruthy();
   expect(screen.queryByText("No beers are listed here yet.")).toBeNull();
 });
 
@@ -256,11 +254,7 @@ it("shows retry for collection beers while offline", async () => {
   mockBeers.data = undefined;
   mockBeers.isPending = true;
   await render(<CollectionScreen {...props} />);
-  expect(
-    screen.getByText(
-      "The beers in this collection are waiting for a connection.",
-    ),
-  ).toBeTruthy();
+  expect(screen.getByText("You’re offline")).toBeTruthy();
   await fireEvent.press(
     screen.getByLabelText("Retry loading beers in this collection"),
   );
@@ -300,13 +294,11 @@ it("shows a stamp only for a server-confirmed earned badge", async () => {
   mockBadges.isError = true;
   await view.rerender(<CollectionScreen {...props} />);
   expect(
-    screen.queryByTestId("collection-artwork-stamp", {
+    screen.getByTestId("collection-artwork-stamp", {
       includeHiddenElements: true,
     }),
-  ).toBeNull();
-  expect(
-    screen.getByLabelText("Retry loading collection progress"),
   ).toBeTruthy();
+  expect(screen.getByLabelText("Retry refresh")).toBeTruthy();
 });
 
 it("renders shared beer artwork and real brewery and style", async () => {

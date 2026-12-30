@@ -60,12 +60,7 @@ it("offers retries for paused initial requests without claiming empty results", 
       /Loading (your collections|passport stamps|collection progress)/,
     ),
   ).toBeNull();
-  expect(
-    screen.getByText(/collections are waiting for a connection/i),
-  ).toBeTruthy();
-  expect(
-    screen.getByText(/passport stamps are waiting for a connection/i),
-  ).toBeTruthy();
+  expect(screen.getAllByText("You’re offline")).toHaveLength(3);
   expect(
     screen.queryByText("There are no collections available yet."),
   ).toBeNull();
@@ -84,16 +79,16 @@ it("shows loading only for active initial requests and retries unavailable progr
   const view = await render(
     <PassportCollectionsSections onCollectionPress={jest.fn()} />,
   );
-  expect(screen.getByText("Loading collection progress…")).toBeTruthy();
-  expect(screen.getByText("Loading passport stamps…")).toBeTruthy();
+  expect(
+    screen.getAllByLabelText("Loading collection progress")[0],
+  ).toBeTruthy();
+  expect(screen.getByLabelText("Loading passport stamps")).toBeTruthy();
   mockBadges.isFetching = false;
   mockBadges.isPaused = true;
   await view.rerender(
     <PassportCollectionsSections onCollectionPress={jest.fn()} />,
   );
-  expect(
-    screen.getByText(/collection progress is waiting for a connection/i),
-  ).toBeTruthy();
+  expect(screen.getAllByText("You’re offline").length).toBeGreaterThan(0);
   expect(screen.queryByText("Not started")).toBeNull();
   await fireEvent.press(
     screen.getByLabelText("Retry loading Passport collection progress"),
@@ -122,7 +117,7 @@ it("shows collection loading during an active initial request and retries errors
   const view = await render(
     <PassportCollectionsSections onCollectionPress={jest.fn()} />,
   );
-  expect(screen.getByText("Loading your collections…")).toBeTruthy();
+  expect(screen.getByLabelText("Loading Passport collections")).toBeTruthy();
   mockCollections.isPending = mockCollections.isFetching = false;
   mockCollections.isError = true;
   await view.rerender(

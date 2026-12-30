@@ -87,11 +87,7 @@ it("shows a retryable message instead of indefinite badge loading offline", asyn
   mockBadges.data = undefined;
 
   await render(<YourBadgesScreen {...({} as YourBadgesProps)} />);
-  expect(
-    screen.getByText(
-      "Your badges could not be loaded. Check your connection and retry.",
-    ),
-  ).toBeTruthy();
+  expect(screen.getByText("You’re offline")).toBeTruthy();
   fireEvent.press(screen.getByLabelText("Retry loading badges"));
   expect(mockRefetch).toHaveBeenCalledTimes(1);
 });

@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import { View, ActivityIndicator } from "react-native";
 import { useNavigation } from "@react-navigation/native";
 import type { CommonNavButtonProps } from "../../app/navigationTypes";
@@ -21,24 +21,37 @@ export default function DeleteAccountButton({
   const [state, setState] = useState<DeletionState>(() => flow.getState());
   const [password, setPassword] = useState("");
   const [startError, setStartError] = useState("");
+  const [starting, setStarting] = useState(false);
+  const startingRef = useRef(false);
   useEffect(() => flow.subscribe(setState), [flow]);
   useEffect(() => {
     onActiveChange?.(
-      state.status !== "idle" && state.status !== "backendFailed",
+      starting || (state.status !== "idle" && state.status !== "backendFailed"),
     );
-  }, [state.status, onActiveChange]);
+  }, [starting, state.status, onActiveChange]);
   useEffect(() => {
     if (state.status === "complete" && !getAuthInstance()?.currentUser)
       navigation.replace("Login");
   }, [state.status, navigation]);
   async function start() {
+    if (startingRef.current) return;
     const uid = getAuthInstance()?.currentUser?.uid;
     if (!uid) {
       setStartError("Sign in before deleting your account.");
       return;
     }
+    // The flow reads its persisted stage before publishing a busy state.
+    // Lock the dialog before that read can yield to a cancel action.
+    startingRef.current = true;
+    onActiveChange?.(true);
+    setStarting(true);
     setStartError("");
-    await flow.start(uid);
+    try {
+      await flow.start(uid);
+    } finally {
+      startingRef.current = false;
+      setStarting(false);
+    }
   }
   const busy =
     state.status === "deletingBackend" || state.status === "deletingIdentity";
@@ -51,6 +64,7 @@ export default function DeleteAccountButton({
           variant="danger"
           label={state.status === "idle" ? "Confirm delete" : "Retry delete"}
           accessibilityLabel="Confirm account deletion"
+          loading={starting}
           onPress={() => void start()}
         />
       )}

@@ -1,17 +1,15 @@
 import React, { useEffect, useRef, useState } from "react";
-import {
-  ActivityIndicator,
-  Pressable,
-  ScrollView,
-  Share,
-  StyleSheet,
-  View,
-} from "react-native";
+import { Pressable, ScrollView, Share, StyleSheet, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
-import { Ionicons, MaterialCommunityIcons } from "@expo/vector-icons";
+import { Ionicons } from "@expo/vector-icons";
 import { AppText } from "../../components/AppText";
 import { Button } from "../../components/Button";
 import { Card } from "../../components/Card";
+import {
+  RefreshNotice,
+  SharedState,
+  StateSkeleton,
+} from "../../components/SharedState";
 import { BeerArtwork } from "../../components/BeerArtwork";
 import { HomeArtwork } from "../home/HomeArtwork";
 import { DiscoverArtwork } from "../search/DiscoverArtwork";
@@ -275,51 +273,31 @@ function BeerDetail({ navigation, route }: BeerProps) {
           (loading || recovery) && styles.centeredContent,
         ]}
       >
-        {loading && (
-          <View style={styles.statusContainer} accessibilityLiveRegion="polite">
-            <ActivityIndicator size="large" color={theme.colors.title} />
-            <AppText align="center">Loading beer…</AppText>
-          </View>
-        )}
+        {loading && <StateSkeleton label="Loading beer" />}
         {recovery && (
-          <View style={styles.recovery}>
-            <MaterialCommunityIcons
-              name={connectionProblem ? "wifi-off" : "alert-circle-outline"}
-              size={52}
-              color={theme.colors.title}
-              accessible={false}
-            />
-            <AppText
-              variant="display"
-              color="title"
-              align="center"
-              style={{ fontFamily: theme.fontFamilies.display }}
-              accessibilityRole="header"
-            >
-              We couldn’t load this beer
-            </AppText>
-            <AppText align="center" color="textSecondary">
-              {connectionProblem
+          <SharedState
+            kind={connectionProblem ? "offline" : "error"}
+            title="We couldn’t load this beer"
+            detail={
+              connectionProblem
                 ? "Check your connection, then try again."
-                : "The beer details are unavailable right now. Please try again."}
-            </AppText>
-            <View style={styles.recoveryActions}>
-              <Button
-                variant="highlight"
-                label="Retry"
-                loading={beerQuery.isFetching}
-                onPress={() => void beerQuery.refetch({ cancelRefetch: false })}
-                accessibilityLabel="Retry loading beer"
-                loadingAccessibilityLabel="Retrying beer details"
-              />
-              <Button
-                variant="ghost"
-                label={returnLabel}
-                accessibilityLabel={returnLabel}
-                onPress={leave}
-              />
-            </View>
-          </View>
+                : "The beer details are unavailable right now. Please try again."
+            }
+            action={{
+              label: "Retry",
+              accessibilityLabel: "Retry loading beer",
+              busy: beerQuery.isFetching && !beerQuery.isPaused,
+              onPress: () => void beerQuery.refetch({ cancelRefetch: false }),
+            }}
+            secondary={{ label: returnLabel, onPress: leave }}
+          />
+        )}
+        {beer && (beerQuery.isError || beerQuery.isPaused) && (
+          <RefreshNotice
+            offline={beerQuery.isPaused}
+            onRetry={() => void beerQuery.refetch({ cancelRefetch: false })}
+            busy={beerQuery.isFetching && !beerQuery.isPaused}
+          />
         )}
         {!recovery && beer && (
           <>

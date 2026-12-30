@@ -99,11 +99,7 @@ it("shows a retryable offline state for the selected Passport list", async () =>
   mockTriedQuery.isPaused = true;
   await render(<YourBeersScreen {...props} />);
 
-  expect(
-    screen.getByText(
-      "Your tried beers could not be loaded. Check your connection and try again.",
-    ),
-  ).toBeTruthy();
+  expect(screen.getByText("You’re offline")).toBeTruthy();
   fireEvent.press(screen.getByLabelText("Retry loading tried beers"));
   expect(mockRetry).toHaveBeenCalledTimes(1);
 });

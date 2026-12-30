@@ -46,6 +46,7 @@ const VARIANT_COLORS: Record<
 };
 
 interface ButtonProps {
+  icon?: React.ReactNode;
   variant?: ButtonVariant;
   label: string;
   onPress: () => void;
@@ -64,6 +65,7 @@ interface ButtonProps {
 }
 
 export function Button({
+  icon,
   variant = "primary",
   label,
   onPress,
@@ -83,6 +85,7 @@ export function Button({
     <TouchableOpacity
       style={[
         styles.base,
+        icon ? styles.withIcon : null,
         {
           minHeight: theme.sizing.minTouchTarget,
           paddingHorizontal: theme.spacing.xxxl,
@@ -115,20 +118,24 @@ export function Button({
         // the state once, not twice.
         <ActivityIndicator color={theme.colors[colors.text]} />
       ) : (
-        <AppText
-          variant="button"
-          color={colors.text}
-          weight={variant === "ghost" ? "semibold" : "bold"}
-          maxFontSizeMultiplier={2}
-        >
-          {label}
-        </AppText>
+        <>
+          {icon}
+          <AppText
+            variant="button"
+            color={colors.text}
+            weight={variant === "ghost" ? "semibold" : "bold"}
+            maxFontSizeMultiplier={2}
+          >
+            {label}
+          </AppText>
+        </>
       )}
     </TouchableOpacity>
   );
 }
 
 const styles = StyleSheet.create({
+  withIcon: { flexDirection: "row", gap: 8 },
   base: {
     alignItems: "center",
     justifyContent: "center",

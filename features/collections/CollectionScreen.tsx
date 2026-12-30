@@ -14,6 +14,7 @@ import { AppText } from "../../components/AppText";
 import { BeerArtwork } from "../../components/BeerArtwork";
 import { Button } from "../../components/Button";
 import { Card } from "../../components/Card";
+import { ReadFeedback, SharedState } from "../../components/SharedState";
 import { canonicalUrlFor } from "../../deepLinks/routes";
 import { analytics } from "../../analytics";
 import { useTheme } from "../../theme/ThemeProvider";
@@ -51,7 +52,8 @@ const CollectionScreen = (props: CollectionProps) => {
   const badge = badges.data?.find(({ collection: item }) => item.id === id);
   const status = collectionStatus(
     badge,
-    badges.isSuccess && !badges.isPaused && !badges.isError,
+    badges.data !== undefined &&
+      (badge !== undefined || (!badges.isError && !badges.isPaused)),
   );
   const count = collectionCounts(beers.data, tried.ids);
   const share = async () => {
@@ -105,33 +107,25 @@ const CollectionScreen = (props: CollectionProps) => {
         ]}
         showsVerticalScrollIndicator={false}
       >
-        {collection.isPending && !collection.isPaused && !collection.data ? (
-          <ActivityIndicator
-            accessibilityLabel="Loading collection"
-            color={theme.colors.highlight}
-          />
-        ) : !collection.data ? (
-          <Card
-            color="surface"
-            elevation="none"
-            radius="lg"
-            padding="xxl"
-            style={styles.state}
-          >
-            <AppText variant="title" color="title">
-              {collection.isPaused
-                ? "This collection is waiting for a connection."
-                : "This collection couldn’t be loaded."}
-            </AppText>
-            <Button
-              label="Try again"
-              accessibilityLabel="Retry loading this collection"
-              variant="highlight"
-              onPress={() => void collection.refetch()}
-            />
-          </Card>
-        ) : (
+        <ReadFeedback
+          query={collection}
+          label="collection"
+          onRetry={() => void collection.refetch()}
+          onBack={() => {
+            if (navigation.canGoBack()) navigation.goBack();
+            else navigation.navigate("HomeTab");
+          }}
+        />
+        {collection.data && (
           <>
+            {badges.data !== undefined &&
+              (badges.isError || badges.isPaused) && (
+                <ReadFeedback
+                  query={badges}
+                  label="collection progress"
+                  onRetry={() => void badges.refetch()}
+                />
+              )}
             <View style={styles.heading}>
               <AppText
                 variant="display"
@@ -234,101 +228,75 @@ const CollectionScreen = (props: CollectionProps) => {
                 )}
               </Card>
             )}
-            {beers.isPending && !beers.isPaused && !beers.data ? (
-              <ActivityIndicator
-                accessibilityLabel="Loading collection beers"
-                color={theme.colors.highlight}
-              />
-            ) : !beers.data ? (
-              <Card
-                color="surface"
-                elevation="none"
-                radius="lg"
-                padding="xxl"
-                style={styles.state}
-              >
-                <AppText variant="title" color="title">
-                  {beers.isPaused
-                    ? "The beers in this collection are waiting for a connection."
-                    : "The beers in this collection couldn’t be loaded."}
-                </AppText>
-                <Button
-                  label="Try again"
-                  accessibilityLabel="Retry loading beers in this collection"
-                  variant="highlight"
-                  onPress={() => void beers.refetch()}
+            <ReadFeedback
+              query={beers}
+              label="collection beers"
+              retryLabel="Retry loading beers in this collection"
+              onRetry={() => void beers.refetch()}
+            />
+            {beers.data &&
+              (beers.data.length === 0 ? (
+                <SharedState
+                  kind="empty"
+                  artwork="beer"
+                  title="No beers are listed here yet."
+                  detail="Explore the catalog to find your next beer."
+                  action={{
+                    label: "Discover beers",
+                    onPress: () =>
+                      navigation.navigate("DiscoverTab", {
+                        screen: "SearchBeers",
+                        pop: true,
+                      }),
+                  }}
                 />
-              </Card>
-            ) : beers.data.length === 0 ? (
-              <Card
-                color="surface"
-                elevation="none"
-                radius="lg"
-                padding="xxl"
-                style={styles.state}
-              >
-                <AppText variant="title" color="title">
-                  No beers are listed here yet.
-                </AppText>
-                <Button
-                  label="Discover beers"
-                  accessibilityLabel="Discover beers"
-                  variant="highlight"
-                  onPress={() =>
-                    navigation.navigate("DiscoverTab", {
-                      screen: "SearchBeers",
-                      pop: true,
-                    })
-                  }
-                />
-              </Card>
-            ) : (
-              <View style={styles.list}>
-                <AppText
-                  variant="title"
-                  color="title"
-                  accessibilityRole="header"
-                  style={{ fontFamily: theme.fontFamilies.display }}
-                >
-                  Beers
-                </AppText>
-                {tried.unavailable && (
-                  <Card
-                    color="surfaceMuted"
-                    elevation="none"
-                    radius="lg"
-                    padding="lg"
-                    style={styles.state}
+              ) : (
+                <View style={styles.list}>
+                  <AppText
+                    variant="title"
+                    color="title"
+                    accessibilityRole="header"
+                    style={{ fontFamily: theme.fontFamilies.display }}
                   >
-                    <AppText variant="bodySmall" color="textSecondary">
-                      Tried status is unavailable. The beer list is still
-                      available.
-                    </AppText>
-                    <Button
-                      label="Retry"
-                      accessibilityLabel="Retry loading tried status"
-                      variant="ghost"
-                      onPress={() => void tried.retry()}
+                    Beers
+                  </AppText>
+                  {tried.unavailable && (
+                    <Card
+                      color="surfaceMuted"
+                      elevation="none"
+                      radius="lg"
+                      padding="lg"
+                      style={styles.state}
+                    >
+                      <AppText variant="bodySmall" color="textSecondary">
+                        Tried status is unavailable. The beer list is still
+                        available.
+                      </AppText>
+                      <Button
+                        label="Retry"
+                        accessibilityLabel="Retry loading tried status"
+                        variant="ghost"
+                        onPress={() => void tried.retry()}
+                      />
+                    </Card>
+                  )}
+                  {beers.data.map(({ beer_id: beerId, beer }) => (
+                    <CollectionBeerRow
+                      key={beerId}
+                      beerId={beerId}
+                      name={beer?.name}
+                      subtitle={labels.get(beerId)}
+                      tried={tried.ids ? tried.ids.has(beerId) : undefined}
+                      onPress={() =>
+                        navigation.navigate("Beer", {
+                          beer_id: beerId,
+                          collection_id: id,
+                        })
+                      }
                     />
-                  </Card>
-                )}
-                {beers.data.map(({ beer_id: beerId, beer }) => (
-                  <CollectionBeerRow
-                    key={beerId}
-                    beerId={beerId}
-                    name={beer?.name}
-                    subtitle={labels.get(beerId)}
-                    tried={tried.ids ? tried.ids.has(beerId) : undefined}
-                    onPress={() =>
-                      navigation.navigate("Beer", {
-                        beer_id: beerId,
-                        collection_id: id,
-                      })
-                    }
-                  />
-                ))}
-              </View>
-            )}
+                  ))}
+                </View>
+              ))}
           </>
         )}
       </ScrollView>

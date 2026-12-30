@@ -1,11 +1,5 @@
 import React, { useRef, useState } from "react";
-import {
-  ActivityIndicator,
-  Pressable,
-  ScrollView,
-  useWindowDimensions,
-  View,
-} from "react-native";
+import { Pressable, ScrollView, useWindowDimensions, View } from "react-native";
 import { useIsFocused, useNavigation } from "@react-navigation/native";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { SafeAreaView } from "react-native-safe-area-context";
@@ -14,6 +8,7 @@ import { isApiErrorKind } from "../../api/errors";
 import type { NotificationsProps } from "../../app/navigationTypes";
 import { AppText } from "../../components/AppText";
 import { Button } from "../../components/Button";
+import { ReadFeedback, SharedState } from "../../components/SharedState";
 import { useConnectivity } from "../../monitoring/connectivity";
 import { isOffline } from "../../monitoring/connectivityState";
 import { useTheme } from "../../theme/ThemeProvider";
@@ -303,126 +298,112 @@ export default function NotificationsScreen(props: NotificationsProps) {
               ))}
             </View>
           )}
-          {requests.isPending && !offline && (
-            <Loading label="Loading follow requests…" />
-          )}
-          {requests.isError && !offline && (
-            <State
-              title="Follow requests aren’t available right now."
+          {uid && focused && (
+            <ReadFeedback
+              query={{ ...requests, isPaused: offline || requests.isPaused }}
+              label="follow requests"
               onRetry={() => void requests.refetch()}
             />
           )}
-
           <View style={{ gap: theme.spacing.md }}>
             <SectionTitle>Recent</SectionTitle>
-            {updates.isPending ? (
-              !offline && <Loading label="Loading updates…" />
-            ) : updates.isError && !updates.data ? (
-              !offline && (
-                <State
-                  title="Updates aren’t available right now."
-                  onRetry={() => void updates.refetch()}
-                />
-              )
-            ) : updates.data?.length === 0 ? (
-              <>
-                <State
-                  title="You’re all caught up."
-                  detail="Your updates will appear here."
-                />
-                <Button
-                  label="Find a beer"
-                  accessibilityLabel="Find a beer in Discover"
-                  variant="ghost"
-                  onPress={() =>
+            {uid && focused && (
+              <ReadFeedback
+                query={{ ...updates, isPaused: offline || updates.isPaused }}
+                label="updates"
+                onRetry={() => void updates.refetch()}
+              />
+            )}
+            {updates.data !== undefined && updates.data.length === 0 && (
+              <SharedState
+                kind="empty"
+                artwork="plane"
+                title="You’re all caught up."
+                detail="Your updates will appear here."
+                action={{
+                  label: "Find a beer",
+                  accessibilityLabel: "Find a beer in Discover",
+                  onPress: () =>
                     navigation.navigate("DiscoverTab", {
                       screen: "SearchBeers",
                       pop: true,
-                    })
-                  }
-                />
-              </>
-            ) : (
-              <>
-                {updates.isError && (
-                  <State
-                    title="Updates couldn’t be refreshed."
-                    onRetry={() => void updates.refetch()}
-                  />
-                )}
-                {updates.data?.map((item) => {
-                  const time = relativeUpdateTime(
-                    item.updated_at ?? item.created_at,
-                  );
-                  const content = (
-                    <>
-                      <HomeArtwork
-                        name={notificationArtwork(item.type)}
-                        size={38}
-                      />
-                      <View style={{ flex: 1, gap: theme.spacing.xs }}>
-                        <AppText color="textPrimary">{item.message}</AppText>
-                        {time && (
-                          <AppText variant="bodySmall" color="textSecondary">
-                            {time}
-                          </AppText>
-                        )}
-                      </View>
-                      {!item.viewed && (
-                        <View
-                          accessibilityElementsHidden
-                          importantForAccessibility="no"
-                          style={{
-                            width: 10,
-                            height: 10,
-                            borderRadius: theme.radii.xxl,
-                            backgroundColor: theme.colors.accentEarnedLine,
-                          }}
-                        />
-                      )}
-                    </>
-                  );
-                  const rowStyle = {
-                    flexDirection: "row" as const,
-                    alignItems: "center" as const,
-                    gap: theme.spacing.md,
-                    padding: theme.spacing.lg,
-                    borderRadius: theme.radii.lg,
-                    backgroundColor: item.viewed
-                      ? theme.colors.background
-                      : theme.colors.surface,
-                    borderWidth: item.viewed ? 0 : theme.borderWidths.thin,
-                    borderColor: item.viewed
-                      ? theme.colors.divider
-                      : theme.colors.borderMuted,
-                  };
-                  const label = `${item.message}${item.viewed ? "" : ", unread"}${time ? `, ${time}` : ""}`;
-                  return isNavigable(item.type) ? (
-                    <Pressable
-                      key={item.id}
-                      accessibilityRole="button"
-                      accessibilityLabel={label}
-                      onPress={() => openNotification(item.type)}
-                      style={({ pressed }) => [
-                        rowStyle,
-                        { opacity: pressed ? 0.75 : 1 },
-                      ]}
-                    >
-                      {content}
-                    </Pressable>
-                  ) : (
-                    <View
-                      key={item.id}
-                      accessible
-                      accessibilityLabel={label}
-                      style={rowStyle}
-                    >
-                      {content}
-                    </View>
-                  );
-                })}
-              </>
+                    }),
+                }}
+              />
             )}
+            <>
+              {updates.data?.map((item) => {
+                const time = relativeUpdateTime(
+                  item.updated_at ?? item.created_at,
+                );
+                const content = (
+                  <>
+                    <HomeArtwork
+                      name={notificationArtwork(item.type)}
+                      size={38}
+                    />
+                    <View style={{ flex: 1, gap: theme.spacing.xs }}>
+                      <AppText color="textPrimary">{item.message}</AppText>
+                      {time && (
+                        <AppText variant="bodySmall" color="textSecondary">
+                          {time}
+                        </AppText>
+                      )}
+                    </View>
+                    {!item.viewed && (
+                      <View
+                        accessibilityElementsHidden
+                        importantForAccessibility="no"
+                        style={{
+                          width: 10,
+                          height: 10,
+                          borderRadius: theme.radii.xxl,
+                          backgroundColor: theme.colors.accentEarnedLine,
+                        }}
+                      />
+                    )}
+                  </>
+                );
+                const rowStyle = {
+                  flexDirection: "row" as const,
+                  alignItems: "center" as const,
+                  gap: theme.spacing.md,
+                  padding: theme.spacing.lg,
+                  borderRadius: theme.radii.lg,
+                  backgroundColor: item.viewed
+                    ? theme.colors.background
+                    : theme.colors.surface,
+                  borderWidth: item.viewed ? 0 : theme.borderWidths.thin,
+                  borderColor: item.viewed
+                    ? theme.colors.divider
+                    : theme.colors.borderMuted,
+                };
+                const label = `${item.message}${item.viewed ? "" : ", unread"}${time ? `, ${time}` : ""}`;
+                return isNavigable(item.type) ? (
+                  <Pressable
+                    key={item.id}
+                    accessibilityRole="button"
+                    accessibilityLabel={label}
+                    onPress={() => openNotification(item.type)}
+                    style={({ pressed }) => [
+                      rowStyle,
+                      { opacity: pressed ? 0.75 : 1 },
+                    ]}
+                  >
+                    {content}
+                  </Pressable>
+                ) : (
+                  <View
+                    key={item.id}
+                    accessible
+                    accessibilityLabel={label}
+                    style={rowStyle}
+                  >
+                    {content}
+                  </View>
+                );
+              })}
+            </>
           </View>
         </View>
       </ScrollView>
@@ -445,58 +426,5 @@ function SectionTitle({ children }: { children: React.ReactNode }) {
     >
       {children}
     </AppText>
-  );
-}
-
-function Loading({ label }: { label: string }) {
-  const theme = useTheme();
-  return (
-    <View
-      accessibilityLiveRegion="polite"
-      style={{
-        alignItems: "center",
-        padding: theme.spacing.lg,
-        gap: theme.spacing.sm,
-      }}
-    >
-      <ActivityIndicator color={theme.colors.accentEarnedLine} />
-      <AppText color="textSecondary">{label}</AppText>
-    </View>
-  );
-}
-
-function State({
-  title,
-  detail,
-  onRetry,
-}: {
-  title: string;
-  detail?: string;
-  onRetry?: () => void;
-}) {
-  const theme = useTheme();
-  return (
-    <View
-      accessibilityLiveRegion="polite"
-      style={{
-        backgroundColor: theme.colors.surface,
-        borderRadius: theme.radii.lg,
-        padding: theme.spacing.lg,
-        gap: theme.spacing.sm,
-      }}
-    >
-      <AppText weight="semibold" color="title">
-        {title}
-      </AppText>
-      {detail && <AppText color="textSecondary">{detail}</AppText>}
-      {onRetry && (
-        <Button
-          label="Try again"
-          accessibilityLabel={`Retry: ${title}`}
-          variant="ghost"
-          onPress={onRetry}
-        />
-      )}
-    </View>
   );
 }

@@ -1,15 +1,9 @@
 import React from "react";
-import {
-  ActivityIndicator,
-  Pressable,
-  ScrollView,
-  StyleSheet,
-  View,
-} from "react-native";
+import { Pressable, ScrollView, StyleSheet, View } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { AppText } from "../../components/AppText";
-import { Button } from "../../components/Button";
 import { Card } from "../../components/Card";
+import { ReadFeedback } from "../../components/SharedState";
 import { EarnedBadgeStamp } from "../../components/EarnedBadgeStamp";
 import { useTheme } from "../../theme/ThemeProvider";
 import { useCollections } from "../collections/hooks";
@@ -55,47 +49,21 @@ export function HomePassportHighlights({
   const progress = next ? Math.min(99, Math.round(next.progress * 100)) : 0;
   const progressLabel =
     progress > 0 ? progress + "% complete" : "Less than 1% complete";
-  const collectionPending = collections.isPending || badges.isPending;
-  const collectionError = collections.isError || badges.isError;
-  const paused =
-    (collections.isPending && collections.fetchStatus === "paused") ||
-    (badges.isPending && badges.fetchStatus === "paused");
+  const ready = collections.data !== undefined && badges.data !== undefined;
 
   return (
     <View style={styles.highlights}>
-      {collectionError ? (
-        <Card color="surface" elevation="none" radius="xl" padding="lg">
-          <AppText color="textSecondary">
-            Collection progress couldn’t load.
-          </AppText>
-          <Button
-            label="Retry collection progress"
-            accessibilityLabel="Retry collection progress"
-            variant="ghost"
-            onPress={() => {
-              if (collections.isError) void collections.refetch();
-              if (badges.isError) void badges.refetch();
-            }}
-          />
-          <Button
-            label="Explore collections"
-            accessibilityLabel="Explore collections"
-            variant="ghost"
-            onPress={exploreCollections}
-          />
-        </Card>
-      ) : paused ? (
-        <Card color="surface" elevation="none" radius="xl" padding="lg">
-          <AppText color="textSecondary">
-            Collection progress is available when you reconnect.
-          </AppText>
-        </Card>
-      ) : collectionPending ? (
-        <ActivityIndicator
-          accessibilityLabel="Loading collection progress"
-          color={colors.title}
-        />
-      ) : (
+      <ReadFeedback
+        query={collections}
+        label="collections"
+        onRetry={() => void collections.refetch()}
+      />
+      <ReadFeedback
+        query={badges}
+        label="collection progress"
+        onRetry={() => void badges.refetch()}
+      />
+      {ready && (
         <Pressable
           accessibilityRole="button"
           accessibilityLabel={
@@ -183,23 +151,7 @@ export function HomePassportHighlights({
         >
           My stamps
         </AppText>
-        {badges.isError ? (
-          <Button
-            label="Retry loading stamps"
-            accessibilityLabel="Retry loading stamps"
-            variant="ghost"
-            onPress={() => void badges.refetch()}
-          />
-        ) : badges.isPending && badges.fetchStatus === "paused" ? (
-          <AppText color="textSecondary">
-            Reconnect to load your stamps.
-          </AppText>
-        ) : badges.isPending ? (
-          <ActivityIndicator
-            accessibilityLabel="Loading your stamps"
-            color={colors.title}
-          />
-        ) : earned.length === 0 ? (
+        {badges.data === undefined ? null : earned.length === 0 ? (
           <Pressable
             accessibilityRole="button"
             accessibilityLabel="See your earned badges"

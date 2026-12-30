@@ -1,10 +1,10 @@
 import React from "react";
-import { ActivityIndicator, ScrollView, StyleSheet, View } from "react-native";
+import { ScrollView, StyleSheet, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useNavigation } from "@react-navigation/native";
 import { YourBadgesProps } from "../../app/navigationTypes";
 import { AppText } from "../../components/AppText";
-import { Button } from "../../components/Button";
+import { ReadFeedback, SharedState } from "../../components/SharedState";
 import { EarnedBadgeStamp } from "../../components/EarnedBadgeStamp";
 import { useTheme } from "../../theme/ThemeProvider";
 import { useYourBadges } from "./useYourBadges";
@@ -13,9 +13,10 @@ const YourBadgesScreen = (props: YourBadgesProps) => {
   const navigation = useNavigation<(typeof props)["navigation"]>();
   const theme = useTheme();
   const badgesQuery = useYourBadges();
-  const userBadges = badgesQuery.isSuccess
-    ? badgesQuery.data.filter((badge) => badge.earned)
-    : undefined;
+  const userBadges =
+    badgesQuery.data !== undefined
+      ? badgesQuery.data.filter((badge) => badge.earned)
+      : undefined;
 
   return (
     <SafeAreaView
@@ -33,27 +34,12 @@ const YourBadgesScreen = (props: YourBadgesProps) => {
         >
           My Badges
         </AppText>
-        {badgesQuery.isPending && !badgesQuery.isPaused && (
-          <ActivityIndicator
-            size="large"
-            color={theme.colors.highlight}
-            accessibilityLabel="Loading badges"
-          />
-        )}
-        {(badgesQuery.isError ||
-          (badgesQuery.isPaused && !badgesQuery.data)) && (
-          <View style={styles.message}>
-            <AppText variant="body" color="textSecondary" align="center">
-              Your badges could not be loaded. Check your connection and retry.
-            </AppText>
-            <Button
-              label="Retry"
-              accessibilityLabel="Retry loading badges"
-              variant="highlight"
-              onPress={() => void badgesQuery.refetch()}
-            />
-          </View>
-        )}
+        <ReadFeedback
+          query={badgesQuery}
+          label="badges"
+          onRetry={() => void badgesQuery.refetch()}
+          onBack={() => navigation.goBack()}
+        />
         {!!userBadges?.length && (
           <View style={styles.stamps}>
             {userBadges.map((badge) => (
@@ -69,12 +55,12 @@ const YourBadgesScreen = (props: YourBadgesProps) => {
             ))}
           </View>
         )}
-        {badgesQuery.isSuccess && userBadges?.length === 0 && (
-          <View style={styles.message}>
-            <AppText variant="body" color="textSecondary" align="center">
-              You have no badges yet!
-            </AppText>
-          </View>
+        {userBadges?.length === 0 && (
+          <SharedState
+            kind="empty"
+            title="Your first stamp awaits"
+            detail="Complete a collection to earn your first badge."
+          />
         )}
       </ScrollView>
     </SafeAreaView>
