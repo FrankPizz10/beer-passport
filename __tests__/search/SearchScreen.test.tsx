@@ -350,7 +350,7 @@ describe("Discover", () => {
     await userEvent
       .setup()
       .press(screen.getByRole("button", { name: "Pale Ale" }));
-    expect(screen.getByText("Finding your match…")).toBeTruthy();
+    expect(screen.getByLabelText("Loading beer search")).toBeTruthy();
 
     mockSearch.isPending = false;
     mockSearch.isError = true;
@@ -359,10 +359,43 @@ describe("Discover", () => {
     expect(mockRetry).toHaveBeenCalledTimes(1);
 
     mockSearch.isError = false;
+    mockSearch.data = { pages: [] };
     await screen.rerender(screenContent());
     await waitFor(() =>
       expect(screen.getByText("No matches yet")).toBeTruthy(),
     );
+  });
+
+  it("keeps loaded results and the source search when a refresh fails", async () => {
+    mockSearch.data = {
+      pages: [
+        {
+          results: [beers[1]],
+          pagination: {
+            page: 1,
+            page_size: 1,
+            total_pages: 1,
+            total_results: 1,
+          },
+        },
+      ],
+    };
+    const screen = await render(screenContent());
+    await fireEvent.changeText(
+      screen.getByLabelText("Search beers, breweries, and styles"),
+      "Harbor",
+    );
+    await screen.findByText("Search results");
+    mockSearch.isError = true;
+    await screen.rerender(screenContent());
+    expect(screen.getByText("Couldn’t refresh")).toBeTruthy();
+    await fireEvent.press(screen.getByLabelText("Retry refresh"));
+    expect(mockRetry).toHaveBeenCalledTimes(1);
+    await fireEvent.press(screen.getByLabelText("View Second Ale"));
+    expect(mockNavigate).toHaveBeenLastCalledWith("Beer", { beer_id: 2 });
+    expect(
+      screen.getByLabelText("Search beers, breweries, and styles").props.value,
+    ).toBe("Harbor");
   });
 
   it("surfaces paused offline browse and search requests with retry actions", async () => {
@@ -371,11 +404,7 @@ describe("Discover", () => {
     mockBrowse.isPaused = true;
     const screen = await render(screenContent());
 
-    expect(
-      screen.getByText(
-        "The catalog is waiting for a connection. Reconnect and try again.",
-      ),
-    ).toBeTruthy();
+    expect(screen.getByText("You’re offline")).toBeTruthy();
     await userEvent
       .setup()
       .press(screen.getByLabelText("Retry loading the catalog"));
@@ -390,7 +419,7 @@ describe("Discover", () => {
     await userEvent
       .setup()
       .press(screen.getByRole("button", { name: "Pale Ale" }));
-    expect(screen.getByText("Search is waiting for a connection")).toBeTruthy();
+    expect(screen.getByText("You’re offline")).toBeTruthy();
     await userEvent.setup().press(screen.getByLabelText("Retry beer search"));
     expect(mockRetry).toHaveBeenCalledTimes(2);
   });

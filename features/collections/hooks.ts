@@ -51,13 +51,11 @@ export function useCollectionBeers(id: number) {
 
   return {
     data:
-      memberships.isSuccess &&
-      catalog.isSuccess &&
-      !memberships.isPaused &&
-      !catalog.isPaused
+      memberships.data !== undefined && catalog.data !== undefined
         ? data
         : undefined,
     isPending: memberships.isPending || catalog.isPending,
+    isFetching: memberships.isFetching || catalog.isFetching,
     isError: memberships.isError || catalog.isError,
     isPaused: memberships.isPaused || catalog.isPaused,
     refetch: () => Promise.all([memberships.refetch(), catalog.refetch()]),

@@ -132,6 +132,7 @@ it("does not mark collections not started when badge reads fail", async () => {
     { id: 2, name: "Coast", description: "Coastal ales." },
   ];
   mockBadges.isError = true;
+  mockBadges.data = undefined as never;
 
   await render(<AllCollectionsScreen {...props} />);
 
@@ -182,9 +183,7 @@ it("shows retry controls when catalog or progress requests are paused offline", 
   mockCollections.data = undefined as never;
   const view = await render(<AllCollectionsScreen {...props} />);
 
-  expect(
-    screen.getByText("Collections are waiting for a connection."),
-  ).toBeTruthy();
+  expect(screen.getByText("You’re offline")).toBeTruthy();
   await fireEvent.press(screen.getByLabelText("Retry loading collections"));
   expect(mockCollections.refetch).toHaveBeenCalledTimes(1);
 
@@ -250,7 +249,7 @@ it("groups confirmed progress and hides only known empty collections", async () 
   expect(mockNavigate).toHaveBeenCalledWith("Collection", { collection_id: 3 });
 });
 
-it("does not show an earned stamp or a zero progress bar after a failed read", async () => {
+it("keeps a previously confirmed earned stamp after a failed refresh", async () => {
   mockCollections.data = [{ id: 1, name: "Harbor", description: "" }];
   mockBadges.data = [
     {
@@ -263,13 +262,14 @@ it("does not show an earned stamp or a zero progress bar after a failed read", a
   mockBadges.isError = true;
   await render(<AllCollectionsScreen {...props} />);
   expect(
-    screen.getByLabelText("Open Harbor collection, Progress unavailable"),
+    screen.getByLabelText("Open Harbor collection, Stamp earned"),
   ).toBeTruthy();
   expect(
-    screen.queryByTestId("collection-artwork-stamp", {
+    screen.getByTestId("collection-artwork-stamp", {
       includeHiddenElements: true,
     }),
-  ).toBeNull();
+  ).toBeTruthy();
+  expect(screen.getByText("Couldn’t refresh")).toBeTruthy();
   expect(screen.queryByRole("progressbar")).toBeNull();
 });
 

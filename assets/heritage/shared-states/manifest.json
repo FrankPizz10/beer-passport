@@ -1,0 +1,61 @@
+{
+  "sourceManifest": "https://drive.google.com/file/d/1SjNwyYFKf8-zx52R4bRWV2-9MVwFNtFn/view",
+  "provenance": "Frank approved Flat Duotone package, December 29 2026; owner confirmed artwork rights",
+  "derivative": "sips -z 192 192",
+  "reuse": [
+    "UI-01",
+    "UI-02",
+    "AV-10",
+    "BD-05"
+  ],
+  "assets": [
+    {
+      "id": "SS-01",
+      "variant": "day",
+      "source": "shared-states/masters/SS-01-warning-1024.png",
+      "sourceSha256": "a8e17be3f5c5048f180b254280c3400b75159ee79ae9bc837916b0e19f97727f",
+      "file": "ss01-day.png",
+      "sha256": "7809f235ca19a566e9491f003711aee153b9ccebaba59d70d4dd54fbbf1373c2"
+    },
+    {
+      "id": "SS-01",
+      "variant": "night",
+      "source": "shared-states/masters/SS-01-warning-night-1024.png",
+      "sourceSha256": "2de42ffbfb31b355d3164577136cc758404f58c92511bee501cf7fa743fa4eb4",
+      "file": "ss01-night.png",
+      "sha256": "2cbd40ce134a01c03d96d47ec432fd9cb7b6db4dd141aae0995c65d21c590475"
+    },
+    {
+      "id": "SS-02",
+      "variant": "day",
+      "source": "shared-states/masters/SS-02-retry-1024.png",
+      "sourceSha256": "edbf6eec6a6b0bf7e0d08a07b56fb3c3bc808b9f1691d080124130eb4ae40b48",
+      "file": "ss02-day.png",
+      "sha256": "3bbda734b4cf679fa3c309f44356307d5ac33724b07efdc883ac9ba0f7e0a4a5"
+    },
+    {
+      "id": "SS-02",
+      "variant": "night",
+      "source": "shared-states/masters/SS-02-retry-night-1024.png",
+      "sourceSha256": "602ffe25161f63d53ac56ca552632c66a7e0703b7160fac97cb6202b2bc9d84c",
+      "file": "ss02-night.png",
+      "sha256": "0aab4b3c2876b5378dfbe9342ba1c1a849b1c3186c15965df78d3fa84215bc04"
+    },
+    {
+      "id": "SS-03",
+      "variant": "day",
+      "source": "shared-states/masters/SS-03-offline-1024.png",
+      "sourceSha256": "f590c65c2895ad7d7038715ee19174551aef4918fca110883529e7946ac52d71",
+      "file": "ss03-day.png",
+      "sha256": "6bcb344d7e958195109a06ada0c6546c02fb9d7cb86c532babd358a8a370e26a"
+    },
+    {
+      "id": "SS-03",
+      "variant": "night",
+      "source": "shared-states/masters/SS-03-offline-night-1024.png",
+      "sourceSha256": "3766fe1e312b043cc89f92a459775ba570095c381411ad8416317c57ea7c12f3",
+      "file": "ss03-night.png",
+      "sha256": "6927627466d71b0527c9181fb2562eb73adfe35124c5a47e309d185a310bed43"
+    }
+  ]
+}

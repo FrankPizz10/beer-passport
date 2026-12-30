@@ -13,6 +13,7 @@ import type { AllCollectionsProps } from "../../app/navigationTypes";
 import { AppText } from "../../components/AppText";
 import { Button } from "../../components/Button";
 import { Card } from "../../components/Card";
+import { ReadFeedback, SharedState } from "../../components/SharedState";
 import { useTheme } from "../../theme/ThemeProvider";
 import { BeerDetailArtwork } from "../catalog/BeerDetailArtwork";
 import { DiscoverArtwork } from "../search/DiscoverArtwork";
@@ -57,7 +58,6 @@ const AllCollectionsScreen = (props: AllCollectionsProps) => {
   const badgeById = new Map(
     (badges.data ?? []).map((badge) => [badge.collection.id, badge]),
   );
-  const readConfirmed = badges.isSuccess && !badges.isPaused && !badges.isError;
   const rows = (collections.data ?? [])
     .filter(({ id }) => {
       const membership = memberships.states.get(id);
@@ -67,7 +67,12 @@ const AllCollectionsScreen = (props: AllCollectionsProps) => {
       const membership = memberships.states.get(collection.id);
       return {
         collection,
-        status: collectionStatus(badgeById.get(collection.id), readConfirmed),
+        status: collectionStatus(
+          badgeById.get(collection.id),
+          badges.data !== undefined &&
+            (badgeById.has(collection.id) ||
+              (!badges.isError && !badges.isPaused)),
+        ),
         count: collectionCounts(
           membership?.kind === "ready" ? membership.data : undefined,
           tried.ids,
@@ -112,143 +117,96 @@ const AllCollectionsScreen = (props: AllCollectionsProps) => {
         ]}
         showsVerticalScrollIndicator={false}
       >
-        {collections.isPending && !collections.isPaused && !collections.data ? (
-          <ActivityIndicator
-            accessibilityLabel="Loading collections"
-            color={theme.colors.highlight}
-          />
-        ) : !collections.data ? (
-          <Card
-            color="surface"
-            elevation="none"
-            radius="lg"
-            padding="xxl"
-            style={styles.stateCard}
-          >
-            <AppText variant="title" color="title">
-              {collections.isPaused
-                ? "Collections are waiting for a connection."
-                : "Collections aren’t available right now."}
-            </AppText>
-            <Button
-              label="Try again"
-              accessibilityLabel="Retry loading collections"
-              variant="highlight"
-              onPress={() => void collections.refetch()}
+        <ReadFeedback
+          query={collections}
+          label="collections"
+          onRetry={() => void collections.refetch()}
+        />
+        {collections.data !== undefined &&
+          (rows.length === 0 ? (
+            <SharedState
+              kind="empty"
+              title="No collections are available yet."
+              detail="Explore beers while you wait for new collections."
+              action={{
+                label: "Discover beers",
+                onPress: () =>
+                  navigation.navigate("DiscoverTab", {
+                    screen: "SearchBeers",
+                    pop: true,
+                  }),
+              }}
             />
-          </Card>
-        ) : rows.length === 0 ? (
-          <Card
-            color="surface"
-            elevation="none"
-            radius="lg"
-            padding="xxl"
-            style={styles.stateCard}
-          >
-            <AppText variant="title" color="title">
-              No collections are available yet.
-            </AppText>
-            <Button
-              label="Discover beers"
-              accessibilityLabel="Discover beers"
-              variant="highlight"
-              onPress={() =>
-                navigation.navigate("DiscoverTab", {
-                  screen: "SearchBeers",
-                  pop: true,
-                })
-              }
-            />
-          </Card>
-        ) : (
-          <>
-            {[...memberships.states.values()].some(
-              (state) => state.kind === "loading",
-            ) && (
-              <ActivityIndicator
-                accessibilityLabel="Loading collection membership"
-                color={theme.colors.highlight}
-              />
-            )}
-            {[...memberships.states.values()].some(
-              (state) => state.kind === "unavailable",
-            ) && (
-              <Card
-                color="surfaceMuted"
-                elevation="none"
-                radius="lg"
-                padding="lg"
-                style={styles.stateCard}
-              >
-                <AppText variant="bodySmall" color="textSecondary">
-                  Some collection contents couldn’t be checked. Those
-                  collections remain listed.
-                </AppText>
-                <Button
-                  label="Retry contents"
-                  accessibilityLabel="Retry loading collection membership"
-                  variant="ghost"
-                  onPress={() => void memberships.retry()}
+          ) : (
+            <>
+              {[...memberships.states.values()].some(
+                (state) => state.kind === "loading",
+              ) && (
+                <ActivityIndicator
+                  accessibilityLabel="Loading collection membership"
+                  color={theme.colors.highlight}
                 />
-              </Card>
-            )}
-            {!readConfirmed && (
-              <Card
-                color="surfaceMuted"
-                elevation="none"
-                radius="lg"
-                padding="lg"
-                style={styles.stateCard}
-              >
-                <AppText variant="bodySmall" color="textSecondary">
-                  {badges.isPending && !badges.isPaused
-                    ? "Checking your progress…"
-                    : badges.isPaused
-                      ? "Progress is waiting for a connection."
-                      : "Progress is temporarily unavailable."}
-                </AppText>
-                {(!badges.isPending || badges.isPaused) && (
-                  <Button
-                    label="Retry progress"
-                    accessibilityLabel="Retry loading collection progress"
-                    variant="ghost"
-                    onPress={() => void badges.refetch()}
-                  />
-                )}
-              </Card>
-            )}
-            {sections.map(([kind, title]) => {
-              const group = rows.filter(({ status }) => status.kind === kind);
-              if (!group.length) return null;
-              return (
-                <View key={kind} style={styles.section}>
-                  <AppText
-                    variant="title"
-                    color="title"
-                    accessibilityRole="header"
-                    style={{ fontFamily: theme.fontFamilies.display }}
-                  >
-                    {title}
+              )}
+              {[...memberships.states.values()].some(
+                (state) => state.kind === "unavailable",
+              ) && (
+                <Card
+                  color="surfaceMuted"
+                  elevation="none"
+                  radius="lg"
+                  padding="lg"
+                  style={styles.stateCard}
+                >
+                  <AppText variant="bodySmall" color="textSecondary">
+                    Some collection contents couldn’t be checked. Those
+                    collections remain listed.
                   </AppText>
-                  {group.map(({ collection, status, count }) => (
-                    <CollectionRow
-                      key={collection.id}
-                      name={collection.name}
-                      description={collection.description}
-                      status={status}
-                      count={count}
-                      onPress={() =>
-                        navigation.navigate("Collection", {
-                          collection_id: collection.id,
-                        })
-                      }
-                    />
-                  ))}
-                </View>
-              );
-            })}
-          </>
-        )}
+                  <Button
+                    label="Retry contents"
+                    accessibilityLabel="Retry loading collection membership"
+                    variant="ghost"
+                    onPress={() => void memberships.retry()}
+                  />
+                </Card>
+              )}
+              <ReadFeedback
+                query={badges}
+                label="collection progress"
+                retryLabel="Retry loading collection progress"
+                onRetry={() => void badges.refetch()}
+              />
+              {sections.map(([kind, title]) => {
+                const group = rows.filter(({ status }) => status.kind === kind);
+                if (!group.length) return null;
+                return (
+                  <View key={kind} style={styles.section}>
+                    <AppText
+                      variant="title"
+                      color="title"
+                      accessibilityRole="header"
+                      style={{ fontFamily: theme.fontFamilies.display }}
+                    >
+                      {title}
+                    </AppText>
+                    {group.map(({ collection, status, count }) => (
+                      <CollectionRow
+                        key={collection.id}
+                        name={collection.name}
+                        description={collection.description}
+                        status={status}
+                        count={count}
+                        onPress={() =>
+                          navigation.navigate("Collection", {
+                            collection_id: collection.id,
+                          })
+                        }
+                      />
+                    ))}
+                  </View>
+                );
+              })}
+            </>
+          ))}
       </ScrollView>
     </SafeAreaView>
   );

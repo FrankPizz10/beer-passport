@@ -1,6 +1,5 @@
 import React, { useCallback, useEffect, useState } from "react";
 import {
-  ActivityIndicator,
   Modal,
   StatusBar,
   Pressable,
@@ -25,6 +24,7 @@ import { config } from "../../Constants/env";
 import { AppText } from "../../components/AppText";
 import { Button } from "../../components/Button";
 import { Card } from "../../components/Card";
+import { ReadFeedback, useReducedMotion } from "../../components/SharedState";
 import { useAuthUid } from "../../api/auth";
 import { useTheme } from "../../theme/ThemeProvider";
 import { useUnreadNotifications } from "../social/notificationHooks";
@@ -58,6 +58,7 @@ const HomeScreen = (props: HomeProps) => {
   const { data: unread } = useUnreadNotifications();
   const unreadCount = unread?.unViewedCount ?? 0;
   const theme = useTheme();
+  const reducedMotion = useReducedMotion();
   const { width, fontScale } = useWindowDimensions();
   const stacked = fontScale > 1.4 || width < 340;
   const displayStyle = {
@@ -339,9 +340,7 @@ const HomeScreen = (props: HomeProps) => {
                     >
                       <HomeArtwork name={name} size={48} />
                       <AppText variant="title" color="title" align="center">
-                        {summary.isPending || summary.isError
-                          ? "—"
-                          : String(count)}
+                        {summary.data === undefined ? "—" : String(count)}
                       </AppText>
                       <AppText
                         variant="bodySmall"
@@ -354,30 +353,11 @@ const HomeScreen = (props: HomeProps) => {
                   </React.Fragment>
                 ))}
               </View>
-              {summary.isPending && summary.fetchStatus !== "paused" && (
-                <ActivityIndicator
-                  accessibilityLabel="Loading your passport totals"
-                  color={theme.colors.title}
-                  size="small"
-                />
-              )}
-              {summary.isPending && summary.fetchStatus === "paused" && (
-                <AppText color="textSecondary">
-                  Reconnect to load your passport totals.
-                </AppText>
-              )}
-              {summary.isError && (
-                <Pressable
-                  accessibilityRole="button"
-                  accessibilityLabel="Retry loading passport totals"
-                  onPress={() => void summary.refetch()}
-                  style={styles.retryRow}
-                >
-                  <AppText variant="bodySmall" color="danger">
-                    Your totals could not load. Tap to try again.
-                  </AppText>
-                </Pressable>
-              )}
+              <ReadFeedback
+                query={summary}
+                label="passport totals"
+                onRetry={() => void summary.refetch()}
+              />
             </Card>
           </View>
 
@@ -437,7 +417,7 @@ const HomeScreen = (props: HomeProps) => {
       </ScrollView>
 
       <Modal
-        animationType="fade"
+        animationType={reducedMotion ? "none" : "fade"}
         transparent
         visible={needsEmailVerification}
         onRequestClose={() => setVerificationDismissed(true)}

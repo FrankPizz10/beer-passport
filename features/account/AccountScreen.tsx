@@ -8,6 +8,7 @@ import { providerSignInFlow } from "../../auth/providersClient";
 import { AppText } from "../../components/AppText";
 import { Button } from "../../components/Button";
 import { Card } from "../../components/Card";
+import { ConfirmationDialog } from "../../components/ConfirmationDialog";
 import { ScreenLayout } from "../../components/ScreenLayout";
 import { useTheme } from "../../theme/ThemeProvider";
 import { SocialBackButton } from "../social/SocialBackButton";
@@ -116,6 +117,7 @@ export default function AccountScreen(_props: AccountProps) {
   };
   async function signOut() {
     if (busy) return;
+    setNotice("");
     setBusy(true);
     try {
       await providerSignInFlow.signOut();
@@ -317,30 +319,16 @@ export default function AccountScreen(_props: AccountProps) {
               label="Sign out"
               accessibilityLabel="Sign out of account"
               variant="ghost"
-              onPress={() => setPanel("logout")}
+              onPress={() => {
+                setNotice("");
+                setPanel("logout");
+              }}
             />
           }
         />
-        {panel === "logout" && (
-          <View style={{ gap: theme.spacing.sm }}>
-            <AppText>Sign out of this account?</AppText>
-            <Button
-              label="Confirm sign out"
-              accessibilityLabel="Confirm sign out"
-              variant="highlight"
-              loading={busy}
-              onPress={() => void signOut()}
-            />
-            <Button
-              label="Cancel"
-              accessibilityLabel="Cancel sign out"
-              variant="ghost"
-              disabled={busy}
-              onPress={() => setPanel(null)}
-            />
-          </View>
-        )}
-        {notice ? <AppText color="danger">{notice}</AppText> : null}
+        {notice && panel !== "logout" ? (
+          <AppText color="danger">{notice}</AppText>
+        ) : null}
       </Card>
       <AppText
         variant="title"
@@ -370,28 +358,41 @@ export default function AccountScreen(_props: AccountProps) {
           }
         />
         {panel === "delete" && (
-          <View style={{ gap: theme.spacing.sm }}>
-            <AppText color="danger" weight="bold">
-              Delete your account?
-            </AppText>
-            <AppText color="textSecondary">
-              This is permanent. You may be asked to verify your identity.
-            </AppText>
+          <ConfirmationDialog
+            visible
+            title="Delete your account?"
+            detail="This is permanent. You may be asked to verify your identity."
+            artwork={<AccountArtwork name="delete" size={56} />}
+            destructive
+            busy={deletionActive}
+            cancelLabel="Cancel account deletion"
+            onCancel={() => setPanel(null)}
+          >
             <DeleteAccountButton
               navigation={navigation}
               onActiveChange={handleDeletionActive}
             />
-            {!deletionActive && (
-              <Button
-                label="Cancel"
-                accessibilityLabel="Cancel account deletion"
-                variant="ghost"
-                onPress={() => setPanel(null)}
-              />
-            )}
-          </View>
+          </ConfirmationDialog>
         )}
       </Card>
+      {panel === "logout" && (
+        <ConfirmationDialog
+          visible
+          title="Sign out of this account?"
+          detail="You can sign in again on this device."
+          artwork={<AccountArtwork name="logout" size={56} />}
+          busy={busy}
+          confirmLabel="Confirm sign out"
+          cancelLabel="Cancel sign out"
+          onCancel={() => {
+            setNotice("");
+            setPanel(null);
+          }}
+          onConfirm={() => void signOut()}
+        >
+          {notice ? <AppText color="danger">{notice}</AppText> : null}
+        </ConfirmationDialog>
+      )}
       {dialog && (
         <AccountUpdateDialog
           key={dialog}

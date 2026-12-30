@@ -141,12 +141,8 @@ it("keeps requests independent and handles pending, failure and confirmed resolu
 it("shows retry and empty states independently", async () => {
   mockUpdates.mockRejectedValueOnce(new Error("unavailable"));
   const screen = await mount();
-  expect(
-    await screen.findByText("Updates aren’t available right now."),
-  ).toBeTruthy();
-  await fireEvent.press(
-    screen.getByLabelText("Retry: Updates aren’t available right now."),
-  );
+  expect(await screen.findByText("Couldn’t load updates")).toBeTruthy();
+  await fireEvent.press(screen.getByLabelText("Retry loading updates"));
   expect(await screen.findByText("You’re all caught up.")).toBeTruthy();
   expect(screen.queryByText("Follow requests")).toBeNull();
 });

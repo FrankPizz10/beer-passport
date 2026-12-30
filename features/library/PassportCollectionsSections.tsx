@@ -1,15 +1,8 @@
 import React from "react";
-import {
-  ActivityIndicator,
-  Image,
-  Pressable,
-  StyleSheet,
-  View,
-} from "react-native";
+import { Image, Pressable, StyleSheet, View } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { AppText } from "../../components/AppText";
-import { Button } from "../../components/Button";
-import { Card } from "../../components/Card";
+import { ReadFeedback, SharedState } from "../../components/SharedState";
 import { useTheme } from "../../theme/ThemeProvider";
 import { useCollections } from "../collections/hooks";
 import { useYourBadges } from "./useYourBadges";
@@ -53,54 +46,41 @@ export function PassportCollectionsSections({
         >
           Collections
         </AppText>
-        {collections.data === undefined &&
-        collections.isPending &&
-        collections.isFetching ? (
-          <Loading label="Loading your collections…" />
-        ) : collections.isError || collections.data === undefined ? (
-          <RetryCard
-            message={
-              collections.isPaused
-                ? "Your collections are waiting for a connection. Check your connection and retry."
-                : "Collections couldn’t be loaded, so your collection list is unavailable."
-            }
-            label="Retry loading Passport collections"
-            onRetry={() => void collections.refetch()}
-          />
-        ) : badges.data === undefined &&
-          badges.isPending &&
-          badges.isFetching ? (
-          <Loading label="Loading collection progress…" />
-        ) : badges.isError || badges.data === undefined ? (
-          <RetryCard
-            message={
-              badges.isPaused
-                ? "Collection progress is waiting for a connection. Check your connection and retry."
-                : "Collection progress couldn’t be loaded. Retry before checking which collections you’ve started."
-            }
-            label="Retry loading Passport collection progress"
-            onRetry={() => void badges.refetch()}
-          />
-        ) : personalCollections.length === 0 ? (
-          <Card color="surfaceMuted" elevation="none" radius="lg" padding="lg">
-            <AppText variant="body" color="textSecondary">
-              {collections.data.length === 0
-                ? "There are no collections available yet."
-                : "You’ve completed every available collection. Your passport stamps are below."}
-            </AppText>
-          </Card>
-        ) : (
-          <View>
-            {[...inProgress, ...notStarted].map((collection) => (
-              <CollectionRow
-                key={collection.id}
-                name={collection.name}
-                progress={badgeByCollectionId.get(collection.id)?.progress}
-                onPress={() => onCollectionPress(collection.id)}
-              />
-            ))}
-          </View>
-        )}
+        <ReadFeedback
+          query={collections}
+          label="Passport collections"
+          onRetry={() => void collections.refetch()}
+        />
+        <ReadFeedback
+          query={badges}
+          label="collection progress"
+          retryLabel="Retry loading Passport collection progress"
+          onRetry={() => void badges.refetch()}
+        />
+        {collections.data !== undefined &&
+          badges.data !== undefined &&
+          (personalCollections.length === 0 ? (
+            <SharedState
+              kind="empty"
+              title="No collections to show"
+              detail={
+                collections.data.length === 0
+                  ? "There are no collections available yet."
+                  : "You’ve completed every available collection. Your passport stamps are below."
+              }
+            />
+          ) : (
+            <View>
+              {[...inProgress, ...notStarted].map((collection) => (
+                <CollectionRow
+                  key={collection.id}
+                  name={collection.name}
+                  progress={badgeByCollectionId.get(collection.id)?.progress}
+                  onPress={() => onCollectionPress(collection.id)}
+                />
+              ))}
+            </View>
+          ))}
       </View>
 
       <View style={styles.section}>
@@ -112,73 +92,32 @@ export function PassportCollectionsSections({
         >
           Passport stamps
         </AppText>
-        {badges.data === undefined && badges.isPending && badges.isFetching ? (
-          <Loading label="Loading passport stamps…" />
-        ) : badges.isError || badges.data === undefined ? (
-          <RetryCard
-            message={
-              badges.isPaused
-                ? "Your passport stamps are waiting for a connection. Check your connection and retry."
-                : "Your passport stamps couldn’t be loaded. Check your connection and retry."
-            }
-            label="Retry loading Passport stamps"
-            onRetry={() => void badges.refetch()}
-          />
-        ) : earnedBadges.length === 0 ? (
-          <Card color="surfaceMuted" elevation="none" radius="lg" padding="lg">
-            <AppText variant="body" color="textSecondary">
-              Complete a collection to earn your first passport stamp.
-            </AppText>
-          </Card>
-        ) : (
-          <View style={styles.badgeStamps}>
-            {earnedBadges.map((badge) => (
-              <PassportStamp
-                key={badge.id}
-                name={badge.collection.name}
-                onPress={() => onCollectionPress(badge.collection.id)}
-              />
-            ))}
-          </View>
-        )}
+        <ReadFeedback
+          query={badges}
+          label="passport stamps"
+          retryLabel="Retry loading Passport stamps"
+          onRetry={() => void badges.refetch()}
+        />
+        {badges.data !== undefined &&
+          (earnedBadges.length === 0 ? (
+            <SharedState
+              kind="empty"
+              title="Your first stamp awaits"
+              detail="Complete a collection to earn your first passport stamp."
+            />
+          ) : (
+            <View style={styles.badgeStamps}>
+              {earnedBadges.map((badge) => (
+                <PassportStamp
+                  key={badge.id}
+                  name={badge.collection.name}
+                  onPress={() => onCollectionPress(badge.collection.id)}
+                />
+              ))}
+            </View>
+          ))}
       </View>
     </View>
-  );
-}
-
-function Loading({ label }: { label: string }) {
-  const theme = useTheme();
-  return (
-    <View style={styles.loading}>
-      <ActivityIndicator color={theme.colors.highlight} />
-      <AppText variant="bodySmall" color="textSecondary">
-        {label}
-      </AppText>
-    </View>
-  );
-}
-
-function RetryCard({
-  message,
-  label,
-  onRetry,
-}: {
-  message: string;
-  label: string;
-  onRetry: () => void;
-}) {
-  return (
-    <Card color="surfaceMuted" elevation="none" radius="lg" padding="lg">
-      <AppText variant="body" color="textSecondary" style={styles.retryCopy}>
-        {message}
-      </AppText>
-      <Button
-        label="Retry"
-        accessibilityLabel={label}
-        variant="highlight"
-        onPress={onRetry}
-      />
-    </Card>
   );
 }
 

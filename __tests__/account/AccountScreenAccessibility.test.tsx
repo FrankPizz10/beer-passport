@@ -115,7 +115,10 @@ it("confirms privacy before writing, retains server state on failure and retries
   expect(
     await screen.findByText("Could not update privacy. Try again."),
   ).toBeTruthy();
-  expect(screen.getByLabelText("Private account").props.value).toBe(false);
+  expect(
+    screen.getByLabelText("Private account", { includeHiddenElements: true })
+      .props.value,
+  ).toBe(false);
   expect(mockRefresh).not.toHaveBeenCalled();
   await fireEvent.press(screen.getByLabelText("Confirm privacy change"));
   await waitFor(() => expect(mockRefresh).toHaveBeenCalledTimes(1));
@@ -129,6 +132,16 @@ it("confirms privacy before writing, retains server state on failure and retries
   expect(screen.getByText(/Pending requests will remain pending/)).toBeTruthy();
   await fireEvent.press(screen.getByLabelText("Cancel privacy change"));
   expect(mockPrivacy).toHaveBeenCalledTimes(2);
+});
+
+it("keeps sign out failure visible in the dialog and allows retry", async () => {
+  mockSignOut.mockRejectedValueOnce(new Error("offline"));
+  const screen = await render(<AccountScreen {...props} />);
+  await fireEvent.press(screen.getByLabelText("Sign out of account"));
+  await fireEvent.press(screen.getByLabelText("Confirm sign out"));
+  expect(screen.getByText("Could not sign out. Try again.")).toBeTruthy();
+  await fireEvent.press(screen.getByLabelText("Confirm sign out"));
+  expect(mockSignOut).toHaveBeenCalledTimes(2);
 });
 
 it("reauthenticates before changing a password and rejects mismatches", async () => {

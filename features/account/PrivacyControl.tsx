@@ -3,7 +3,8 @@ import { Switch, View } from "react-native";
 import { getAuthInstance } from "../../auth/firebase";
 import { useAuthContext } from "../../auth/AuthContext";
 import { AppText } from "../../components/AppText";
-import { Button } from "../../components/Button";
+import { ConfirmationDialog } from "../../components/ConfirmationDialog";
+import { SuccessNotice } from "../../components/SharedState";
 import { useTheme } from "../../theme/ThemeProvider";
 import { updateAccountPrivacy } from "./api";
 
@@ -14,6 +15,7 @@ export function PrivacyControl() {
   const [pending, setPending] = useState<boolean | null>(null);
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState(false);
+  const [saved, setSaved] = useState(false);
   const [confirmed, setConfirmed] = useState<{
     uid: string;
     value: boolean;
@@ -34,6 +36,7 @@ export function PrivacyControl() {
     try {
       await updateAccountPrivacy(profile.profile.id, pending);
       setConfirmed({ uid: profile.uid, value: pending });
+      setSaved(true);
       setPending(null);
       refreshProfile();
     } catch {
@@ -63,41 +66,37 @@ export function PrivacyControl() {
           disabled={busy || pending !== null}
           onValueChange={(next) => {
             setFailed(false);
+            setSaved(false);
             setPending(next);
           }}
         />
       </View>
       {pending !== null && (
-        <View style={{ gap: theme.spacing.sm }}>
-          <AppText>
-            {pending
+        <ConfirmationDialog
+          visible
+          title="Change account privacy?"
+          detail={
+            pending
               ? "Make your account private? Existing followers keep access."
-              : "Make your account public? Pending requests will remain pending."}
-          </AppText>
+              : "Make your account public? Pending requests will remain pending."
+          }
+          busy={busy}
+          confirmLabel="Confirm privacy change"
+          cancelLabel="Cancel privacy change"
+          onConfirm={() => void submit()}
+          onCancel={() => {
+            setPending(null);
+            setFailed(false);
+          }}
+        >
           {failed && (
             <AppText color="danger" accessibilityRole="text">
               Could not update privacy. Try again.
             </AppText>
           )}
-          <Button
-            label="Confirm privacy change"
-            accessibilityLabel="Confirm privacy change"
-            variant="highlight"
-            loading={busy}
-            onPress={() => void submit()}
-          />
-          <Button
-            label="Cancel"
-            accessibilityLabel="Cancel privacy change"
-            variant="ghost"
-            disabled={busy}
-            onPress={() => {
-              setPending(null);
-              setFailed(false);
-            }}
-          />
-        </View>
+        </ConfirmationDialog>
       )}
+      {saved && <SuccessNotice>Privacy settings updated.</SuccessNotice>}
     </View>
   );
 }

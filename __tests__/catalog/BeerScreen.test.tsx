@@ -194,7 +194,7 @@ describe("BeerScreen recovery", () => {
       routes: [{ key: "Brewery-4", name: "Brewery" }, beerRoute],
     });
     const screen = await renderBeer();
-    expect(screen.getByText("Loading beer…")).toBeTruthy();
+    expect(screen.getByLabelText("Loading beer")).toBeTruthy();
     await userEvent
       .setup()
       .press(screen.getByRole("button", { name: "Back to brewery" }));

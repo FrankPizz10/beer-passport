@@ -1,6 +1,5 @@
 import React, { useRef } from "react";
 import {
-  ActivityIndicator,
   Image,
   Pressable,
   ScrollView,
@@ -14,7 +13,12 @@ import { Ionicons } from "@expo/vector-icons";
 import type { YourBeersProps } from "../../app/navigationTypes";
 import { useAuthContext } from "../../auth/AuthContext";
 import { AppText } from "../../components/AppText";
-import { Button } from "../../components/Button";
+import {
+  ReadFeedback,
+  SharedState,
+  StateSkeleton,
+  useReducedMotion,
+} from "../../components/SharedState";
 import { Card } from "../../components/Card";
 import { useTheme } from "../../theme/ThemeProvider";
 import { useYourBeers } from "./useYourBeers";
@@ -24,6 +28,7 @@ import { PassportCollectionsSections } from "./PassportCollectionsSections";
 const YourBeersScreen = (props: YourBeersProps) => {
   const navigation = useNavigation<(typeof props)["navigation"]>();
   const theme = useTheme();
+  const reducedMotion = useReducedMotion();
   const isFocused = useIsFocused();
   const { profile, retryProfile } = useAuthContext();
   const selection = props.route?.params?.section ?? "tried";
@@ -39,7 +44,7 @@ const YourBeersScreen = (props: YourBeersProps) => {
     pendingScroll.current = false;
     scroll.current?.scrollTo({
       y: Math.max(0, beerListY.current - tabsHeight.current),
-      animated: true,
+      animated: !reducedMotion,
     });
   };
   const finishPendingScroll = () => {
@@ -54,12 +59,6 @@ const YourBeersScreen = (props: YourBeersProps) => {
     useYourBeers(userId);
   const beers = selection === "tried" ? triedBeers : likedBeers;
   const selectedQuery = selection === "tried" ? triedQuery : likedQuery;
-  const isLoading =
-    profile.status === "loading" ||
-    (profile.status === "loaded" &&
-      selectedQuery.isPending &&
-      !selectedQuery.isPaused);
-
   const openBeer = (beerId: number) =>
     navigation.navigate("Beer", { beer_id: beerId });
 
@@ -158,129 +157,65 @@ const YourBeersScreen = (props: YourBeersProps) => {
           >
             {selection === "tried" ? "Tried beers" : "Liked beers"}
           </AppText>
-          {isLoading ? (
-            <View style={styles.status}>
-              <ActivityIndicator color={theme.colors.highlight} size="large" />
-              <AppText
-                variant="bodySmall"
-                color="textSecondary"
-                style={styles.statusCopy}
-              >
-                Gathering your passport…
-              </AppText>
-            </View>
+          {profile.status === "loading" ? (
+            <StateSkeleton label="Loading your profile" />
           ) : profile.status === "error" ? (
-            <Card
-              color="surfaceMuted"
-              elevation="none"
-              radius="lg"
-              padding="xxl"
-            >
-              <AppText
-                variant="body"
-                color="textSecondary"
-                style={styles.errorCopy}
-              >
-                {profile.message}
-              </AppText>
-              <Button
-                label="Retry"
-                accessibilityLabel="Retry loading your profile"
-                variant="highlight"
-                onPress={retryProfile}
-                style={styles.retryButton}
+            <SharedState
+              kind="error"
+              title="Couldn’t load your profile"
+              detail={profile.message}
+              action={{
+                label: "Retry",
+                accessibilityLabel: "Retry loading your profile",
+                onPress: retryProfile,
+              }}
+            />
+          ) : profile.status === "loaded" ? (
+            <>
+              <ReadFeedback
+                query={selectedQuery}
+                label={selection === "tried" ? "tried beers" : "liked beers"}
+                onRetry={() => void selectedQuery.refetch()}
               />
-            </Card>
-          ) : selectedQuery.isError ||
-            (selectedQuery.isPaused && !selectedQuery.data) ? (
-            <Card
-              color="surfaceMuted"
-              elevation="none"
-              radius="lg"
-              padding="xxl"
-            >
-              <AppText
-                variant="body"
-                color="textSecondary"
-                style={styles.errorCopy}
-              >
-                {selection === "tried"
-                  ? "Your tried beers could not be loaded. Check your connection and try again."
-                  : "Your liked beers could not be loaded. Check your connection and try again."}
-              </AppText>
-              <Button
-                label="Retry"
-                accessibilityLabel={
-                  selection === "tried"
-                    ? "Retry loading tried beers"
-                    : "Retry loading liked beers"
-                }
-                variant="highlight"
-                onPress={() => selectedQuery.refetch()}
-                style={styles.retryButton}
-              />
-            </Card>
-          ) : beers && beers.length > 0 ? (
-            <View style={styles.list}>
-              {beers.map((beer) => (
-                <PassportBeerRow
-                  key={beer.id}
-                  beer={beer}
-                  onPress={() => openBeer(beer.id)}
-                />
-              ))}
-            </View>
-          ) : (
-            <Card
-              color="surfaceMuted"
-              elevation="none"
-              radius="xl"
-              padding="xxxl"
-              style={styles.emptyCard}
-            >
-              <View
-                style={[
-                  styles.emptyIcon,
-                  { backgroundColor: theme.colors.surface },
-                ]}
-              >
-                <Ionicons
-                  name={
-                    selection === "tried" ? "book-outline" : "heart-outline"
-                  }
-                  size={25}
-                  color={theme.colors.highlight}
-                />
-              </View>
-              <AppText
-                variant="title"
-                color="title"
-                accessibilityRole="header"
-                style={styles.emptyTitle}
-              >
-                {selection === "tried"
-                  ? "Your passport is ready"
-                  : "Your likes live here"}
-              </AppText>
-              <AppText variant="body" color="textSecondary" align="center">
-                {selection === "tried"
-                  ? "Find a beer you’ve enjoyed and add the first entry to your collection."
-                  : "Like a beer to keep it here for next time."}
-              </AppText>
-              <Button
-                label="Explore beers"
-                accessibilityLabel="Explore beers to add to your passport"
-                variant="highlight"
-                onPress={() =>
-                  navigation.navigate("DiscoverTab", {
-                    screen: "SearchBeers",
-                    pop: true,
-                  })
-                }
-                style={styles.exploreButton}
-              />
-            </Card>
-          )}
+              {beers &&
+                (beers.length > 0 ? (
+                  <View style={styles.list}>
+                    {beers.map((beer) => (
+                      <PassportBeerRow
+                        key={beer.id}
+                        beer={beer}
+                        onPress={() => openBeer(beer.id)}
+                      />
+                    ))}
+                  </View>
+                ) : (
+                  <SharedState
+                    kind="empty"
+                    artwork="beer"
+                    title={
+                      selection === "tried"
+                        ? "Your passport is ready"
+                        : "Your likes live here"
+                    }
+                    detail={
+                      selection === "tried"
+                        ? "Find a beer you’ve enjoyed and add the first entry to your collection."
+                        : "Like a beer to keep it here for next time."
+                    }
+                    action={{
+                      label: "Explore beers",
+                      accessibilityLabel:
+                        "Explore beers to add to your passport",
+                      onPress: () =>
+                        navigation.navigate("DiscoverTab", {
+                          screen: "SearchBeers",
+                          pop: true,
+                        }),
+                    }}
+                  />
+                ))}
+            </>
+          ) : null}
         </View>
       </ScrollView>
     </SafeAreaView>
