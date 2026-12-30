@@ -175,6 +175,7 @@ export const AuthProvider = ({ children }: AuthProviderProps) => {
   }
   const unsubscribeRef = useRef<(() => void) | null>(null);
   const simulatorAuthStartedRef = useRef(false);
+  const simulatorLoginStartedRef = useRef(false);
   const simulatorAuthBusyRef = useRef(false);
 
   // P0.6: a Firebase initialization failure (the session's
@@ -262,6 +263,27 @@ export const AuthProvider = ({ children }: AuthProviderProps) => {
       return;
     }
     unsubscribeRef.current = onFirebaseAuthStateChanged((authUser) => {
+      if (
+        __DEV__ &&
+        config.isDevelopment &&
+        config.simulatorLogin &&
+        !simulatorLoginStartedRef.current
+      ) {
+        simulatorLoginStartedRef.current = true;
+        if (authUser) {
+          const auth = getAuthInstance();
+          if (auth) {
+            void signOut(auth).catch(() => {
+              dispatchSession({
+                type: "INITIALIZATION_FAILED",
+                message:
+                  "Could not clear the previous simulator session. Retry login.",
+              });
+            });
+            return;
+          }
+        }
+      }
       const testAccount =
         __DEV__ && config.isDevelopment && config.simulatorTestMode
           ? config.simulatorTestAccount

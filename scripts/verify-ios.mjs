@@ -76,7 +76,10 @@ try {
   const appearance = run("xcrun", ["simctl", "ui", device.udid, "appearance"]);
   const project =
     process.env.IOS_VERIFY_COMPOSE_PROJECT || "beerpassport-local";
-  if (!/^beerpassport-(local|workflow-[a-z0-9-]+)$/.test(project))
+  if (
+    !/^beerpassport-(local|workflow-[a-z0-9-]+)$/.test(project) &&
+    project !== `beerpassport-frank-${process.getuid?.()}`
+  )
     throw new Error("Invalid local verification Compose project.");
   const container = run("docker", [
     "ps",

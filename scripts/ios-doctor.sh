@@ -5,7 +5,7 @@ cd "$(dirname "$0")/.."
 source scripts/metro-session.sh
 source scripts/ios-simulator-selection.sh
 VERIFY_PROJECT="${IOS_VERIFY_COMPOSE_PROJECT:-beerpassport-local}"
-if [[ ! "$VERIFY_PROJECT" =~ ^beerpassport-(local|workflow-[a-z0-9-]+)$ ]]; then
+if [[ ! "$VERIFY_PROJECT" =~ ^beerpassport-(local|workflow-[a-z0-9-]+)$ && "$VERIFY_PROJECT" != "beerpassport-frank-$(id -u)" ]]; then
   echo "Invalid local verification Compose project" >&2; exit 2
 fi
 SHELL_NODE_BEFORE="$(node --version 2>/dev/null || echo unavailable)"

@@ -12,8 +12,10 @@ parser.add_argument("--owner", choices=("legacy", "frank", "codex"), required=Tr
 parser.add_argument("--text", required=True)
 parser.add_argument("--appearance", choices=("light", "dark"), required=True)
 parser.add_argument("--output", type=Path, required=True)
+parser.add_argument("--checkout", type=Path, help="Owned app checkout when using tools from another worktree")
 args = parser.parse_args()
-root = Path(__file__).resolve().parents[1]
+tools = Path(__file__).resolve().parents[1]
+root = args.checkout.resolve() if args.checkout else tools
 
 
 def run(*command):
@@ -21,7 +23,7 @@ def run(*command):
 
 
 def owned():
-    run("python3", str(root / "scripts/ios-device-owner.py"), "verify",
+    run("python3", str(tools / "scripts/ios-device-owner.py"), "verify",
         args.udid, args.owner, "-", str(root))
 
 
@@ -39,7 +41,7 @@ with tempfile.TemporaryDirectory(prefix="beerpassport-capture-") as tmp:
             raise SystemExit("Simulator appearance differs from the requested appearance")
         image.unlink(missing_ok=True)
         run("xcrun", "simctl", "io", args.udid, "screenshot", "--display=primary", "--type=png", str(image))
-        text = run("xcrun", "swift", str(root / "scripts/ios-screen-text.swift"), str(image))
+        text = run("xcrun", "swift", str(tools / "scripts/ios-screen-text.swift"), str(image))
         after = run("xcrun", "simctl", "ui", args.udid, "appearance")
         expected = " ".join(args.text.casefold().split())
         recognized = " ".join(text.casefold().split())

@@ -241,35 +241,37 @@ stack instead of restarting it.
 docker compose -p beerpassport-local -f ../../Backend/beer-passport-server/docker-compose.local.yml exec -T api node scripts/seed-local-users.js >/dev/null
 ```
 
-For Frank, set `BP_MOBILE_ROOT` to the absolute release checkout path when
-it differs from the hub default. Fetch the release head before launching.
-Keep the launcher terminal open; Ctrl+C stops its own Metro.
+For Frank, use the hub's owner-facing command from its directory. Keep the
+launcher terminal open.
 
 ```bash
-IOS_SIMULATOR_OWNER=frank IOS_SIMULATOR_UDID=76E1E706-4E47-46D1-A0F6-5BE19F48C763 IOS_SIMULATOR_TEST_ACCOUNT=alex ./bp exec mobile -- npm run ios:simulator:test
+./bp franksim
+./bp franksim 18p login
+./bp franksim status
+./bp franksim stop
 ```
 
-For Codex, set `BP_MOBILE_ROOT` to the feature checkout. Keep this launcher
-open in another terminal, then run verification with the same environment
-in a third terminal:
+The default uses the iPhone 18 Pro Max and the existing Riley fixture. Other
+aliases are `18`, `18p`, and `17e`. The hub manages the detached release
+checkout and resolves an unoccupied simulator. See the hub's `docs/cli.md`
+for service ownership and handoff details.
+
+For Codex automation, retain the explicit owner workflow on the feature
+checkout. Choose an unoccupied device and keep the launcher open in another
+terminal.
 
 ```bash
 export IOS_SIMULATOR_OWNER=codex
-export IOS_SIMULATOR_UDID=E8C8A946-8C8F-4BBB-A3EF-8E4F3C09CEEA
+export IOS_SIMULATOR_UDID=<unoccupied-device-udid>
 export IOS_SIMULATOR_TEST_ACCOUNT=jamie
 ./bp exec mobile -- npm run ios:simulator:test
-# In another terminal, export the same variables first:
+# In another terminal with the same environment
 ./bp verify mobile --resume
 ```
 
-Frank uses Metro 8081 and Alex; Codex uses Metro 8082 and Jamie. Frank can
-also use `ios:simulator` for manual sign in. Each launcher reserves its
-device and checks Metro identity, checkout revision, configuration and
-account. Codex has a separate native cache. Paired launchers require the
-shared services to be running and never seed or stop them. Stop each
-launcher in its own terminal before stopping shared services. The hub
-manages only one mobile session, so use `bp exec mobile` for the second
-launcher rather than replacing the hub's managed session.
+Frank uses Metro 8081 and Riley; Codex uses Metro 8082 and Jamie. Each
+paired launcher checks device and Metro ownership and isolates native build
+caches. Shared API and Auth services remain independently managed.
 
 From the mobile checkout, capture a settled screen on the Codex device after
 navigating to it with the Beer Detail Maestro flow:

@@ -1,4 +1,4 @@
-"""Local simulator leases. Fail closed on stale or unreadable ownership."""
+"""Local simulator leases. Uncertain ownership never grants access."""
 import fcntl
 import json
 import os
@@ -7,64 +7,87 @@ import re
 import subprocess
 import sys
 
-action, device, owner, pid, root = sys.argv[1:]
-if action not in ("acquire", "check", "release", "verify", "reconcile") or owner not in ("legacy", "frank", "codex"):
-    sys.exit("Invalid simulator lease operation or owner")
-if not re.fullmatch(r"[0-9a-fA-F-]{36}", device):
-    sys.exit("Invalid simulator UDID")
-base = Path("/tmp") / f"beerpassport-ios-owners-{os.getuid()}"
-base.mkdir(mode=0o700, exist_ok=True)
-stat = base.lstat()
-if not base.is_dir() or base.is_symlink() or stat.st_uid != os.getuid() or stat.st_mode & 0o077:
-    sys.exit("Unsafe simulator lease directory")
-lease = base / device.upper()
-guard = (base / "admission.lock").open("a")
-fcntl.flock(guard, fcntl.LOCK_EX)
-if action == "acquire":
-    for other in base.iterdir():
-        if not other.is_dir():
-            continue
+
+def process_identity(pid):
+    result = subprocess.run(
+        ["ps", "-p", str(pid), "-o", "lstart="],
+        capture_output=True, text=True, timeout=3, check=False,
+    )
+    return result.stdout.strip() if result.returncode == 0 else ""
+
+
+def operate(args, base=None):
+    if len(args) != 5:
+        raise ValueError("Invalid simulator lease arguments")
+    action, device, owner, pid, root = args
+    if action not in ("acquire", "check", "release", "verify", "reconcile") or owner not in ("legacy", "frank", "codex"):
+        raise ValueError("Invalid simulator lease operation or owner")
+    if not re.fullmatch(r"[0-9a-fA-F]{8}-(?:[0-9a-fA-F]{4}-){3}[0-9a-fA-F]{12}", device):
+        raise ValueError("Invalid simulator UDID")
+    lookup_pid = pid == "-" and action in ("verify", "reconcile")
+    if (not lookup_pid and (not pid.isdigit() or int(pid) <= 1)) or not Path(root).is_absolute():
+        raise ValueError("Invalid launcher PID or checkout")
+    base = Path(base) if base is not None else Path("/tmp") / f"beerpassport-ios-owners-{os.getuid()}"
+    base.mkdir(mode=0o700, exist_ok=True)
+    stat = base.lstat()
+    if base.is_symlink() or not base.is_dir() or stat.st_uid != os.getuid() or stat.st_mode & 0o077:
+        raise ValueError("Unsafe simulator lease directory")
+    lease = base / device.upper()
+    with (base / "admission.lock").open("a") as guard:
+        fcntl.flock(guard, fcntl.LOCK_EX)
+        if action == "acquire":
+            for other in base.iterdir():
+                if other.is_symlink():
+                    raise ValueError(f"Unsafe simulator lease: {other}; preserve it")
+                if not other.is_dir():
+                    continue
+                try:
+                    existing = json.loads((other / "owner.json").read_text())
+                    other_owner = existing["owner"]
+                    if other.is_symlink() or other_owner not in ("legacy", "frank", "codex"):
+                        raise ValueError()
+                except (OSError, ValueError, KeyError, TypeError):
+                    raise ValueError(f"Unreadable simulator lease: {other}; preserve it")
+                if other == lease or owner == "legacy" or other_owner in ("legacy", owner):
+                    raise ValueError(f"Simulator session conflicts with {other_owner}; preserve {other}")
+            identity = process_identity(pid)
+            if not identity:
+                raise ValueError("Simulator launcher process identity unavailable")
+            record = {"owner": owner, "pid": int(pid), "identity": identity, "root": root}
+            lease.mkdir(mode=0o700)
+            # An interrupted write leaves an unreadable reservation, which fails closed.
+            (lease / "owner.json").write_text(json.dumps(record))
+            return
         try:
-            existing = json.loads((other / "owner.json").read_text())
-        except (OSError, ValueError):
-            sys.exit(f"Unreadable simulator lease: {other}; preserve it for inspection")
-        if owner == "legacy" or existing["owner"] in ("legacy", owner):
-            sys.exit(f"Simulator session conflicts with {existing['owner']}; preserve {other}")
-if action in ("verify", "reconcile"):
-    try:
-        current = json.loads((lease / "owner.json").read_text())
-        pid = str(current["pid"])
-        if current["owner"] != owner or current["root"] != root:
-            sys.exit("Simulator belongs to another session")
-    except (OSError, ValueError, KeyError):
-        sys.exit("No verified simulator launcher owns this device")
-identity = subprocess.run(["ps", "-p", pid, "-o", "lstart="], capture_output=True, text=True).stdout.strip()
-if action == "reconcile":
-    try:
-        os.kill(int(pid), 0)
-        sys.exit("Launcher PID is still present; preserve the lease")
-    except ProcessLookupError:
-        pass
-    except PermissionError:
-        sys.exit("Launcher process cannot be inspected; preserve the lease")
-    (lease / "owner.json").unlink()
-    lease.rmdir()
-    sys.exit(0)
-if not identity:
-    sys.exit("Simulator launcher process identity unavailable")
-record = {"owner": owner, "pid": int(pid), "identity": identity, "root": root}
-try:
-    if action == "acquire":
-        lease.mkdir(mode=0o700)
-        (lease / "owner.json").write_text(json.dumps(record))
-    elif action in ("check", "release", "verify"):
-        current = json.loads((lease / "owner.json").read_text())
-        if current != record:
-            sys.exit("Simulator lease belongs to another session")
+            if lease.is_symlink():
+                raise ValueError()
+            current = json.loads((lease / "owner.json").read_text())
+            if lookup_pid:
+                pid = str(current["pid"])
+            if current["owner"] != owner or current["root"] != root or current["pid"] != int(pid):
+                raise ValueError()
+        except (OSError, ValueError, KeyError, TypeError):
+            raise ValueError("No verified simulator launcher owns this device")
+        if action == "reconcile":
+            try:
+                os.kill(int(pid), 0)
+            except ProcessLookupError:
+                (lease / "owner.json").unlink()
+                lease.rmdir()
+                return
+            except PermissionError:
+                raise ValueError("Launcher process cannot be inspected; preserve the lease")
+            raise ValueError("Launcher PID is still present; preserve the lease")
+        identity = process_identity(pid)
+        if not identity or current.get("identity") != identity:
+            raise ValueError("Simulator launcher process identity changed; preserve the lease")
         if action == "release":
             (lease / "owner.json").unlink()
             lease.rmdir()
-    else:
-        sys.exit("Unknown lease operation")
-except (OSError, ValueError):
-    sys.exit(f"Simulator {device} is reserved or its lease is unreadable; preserve it and inspect {lease}")
+
+
+if __name__ == "__main__":
+    try:
+        operate(sys.argv[1:])
+    except (OSError, ValueError, subprocess.SubprocessError) as error:
+        sys.exit(str(error))

@@ -2,7 +2,8 @@
 set -euo pipefail
 
 # Make the checkout being served visible even when several worktrees exist.
-cd "$(dirname "$0")/.."
+TOOL_ROOT="$(cd "$(dirname "$0")/.." && pwd -P)"
+cd "${BEERPASSPORT_APP_ROOT:-$TOOL_ROOT}"
 SIMULATOR_TEST_MODE="${1:-}"
 SIMULATOR_OWNER="${IOS_SIMULATOR_OWNER:-legacy}"
 case "$SIMULATOR_OWNER" in
@@ -19,18 +20,19 @@ if [[ "$SIMULATOR_OWNER" == frank ]]; then
     echo "Frank's checkout must match origin/release/2.0. Fetch and use a separate release checkout." >&2; exit 2
   fi
 fi
-SIMULATOR_TEST_ACCOUNT="${IOS_SIMULATOR_TEST_ACCOUNT:-alex}"
+if [[ "$SIMULATOR_OWNER" == frank ]]; then DEFAULT_ACCOUNT=riley; else DEFAULT_ACCOUNT=alex; fi
+SIMULATOR_TEST_ACCOUNT="${IOS_SIMULATOR_TEST_ACCOUNT:-$DEFAULT_ACCOUNT}"
 if [[ "$SIMULATOR_OWNER" == codex && ( "$SIMULATOR_TEST_MODE" != test || "$SIMULATOR_TEST_ACCOUNT" != jamie ) ]]; then
   echo "Codex sessions require test mode and IOS_SIMULATOR_TEST_ACCOUNT=jamie." >&2; exit 2
 fi
-if [[ "$SIMULATOR_OWNER" == frank && "$SIMULATOR_TEST_MODE" == test && "$SIMULATOR_TEST_ACCOUNT" != alex ]]; then
-  echo "Frank test sessions require the alex account." >&2; exit 2
+if [[ "$SIMULATOR_OWNER" == frank && "$SIMULATOR_TEST_MODE" == test && "$SIMULATOR_TEST_ACCOUNT" != riley ]]; then
+  echo "Frank test sessions require the reserved riley account." >&2; exit 2
 fi
 SIMULATOR_DEV_LAUNCH_PARAMS=""
 if [[ "$SIMULATOR_TEST_MODE" == "test" ]]; then
   SIMULATOR_DEV_LAUNCH_PARAMS="&__expo_disable_fab=1"
 fi
-if [[ "$SIMULATOR_TEST_MODE" != "" && "$SIMULATOR_TEST_MODE" != "test" ]]; then
+if [[ "$SIMULATOR_TEST_MODE" != "" && "$SIMULATOR_TEST_MODE" != "test" && "$SIMULATOR_TEST_MODE" != "login" ]]; then
   echo "Unknown simulator launcher mode: $SIMULATOR_TEST_MODE" >&2
   exit 2
 fi
@@ -117,6 +119,11 @@ else
   export EXPO_PUBLIC_SIMULATOR_TEST_MODE=false
   unset EXPO_PUBLIC_SIMULATOR_TEST_ACCOUNT
 fi
+if [[ "$SIMULATOR_TEST_MODE" == login ]]; then
+  export EXPO_PUBLIC_SIMULATOR_LOGIN=true
+else
+  unset EXPO_PUBLIC_SIMULATOR_LOGIN
+fi
 if [[ -z "$FIREBASE_PROJECT_ID" ]]; then
   FIREBASE_PROJECT_ID="$(node -p 'require("./.firebaserc").projects.default')"
 fi
@@ -127,13 +134,15 @@ export EXPO_PUBLIC_PROJECT_ID="$FIREBASE_PROJECT_ID"
 # Admit an existing Metro process before preflight, service startup, fixture
 # writes, simulator boot, or native build. Recheck at each later side-effect
 # boundary because a listener can appear or be replaced during startup.
-source scripts/metro-session.sh
-source scripts/ios-simulator-selection.sh
+source "$TOOL_ROOT/scripts/metro-session.sh"
+source "$TOOL_ROOT/scripts/ios-simulator-selection.sh"
 METRO_MODE=normal
 METRO_ACCOUNT=""
 if [[ "$SIMULATOR_TEST_MODE" == test ]]; then
   METRO_MODE=test
   METRO_ACCOUNT="$SIMULATOR_TEST_ACCOUNT"
+elif [[ "$SIMULATOR_TEST_MODE" == login ]]; then
+  METRO_MODE=login
 fi
 METRO_FINGERPRINT="$(metro_config_fingerprint_from_file "$LOCAL_ENV_FILE" "$METRO_MODE" "$METRO_ACCOUNT")"
 if [[ "$METRO_FINGERPRINT" != "$(metro_config_fingerprint)" ]]; then
@@ -153,12 +162,20 @@ if [[ "$SIMULATOR_INFO" == __NO_DEVICE__ || "$SIMULATOR_INFO" == __INVALID_JSON_
 fi
 IFS=$'\t' read -r SIMULATOR_ID SIMULATOR_STATE SIMULATOR_NAME <<< "$SIMULATOR_INFO"
 OWNER_ROOT="$(pwd -P)"
-python3 scripts/ios-device-owner.py acquire "$SIMULATOR_ID" "$SIMULATOR_OWNER" "$$" "$OWNER_ROOT"
+python3 "$TOOL_ROOT/scripts/ios-device-owner.py" acquire "$SIMULATOR_ID" "$SIMULATOR_OWNER" "$$" "$OWNER_ROOT"
 DEVICE_LEASE=true
+SIMULATOR_BOOTED_BY_LAUNCHER=false
 release_device() {
   trap '' INT TERM
   if [[ "${DEVICE_LEASE:-}" == true ]]; then
-    python3 scripts/ios-device-owner.py release "$SIMULATOR_ID" "$SIMULATOR_OWNER" "$$" "$OWNER_ROOT" || true
+    if [[ "$SIMULATOR_OWNER" == frank && "$SIMULATOR_BOOTED_BY_LAUNCHER" == true ]]; then
+      if python3 "$TOOL_ROOT/scripts/ios-device-owner.py" check "$SIMULATOR_ID" "$SIMULATOR_OWNER" "$$" "$OWNER_ROOT"; then
+        xcrun simctl shutdown "$SIMULATOR_ID" || echo "Could not shut down the owned simulator; inspect it manually." >&2
+      else
+        echo "Simulator ownership changed; leaving its state untouched." >&2
+      fi
+    fi
+    python3 "$TOOL_ROOT/scripts/ios-device-owner.py" release "$SIMULATOR_ID" "$SIMULATOR_OWNER" "$$" "$OWNER_ROOT" || true
   fi
 }
 trap release_device EXIT
@@ -175,7 +192,7 @@ fi
 # Synchronize npm, generated native config, and CocoaPods before starting any
 # Docker or Firebase services. Standard and authenticated test launches share
 # this exact preflight and the lockfile remains the source of package versions.
-if ! bash scripts/ios-dependency-preflight.sh preflight; then
+if ! BEERPASSPORT_APP_ROOT="$PWD" bash "$TOOL_ROOT/scripts/ios-dependency-preflight.sh" preflight; then
   echo "iOS dependency preflight failed; no emulator services were started." >&2
   exit 1
 fi
@@ -292,13 +309,22 @@ if [[ "$API_URL" =~ ^http://(localhost|127\.0\.0\.1)(:[0-9]+)?(/.*)?$ ]]; then
 fi
 
 AUTH_EMULATOR_PID=""
+AUTH_EMULATOR_IDENTITY=""
+METRO_LAUNCH_PID=""
+METRO_LAUNCH_IDENTITY=""
 AUTH_EMULATOR_CONFIG=""
 AUTH_EMULATOR_CONFIG_DIR=""
 AUTH_EMULATOR_UI_URL=""
 AUTH_EMULATOR_DATA="$PWD/.firebase/auth-emulator-data"
 AUTH_EMULATOR_UI_PORT_FILE="$PWD/.firebase/auth-emulator-ui-port"
 cleanup() {
-  if [[ -n "$AUTH_EMULATOR_PID" ]] && kill -0 "$AUTH_EMULATOR_PID" 2>/dev/null; then
+  if [[ -n "$METRO_LAUNCH_PID" && -n "$METRO_LAUNCH_IDENTITY" ]] &&
+     [[ "$(metro_process_identity "$METRO_LAUNCH_PID")" == "$METRO_LAUNCH_IDENTITY" ]]; then
+    echo "Stopping the Metro process started by this launcher..."
+    kill -TERM "$METRO_LAUNCH_PID" 2>/dev/null || true
+  fi
+  if [[ -n "$AUTH_EMULATOR_PID" && -n "$AUTH_EMULATOR_IDENTITY" ]] &&
+     [[ "$(metro_process_identity "$AUTH_EMULATOR_PID")" == "$AUTH_EMULATOR_IDENTITY" ]]; then
     echo "Stopping the Firebase Auth Emulator started by this command..."
     kill -INT "$AUTH_EMULATOR_PID" 2>/dev/null || true
     wait "$AUTH_EMULATOR_PID" 2>/dev/null || true
@@ -351,6 +377,7 @@ if [[ "$AUTH_EMULATOR_URL" =~ ^http://(localhost|127\.0\.0\.1)(:[0-9]+)?(/.*)?$ 
       --import "$AUTH_EMULATOR_DATA" \
       --export-on-exit "$AUTH_EMULATOR_DATA" &
     AUTH_EMULATOR_PID=$!
+    AUTH_EMULATOR_IDENTITY="$(metro_process_identity "$AUTH_EMULATOR_PID")"
 
     AUTH_EMULATOR_READY=false
     for _ in {1..30}; do
@@ -450,7 +477,7 @@ if [[ "$SIMULATOR_OWNER" == legacy && "$API_URL" =~ ^http://(localhost|127\.0\.0
 fi
 
 # Recheck the lease and current state before booting.
-python3 scripts/ios-device-owner.py check "$SIMULATOR_ID" "$SIMULATOR_OWNER" "$$" "$OWNER_ROOT"
+python3 "$TOOL_ROOT/scripts/ios-device-owner.py" check "$SIMULATOR_ID" "$SIMULATOR_OWNER" "$$" "$OWNER_ROOT"
 SIMULATOR_LIST="$(xcrun simctl list devices available --json)"
 SIMULATOR_INFO="$(select_ios_simulator "$SIMULATOR_LIST" "$SIMULATOR_NAME" true "$SIMULATOR_ID")"
 [[ "$SIMULATOR_INFO" != __NO_DEVICE__ && "$SIMULATOR_INFO" != __INVALID_JSON__ ]] || { echo "Reserved simulator disappeared." >&2; exit 1; }
@@ -460,22 +487,26 @@ metro_admit "$METRO_MODE" "$METRO_ACCOUNT" "$METRO_ROOT" "$METRO_FINGERPRINT"
 
 if [[ "$SIMULATOR_STATE" != "Booted" ]]; then
   xcrun simctl boot "$SIMULATOR_ID"
+  SIMULATOR_BOOTED_BY_LAUNCHER=true
 fi
 XCODE_DEVELOPER_DIR="$(xcode-select -p)"
 DEVICE_HUB="$(dirname "$XCODE_DEVELOPER_DIR")/Applications/DeviceHub.app"
 SIMULATOR_APP="$XCODE_DEVELOPER_DIR/Applications/Simulator.app"
+[[ -d "$DEVICE_HUB" ]] || echo "DeviceHub.app is missing at $DEVICE_HUB."
+[[ -d "$SIMULATOR_APP" ]] || echo "Simulator.app is missing at $SIMULATOR_APP."
 if [[ -d "$DEVICE_HUB" ]]; then
   open -a "$DEVICE_HUB" || echo "DeviceHub could not open; continuing headlessly."
 elif [[ -d "$SIMULATOR_APP" ]]; then
   open -a "$SIMULATOR_APP" || echo "Simulator could not open; continuing headlessly."
 else
-  echo "Simulator GUI unavailable; continuing with CoreSimulator (headless)."
+  echo "DeviceHub.app and Simulator.app are missing from the selected Xcode installation; continuing with CoreSimulator (headless)."
+  echo "Check Xcode installation repair with the owner; no system settings were changed."
 fi
 xcrun simctl bootstatus "$SIMULATOR_ID" -b
 
 APP_PATH="$DERIVED_DATA_PATH/Build/Products/Debug-iphonesimulator/${SCHEME}.app"
 metro_admit "$METRO_MODE" "$METRO_ACCOUNT" "$METRO_ROOT" "$METRO_FINGERPRINT"
-NATIVE_SIGNATURE="$(bash scripts/ios-dependency-preflight.sh signature)"
+NATIVE_SIGNATURE="$(BEERPASSPORT_APP_ROOT="$PWD" bash "$TOOL_ROOT/scripts/ios-dependency-preflight.sh" signature)"
 BUILD_SIGNATURE="$(printf '%s\n%s\n%s\n' "$NATIVE_SIGNATURE" "$SIMULATOR_ID" "$(xcodebuild -version)")"
 BUILD_SIGNATURE="$(printf '%s' "$BUILD_SIGNATURE" | shasum -a 256 | awk '{print $1}')"
 BUILD_SIGNATURE_FILE="$DERIVED_DATA_PATH/BeerPassport-ios-simulator.signature"
@@ -510,7 +541,7 @@ if [[ ! -d "$APP_PATH" ]]; then
   exit 1
 fi
 
-python3 scripts/ios-device-owner.py check "$SIMULATOR_ID" "$SIMULATOR_OWNER" "$$" "$OWNER_ROOT"
+python3 "$TOOL_ROOT/scripts/ios-device-owner.py" check "$SIMULATOR_ID" "$SIMULATOR_OWNER" "$$" "$OWNER_ROOT"
 xcrun simctl install "$SIMULATOR_ID" "$APP_PATH"
 
 if [[ -n "${METRO_ADMITTED_PID:-}" ]]; then
@@ -522,6 +553,7 @@ else
   echo "Starting Metro and opening BeerPassport on $SIMULATOR_NAME..."
   "$EXPO_CLI" start --dev-client --localhost --port "$METRO_PORT" &
   METRO_LAUNCH_PID=$!
+  METRO_LAUNCH_IDENTITY="$(metro_process_identity "$METRO_LAUNCH_PID")"
   METRO_READY=false
   for _ in {1..60}; do
     if [[ "$(curl --silent --max-time 1 http://127.0.0.1:$METRO_PORT/status 2>/dev/null || true)" == packager-status:running ]]; then

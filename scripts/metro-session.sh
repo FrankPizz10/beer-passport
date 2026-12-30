@@ -27,8 +27,8 @@ metro_config_fingerprint_from_file() {
   METRO_CONFIG_FILE="$config_file" METRO_MODE="$mode" METRO_ACCOUNT="$account" node -e '
     const fs = require("node:fs");
     const { createHash } = require("node:crypto");
-    if (process.env.METRO_MODE !== "normal" && process.env.METRO_MODE !== "test") process.exit(2);
-    if ((process.env.METRO_MODE === "normal" && process.env.METRO_ACCOUNT !== "") || (process.env.METRO_MODE === "test" && !["alex", "jamie", "casey", "riley"].includes(process.env.METRO_ACCOUNT))) process.exit(2);
+    if (!["normal", "test", "login"].includes(process.env.METRO_MODE)) process.exit(2);
+    if ((process.env.METRO_MODE !== "test" && process.env.METRO_ACCOUNT !== "") || (process.env.METRO_MODE === "test" && !["alex", "jamie", "casey", "riley"].includes(process.env.METRO_ACCOUNT))) process.exit(2);
     const values = {};
     for (const line of fs.readFileSync(process.env.METRO_CONFIG_FILE, "utf8").split(/\r?\n/)) {
       const index = line.indexOf("=");
@@ -44,6 +44,8 @@ metro_config_fingerprint_from_file() {
     values.EXPO_PUBLIC_SIMULATOR_TEST_MODE = String(process.env.METRO_MODE === "test");
     if (process.env.METRO_MODE === "test") values.EXPO_PUBLIC_SIMULATOR_TEST_ACCOUNT = process.env.METRO_ACCOUNT;
     else delete values.EXPO_PUBLIC_SIMULATOR_TEST_ACCOUNT;
+    if (process.env.METRO_MODE === "login") values.EXPO_PUBLIC_SIMULATOR_LOGIN = "true";
+    else delete values.EXPO_PUBLIC_SIMULATOR_LOGIN;
     process.stdout.write(createHash("sha256").update(JSON.stringify(Object.keys(values).sort().map((key) => [key, values[key]]))).digest("hex"));
   '
 }
@@ -55,7 +57,7 @@ metro_record_matches() {
   METRO_RECORD="$record" METRO_REVISION="$revision" METRO_PID="$pid" METRO_IDENTITY="$identity" METRO_ROOT="$root" METRO_FINGERPRINT="$fingerprint" METRO_MODE="$mode" METRO_ACCOUNT="$account" node -e '
     try {
       const r = JSON.parse(process.env.METRO_RECORD);
-      const validMode = (r.mode === "normal" && r.account === "") || (r.mode === "test" && ["alex", "jamie", "casey", "riley"].includes(r.account));
+      const validMode = (["normal", "login"].includes(r.mode) && r.account === "") || (r.mode === "test" && ["alex", "jamie", "casey", "riley"].includes(r.account));
       process.exit(validMode && r.revision === process.env.METRO_REVISION && r.pid === Number(process.env.METRO_PID) && r.identity === process.env.METRO_IDENTITY && r.checkout === process.env.METRO_ROOT && r.configFingerprint === process.env.METRO_FINGERPRINT && r.mode === process.env.METRO_MODE && r.account === process.env.METRO_ACCOUNT ? 0 : 1);
     } catch { process.exit(1); }
   '

@@ -28,7 +28,7 @@ select_ios_simulator() {
 
 ios_derived_data_path() {
   local device="$1" base="${BEERPASSPORT_DERIVED_DATA:-$HOME/Library/Developer/Xcode/DerivedData/BeerPassport-ios-simulator}"
-  if [[ "${IOS_SIMULATOR_OWNER:-legacy}" == codex ]]; then
+  if [[ "${IOS_SIMULATOR_OWNER:-legacy}" != legacy ]]; then
     base="$base-${IOS_SIMULATOR_OWNER}-$device"
   fi
   printf '%s\n' "$base"
