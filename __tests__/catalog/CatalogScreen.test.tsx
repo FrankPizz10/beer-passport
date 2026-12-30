@@ -287,3 +287,39 @@ it.each([
     expect(screen.queryByText("Couldn’t refresh these details.")).toBeNull();
   },
 );
+
+it("clears the selected style when refreshed beers have no styles", async () => {
+  beers.data = [
+    { id: 7, name: "Harbor Ale", styleId: 3, style: "IPA" },
+    { id: 8, name: "Porter", styleId: 4, style: "Stout" },
+  ];
+  const view = await show("categories");
+  await fireEvent.press(screen.getByRole("button", { name: "Stout" }));
+  expect(screen.queryByText("Harbor Ale")).toBeNull();
+
+  beers.data = [{ id: 9, name: "Unstyled lager" }];
+  const renderCatalog = () => (
+    <ThemeProvider>
+      <CatalogScreen
+        kind="categories"
+        id={1}
+        onBack={jest.fn()}
+        onBeer={onBeer}
+      />
+    </ThemeProvider>
+  );
+  await view.rerender(renderCatalog());
+  expect(screen.getByText("Unstyled lager")).toBeTruthy();
+  expect(screen.queryByRole("button", { name: "All styles" })).toBeNull();
+
+  beers.data = [
+    { id: 7, name: "Harbor Ale", styleId: 3, style: "IPA" },
+    { id: 8, name: "Porter", styleId: 4, style: "Stout" },
+  ];
+  await view.rerender(renderCatalog());
+  expect(screen.getByText("Harbor Ale")).toBeTruthy();
+  expect(
+    screen.getByRole("button", { name: "All styles" }).props.accessibilityState
+      .selected,
+  ).toBe(true);
+});

@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import {
   ActivityIndicator,
   Pressable,
@@ -78,8 +78,18 @@ export function CatalogScreen({
       ),
     ).entries(),
   ].sort((a, b) => a[1].localeCompare(b[1]));
+  const selectedStyleAvailable =
+    styleFilter === undefined ||
+    stylesAvailable.some(([styleId]) => styleId === styleFilter);
+  useEffect(() => {
+    if (enrichment.stylesComplete && !selectedStyleAvailable) {
+      setStyleFilter(undefined);
+    }
+  }, [enrichment.stylesComplete, selectedStyleAvailable]);
   const visible =
-    styleFilter === undefined || !enrichment.stylesComplete
+    styleFilter === undefined ||
+    !enrichment.stylesComplete ||
+    !selectedStyleAvailable
       ? rows
       : rows.filter((row) => row.styleId === styleFilter);
   const share = async () => {
