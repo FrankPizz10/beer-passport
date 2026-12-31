@@ -109,7 +109,7 @@ export interface Friend {
   id: number;
   user_1: number;
   user_2: number;
-  users_friends_user_1Tousers: User;
+  users_friends_user_1Tousers?: User;
   users_friends_user_2Tousers: User;
 }
 

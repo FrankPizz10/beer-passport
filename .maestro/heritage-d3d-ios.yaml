@@ -10,8 +10,10 @@ appId: com.beerpassport
     visible:
       id: "updates-artwork-plane"
     timeout: 30000
+- waitForAnimationToEnd
 - tapOn:
     id: "updates-open-friends"
+    point: "5%, 50%"
 - extendedWaitUntil:
     visible: "People in your passport circle"
     timeout: 30000
