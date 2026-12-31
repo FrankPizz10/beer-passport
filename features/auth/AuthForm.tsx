@@ -10,6 +10,7 @@ import {
 import { useTheme } from "../../theme/ThemeProvider";
 import { AppText } from "../../components/AppText";
 import { StackScreenHeader } from "../../components/StackScreenHeader";
+import { useStackedControls } from "../../components/ResponsiveControlRow";
 import { ScreenLayout } from "../../components/ScreenLayout";
 import { HomeArtwork } from "../home/HomeArtwork";
 
@@ -23,6 +24,7 @@ export function AuthPage({
   children: ReactNode;
 }) {
   const theme = useTheme();
+  const stacked = useStackedControls();
   return (
     <ScreenLayout
       containerStyle={{ backgroundColor: theme.colors.background }}
@@ -65,6 +67,8 @@ export function AuthPage({
           color="title"
           align="center"
           accessibilityRole="header"
+          adjustsFontSizeToFit={stacked}
+          numberOfLines={stacked ? 3 : undefined}
           style={[
             styles.title,
             {
@@ -202,7 +206,13 @@ const styles = StyleSheet.create({
     borderRadius: 8,
     paddingHorizontal: 12,
   },
-  input: { flex: 1, minHeight: 48, paddingVertical: 10, fontSize: 16 },
+  input: {
+    flex: 1,
+    minWidth: 0,
+    minHeight: 48,
+    paddingVertical: 10,
+    fontSize: 16,
+  },
   togglePressable: {
     minWidth: 48,
     minHeight: 48,

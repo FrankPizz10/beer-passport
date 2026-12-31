@@ -11,6 +11,7 @@ import {
   StateSkeleton,
 } from "../../components/SharedState";
 import { BeerArtwork } from "../../components/BeerArtwork";
+import { useStackedControls } from "../../components/ResponsiveControlRow";
 import { StackScreenHeader } from "../../components/StackScreenHeader";
 import { BeerActionToggle } from "../beers/BeerActionToggle";
 import { CollectionLeadingIcon } from "../collections/CollectionArtwork";
@@ -64,6 +65,7 @@ function BeerScreen(props: BeerProps) {
 }
 
 function BeerDetail({ navigation, route }: BeerProps) {
+  const stacked = useStackedControls();
   const beerId = route.params.beer_id;
   const theme = useTheme();
   const beerQuery = useBeer(beerId);
@@ -286,10 +288,14 @@ function BeerDetail({ navigation, route }: BeerProps) {
               elevation="none"
               radius="xl"
               padding="lg"
-              style={[styles.hero, { borderColor: theme.colors.borderMuted }]}
+              style={[
+                styles.hero,
+                stacked && styles.heroStack,
+                { borderColor: theme.colors.borderMuted },
+              ]}
             >
               <BeerArtwork size={104} />
-              <View style={styles.heroCopy}>
+              <View style={[styles.heroCopy, stacked && styles.heroCopyStack]}>
                 {beer.style?.style_name && (
                   <View
                     style={[
@@ -498,6 +504,7 @@ function BeerDetail({ navigation, route }: BeerProps) {
         <View
           style={[
             styles.actions,
+            stacked && styles.stackedActions,
             {
               backgroundColor: theme.colors.surface,
               borderTopColor: theme.colors.divider,
@@ -654,6 +661,8 @@ const styles = StyleSheet.create({
   centeredContent: { flexGrow: 1, justifyContent: "center" },
   hero: { flexDirection: "row", alignItems: "center", gap: 16, borderWidth: 1 },
   heroCopy: { flex: 1, gap: 5 },
+  heroStack: { flexDirection: "column", alignItems: "flex-start" },
+  heroCopyStack: { flex: 0, alignSelf: "stretch" },
   chip: {
     alignSelf: "flex-start",
     borderWidth: 1,
@@ -689,6 +698,7 @@ const styles = StyleSheet.create({
   progressCard: { borderWidth: 1, borderRadius: 14, padding: 14, gap: 8 },
   track: { height: 8, borderRadius: 4, overflow: "hidden" },
   fill: { height: "100%", borderRadius: 4 },
+  stackedActions: { flexDirection: "column" },
   actions: {
     flexDirection: "row",
     paddingHorizontal: 20,

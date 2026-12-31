@@ -99,6 +99,6 @@ export function BeerRowActions({
 }
 
 const styles = StyleSheet.create({
-  container: { gap: 4, maxWidth: 112 },
+  container: { gap: 4, flexShrink: 0 },
   actions: { flexDirection: "row", gap: 4 },
 });

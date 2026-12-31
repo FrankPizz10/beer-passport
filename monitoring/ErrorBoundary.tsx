@@ -34,10 +34,10 @@
  */
 import React from "react";
 import {
+  ScrollView,
   StyleSheet,
   Text,
   TouchableOpacity,
-  View,
   useColorScheme,
 } from "react-native";
 import { themes } from "../theme/theme";
@@ -131,26 +131,22 @@ function BoundaryFallback({
 }) {
   const colors = themes[useColorScheme() === "dark" ? "dark" : "light"].colors;
   return (
-    <View style={[styles.container, { backgroundColor: colors.background }]}>
+    <ScrollView
+      style={{ backgroundColor: colors.background }}
+      contentContainerStyle={styles.container}
+    >
       <Text
         style={[styles.title, { color: colors.title }]}
         accessibilityRole="header"
-        maxFontSizeMultiplier={1.2}
       >
         Something went wrong
       </Text>
-      <Text
-        style={[styles.message, { color: colors.textPrimary }]}
-        maxFontSizeMultiplier={1.2}
-      >
+      <Text style={[styles.message, { color: colors.textPrimary }]}>
         Beer Passport ran into a problem and could not show this screen. Your
         account and your logged beers are safe.
       </Text>
       {persistent && (
-        <Text
-          style={[styles.message, { color: colors.textPrimary }]}
-          maxFontSizeMultiplier={1.2}
-        >
+        <Text style={[styles.message, { color: colors.textPrimary }]}>
           This keeps happening after a retry. Please close the app completely
           and open it again. If it still fails, an update from the app store may
           be needed.
@@ -168,20 +164,17 @@ function BoundaryFallback({
         accessibilityRole="button"
         accessibilityLabel="Try again"
       >
-        <Text
-          style={[styles.retryButtonText, { color: colors.highlightText }]}
-          maxFontSizeMultiplier={1.2}
-        >
+        <Text style={[styles.retryButtonText, { color: colors.highlightText }]}>
           Try again
         </Text>
       </TouchableOpacity>
-    </View>
+    </ScrollView>
   );
 }
 
 const styles = StyleSheet.create({
   container: {
-    flex: 1,
+    flexGrow: 1,
     alignItems: "center",
     justifyContent: "center",
     padding: 24,
@@ -198,6 +191,8 @@ const styles = StyleSheet.create({
     marginBottom: 12,
   },
   retryButton: {
+    minHeight: 48,
+    justifyContent: "center",
     borderWidth: 1,
     borderRadius: 8,
     paddingVertical: 12,

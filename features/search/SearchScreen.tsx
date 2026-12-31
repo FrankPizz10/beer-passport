@@ -13,6 +13,7 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import { Ionicons } from "@expo/vector-icons";
 import { useIsFocused, useNavigation } from "@react-navigation/native";
 import type { SearchBeersProps } from "../../app/navigationTypes";
+import { useStackedControls } from "../../components/ResponsiveControlRow";
 import { AppText } from "../../components/AppText";
 import { BeerArtwork } from "../../components/BeerArtwork";
 import { BeerRowActions, type BeerRowActivity } from "../beers/BeerRowActions";
@@ -298,12 +299,14 @@ const SearchScreen = (props: SearchBeersProps) => {
           ]}
         >
           <View style={[styles.header, stacked && styles.headerStack]}>
-            <View style={styles.brand}>
+            <View style={[styles.brand, stacked && styles.brandStack]}>
               <HomeArtwork name="compass" size={44} />
               <AppText
                 variant="display"
                 color="title"
                 accessibilityRole="header"
+                adjustsFontSizeToFit={stacked}
+                numberOfLines={stacked ? 1 : undefined}
                 style={{
                   fontFamily: theme.fontFamilies.display,
                   fontWeight: "normal",
@@ -374,7 +377,7 @@ const SearchScreen = (props: SearchBeersProps) => {
               <Pressable
                 accessibilityRole="button"
                 accessibilityLabel="Clear search"
-                hitSlop={10}
+                style={styles.clearSearch}
                 onPress={() => {
                   clearSearch();
                   Keyboard.dismiss();
@@ -819,15 +822,23 @@ function BeerResultRow({
   activity: BeerRowActivity;
 }) {
   const { colors } = useTheme();
+  const stacked = useStackedControls();
   const secondary = beer.brewery?.name ?? beer.category?.name;
   return (
-    <View style={[styles.resultRow, { borderBottomColor: colors.divider }]}>
+    <View
+      style={[
+        styles.resultRow,
+        stacked && styles.stackedResult,
+        { borderBottomColor: colors.divider },
+      ]}
+    >
       <Pressable
         accessibilityRole="button"
         accessibilityLabel={"View " + beer.name}
         onPress={onPress}
         style={({ pressed }) => [
           styles.resultBody,
+          stacked && styles.stackedBody,
           { opacity: pressed ? 0.78 : 1 },
         ]}
       >
@@ -866,6 +877,8 @@ function BeerResultRow({
 export default SearchScreen;
 
 const styles = StyleSheet.create({
+  stackedResult: { flexDirection: "column", alignItems: "stretch" },
+  stackedBody: { flex: 0, flexDirection: "column", alignItems: "stretch" },
   safeArea: { flex: 1 },
   content: { flexGrow: 1 },
   page: { width: "100%", maxWidth: 760, alignSelf: "center" },
@@ -877,6 +890,12 @@ const styles = StyleSheet.create({
     marginBottom: 18,
   },
   headerStack: { flexDirection: "column", alignItems: "flex-start" },
+  brandStack: {
+    flexDirection: "column",
+    alignItems: "flex-start",
+    flexShrink: 0,
+    width: "100%",
+  },
   brand: { flexDirection: "row", alignItems: "center", gap: 10, flexShrink: 1 },
   bell: {
     width: 48,
@@ -911,8 +930,15 @@ const styles = StyleSheet.create({
     minHeight: 54,
     paddingHorizontal: 14,
   },
+  clearSearch: {
+    minWidth: 48,
+    minHeight: 48,
+    alignItems: "center",
+    justifyContent: "center",
+  },
   searchInput: {
     flex: 1,
+    minWidth: 0,
     fontSize: 16,
     marginLeft: 10,
     minHeight: 50,
@@ -926,11 +952,11 @@ const styles = StyleSheet.create({
     gap: 12,
     justifyContent: "space-between",
   },
-  sectionAction: { justifyContent: "center", minHeight: 44 },
+  sectionAction: { justifyContent: "center", minHeight: 48 },
   clearFilters: {
     alignSelf: "flex-start",
     justifyContent: "center",
-    minHeight: 44,
+    minHeight: 48,
   },
   chipRow: { gap: 8, paddingVertical: 4 },
   wrappingChips: {

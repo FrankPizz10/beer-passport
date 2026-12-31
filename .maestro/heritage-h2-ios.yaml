@@ -1,0 +1,30 @@
+# Run in the guarded iOS synthetic-auth session. Read-only H2 navigation.
+appId: com.beerpassport
+---
+- launchApp:
+    stopApp: false
+- openLink: "beerpassport://beers/1"
+- tapOn:
+    text: "Open"
+    optional: true
+- extendedWaitUntil:
+    visible: "Share beer"
+    timeout: 60000
+- assertVisible: "Try beer|Remove beer from tried list"
+- assertVisible: "Like beer|Unlike beer"
+- tapOn: "Discover"
+- extendedWaitUntil:
+    visible: "Search beers, breweries, and styles"
+    timeout: 30000
+- tapOn: "Search beers, breweries, and styles"
+- inputText: "IPA"
+- assertVisible: "Clear search"
+- tapOn: "Clear search"
+- assertNotVisible: "Clear search"
+- waitForAnimationToEnd
+- tapOn: "Passport"
+- extendedWaitUntil:
+    visible: "My passport"
+    timeout: 30000
+- assertVisible: "Tried.*"
+- assertVisible: "Likes.*"

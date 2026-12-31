@@ -46,8 +46,11 @@ export function StackScreenHeader({
         variant="display"
         color="title"
         accessibilityRole="header"
+        adjustsFontSizeToFit={stacked}
+        numberOfLines={stacked ? (title.includes(" ") ? 2 : 1) : undefined}
         style={[
           styles.title,
+          stacked && styles.stackedTitle,
           {
             fontFamily: theme.fontFamilies.display,
             fontWeight: theme.fontWeights.regular,
@@ -66,4 +69,5 @@ const styles = StyleSheet.create({
   stacked: { flexDirection: "column", alignItems: "flex-start" },
   back: { alignItems: "center", justifyContent: "center" },
   title: { flexShrink: 1, flexGrow: 1 },
+  stackedTitle: { flexGrow: 0, flexShrink: 0, alignSelf: "stretch" },
 });

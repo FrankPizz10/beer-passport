@@ -117,10 +117,7 @@ export function ConnectivityProvider({
           style={[styles.banner, { backgroundColor: colors.surfaceInverse }]}
           accessibilityRole="alert"
         >
-          <Text
-            style={[styles.bannerText, { color: colors.textInverse }]}
-            maxFontSizeMultiplier={1.2}
-          >
+          <Text style={[styles.bannerText, { color: colors.textInverse }]}>
             You&apos;re offline. Beer Passport will reconnect automatically when
             your connection returns.
           </Text>

@@ -9,6 +9,7 @@ import {
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { isApiErrorKind } from "../../api/errors";
+import { useStackedControls } from "../../components/ResponsiveControlRow";
 import { AppText } from "../../components/AppText";
 import { BeerArtwork } from "../../components/BeerArtwork";
 import { StackScreenHeader } from "../../components/StackScreenHeader";
@@ -62,6 +63,7 @@ export function CatalogScreen({
   onBeer,
 }: Props) {
   const theme = useTheme();
+  const stacked = useStackedControls();
   const mode = useAppearanceMode();
   const { detail, beers } = useCatalog(kind, id);
   const tried = useCollectionTried();
@@ -229,8 +231,8 @@ export function CatalogScreen({
                 )}
               </Card>
             ) : (
-              <View style={layout.categoryHero}>
-                <View style={layout.copy}>
+              <View style={[layout.categoryHero, stacked && layout.stacked]}>
+                <View style={[layout.copy, stacked && layout.stackedCopy]}>
                   <AppText
                     testID="catalog.category.title"
                     variant="display"
@@ -382,6 +384,7 @@ export function CatalogScreen({
                     key={beer.id}
                     style={[
                       layout.row,
+                      stacked && layout.stacked,
                       { borderBottomColor: theme.colors.divider },
                     ]}
                   >
@@ -391,11 +394,14 @@ export function CatalogScreen({
                       onPress={() => onBeer(beer.id)}
                       style={({ pressed }) => [
                         layout.rowBody,
+                        stacked && layout.stackedBody,
                         { opacity: pressed ? 0.76 : 1 },
                       ]}
                     >
                       <BeerArtwork size={56} />
-                      <View style={layout.copy}>
+                      <View
+                        style={[layout.copy, stacked && layout.stackedCopy]}
+                      >
                         <AppText
                           variant="title"
                           color="title"
@@ -473,6 +479,9 @@ const layout = StyleSheet.create({
     gap: 8,
     borderWidth: StyleSheet.hairlineWidth,
   },
+  stacked: { flexDirection: "column", alignItems: "stretch" },
+  stackedCopy: { flex: 0, alignSelf: "stretch" },
+  stackedBody: { flex: 0, flexDirection: "column", alignItems: "stretch" },
   categoryHero: { flexDirection: "row", alignItems: "center", gap: 12 },
   copy: { flex: 1, gap: 4 },
   state: { gap: 12 },

@@ -5,6 +5,7 @@ import type { AccountProps } from "../../app/navigationTypes";
 import { useAuthContext } from "../../auth/AuthContext";
 import { getAuthInstance } from "../../auth/firebase";
 import { providerSignInFlow } from "../../auth/providersClient";
+import { useStackedControls } from "../../components/ResponsiveControlRow";
 import { AppText } from "../../components/AppText";
 import { Button } from "../../components/Button";
 import { Card } from "../../components/Card";
@@ -36,11 +37,12 @@ function SettingRow({
   action?: React.ReactNode;
 }) {
   const theme = useTheme();
+  const stacked = useStackedControls();
   return (
     <View
       style={{
-        flexDirection: "row",
-        alignItems: "center",
+        flexDirection: stacked ? "column" : "row",
+        alignItems: stacked ? "flex-start" : "center",
         gap: theme.spacing.md,
       }}
     >
@@ -49,7 +51,13 @@ function SettingRow({
       ) : (
         art && <AccountArtwork name={art} />
       )}
-      <View style={{ flex: 1, gap: theme.spacing.xs }}>
+      <View
+        style={{
+          flex: stacked ? undefined : 1,
+          alignSelf: stacked ? "stretch" : undefined,
+          gap: theme.spacing.xs,
+        }}
+      >
         <AppText weight="semibold" color="title">
           {title}
         </AppText>

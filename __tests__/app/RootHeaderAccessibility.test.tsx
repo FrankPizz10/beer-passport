@@ -43,7 +43,8 @@ describe("shared navigation header", () => {
       );
       const title = screen.getByRole("header", { name: "Beer details" });
       expect(title.props.maxFontSizeMultiplier).toBeUndefined();
-      expect(title.props.numberOfLines).toBeUndefined();
+      expect(title.props.numberOfLines).toBe(scale >= 1.5 ? 2 : undefined);
+      expect(title.props.adjustsFontSizeToFit).toBe(scale >= 1.5);
       expect(StyleSheet.flatten(title.props.style).fontFamily).toBe("Fraunces");
       const back = screen.getByRole("button", { name: "Back to Discover" });
       expect(StyleSheet.flatten(back.props.style)).toMatchObject({

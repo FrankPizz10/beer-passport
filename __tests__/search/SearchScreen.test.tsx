@@ -7,6 +7,7 @@ import {
   jest,
 } from "@jest/globals";
 import React from "react";
+import { StyleSheet } from "react-native";
 import {
   cleanup,
   fireEvent,
@@ -290,7 +291,12 @@ describe("Discover", () => {
     await user.press(screen.getByLabelText("View Second Ale"));
     expect(mockNavigate).toHaveBeenLastCalledWith("Beer", { beer_id: 2 });
     expect(screen.getByLabelText(searchLabel).props.value).toBe("Harbor");
-    await user.press(screen.getByLabelText("Clear search"));
+    const clear = screen.getByRole("button", { name: "Clear search" });
+    expect(StyleSheet.flatten(clear.props.style)).toMatchObject({
+      minWidth: 48,
+      minHeight: 48,
+    });
+    await user.press(clear);
     expect(screen.getByLabelText(searchLabel).props.value).toBe("");
     expect(screen.getByText("Fresh in the catalog")).toBeTruthy();
   });

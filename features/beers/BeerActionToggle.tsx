@@ -47,8 +47,8 @@ export function BeerActionToggle({
         styles.control,
         compact ? styles.compact : styles.full,
         {
-          minWidth: compact ? 44 : sizing.minTouchTarget,
-          minHeight: compact ? 44 : sizing.minTouchTarget,
+          minWidth: sizing.minTouchTarget,
+          minHeight: sizing.minTouchTarget,
           borderColor: selected
             ? isTried
               ? colors.accentEarnedLine
@@ -128,9 +128,10 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderRadius: 12,
   },
-  compact: { width: 44, padding: 2 },
+  compact: { width: 48, padding: 2 },
   full: {
-    flex: 1,
+    flexGrow: 1,
+    flexShrink: 1,
     minHeight: 48,
     flexDirection: "row",
     flexWrap: "wrap",

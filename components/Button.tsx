@@ -130,7 +130,7 @@ export function Button({
             variant="button"
             color={colors.text}
             weight={variant === "ghost" ? "semibold" : "bold"}
-            maxFontSizeMultiplier={2}
+            style={styles.label}
           >
             {label}
           </AppText>
@@ -142,6 +142,7 @@ export function Button({
 
 const styles = StyleSheet.create({
   withIcon: { flexDirection: "row", gap: 8 },
+  label: { flexShrink: 1, textAlign: "center" },
   base: {
     alignItems: "center",
     justifyContent: "center",
