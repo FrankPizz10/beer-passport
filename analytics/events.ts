@@ -68,8 +68,7 @@ export type AnalyticsScreenName = (typeof ANALYTICS_SCREEN_NAMES)[number];
 /** Sign-in / sign-up method. The method only — never the account. */
 export const ANALYTICS_AUTH_METHODS = ["password", "google", "apple"] as const;
 
-/** Where a beer log/unlog happened. Only the Beer screen logs today;
- * `search` and `collection` are reserved for future call sites. */
+/** Where a beer log/unlog happened. */
 export const ANALYTICS_BEER_LOG_SOURCES = [
   "beer_screen",
   "search",

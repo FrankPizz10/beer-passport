@@ -14,6 +14,9 @@ import { Ionicons } from "@expo/vector-icons";
 import { useIsFocused, useNavigation } from "@react-navigation/native";
 import type { SearchBeersProps } from "../../app/navigationTypes";
 import { AppText } from "../../components/AppText";
+import { BeerArtwork } from "../../components/BeerArtwork";
+import { BeerRowActions, type BeerRowActivity } from "../beers/BeerRowActions";
+import { useCollectionTried } from "../collections/useCollectionTried";
 import { Button } from "../../components/Button";
 import {
   ReadFeedback,
@@ -90,6 +93,12 @@ const SearchScreen = (props: SearchBeersProps) => {
   const unread = useUnreadNotifications().data?.unViewedCount ?? 0;
   const stacked = width < 340 || fontScale > 1.4;
   const browse = useDiscoveryBrowse();
+  const tried = useCollectionTried();
+  const activityFor = (beerId: number): BeerRowActivity => ({
+    tried: tried.lastKnownIds?.has(beerId) ?? tried.ids?.has(beerId),
+    liked: tried.likedIds?.has(beerId),
+    ready: tried.ids !== undefined,
+  });
   const [searchFocused, setSearchFocused] = useState(false);
   const [searchInput, setSearchInput] = useState("");
   const [debouncedQuery, setDebouncedQuery] = useState("");
@@ -557,6 +566,7 @@ const SearchScreen = (props: SearchBeersProps) => {
                     <BeerResultRow
                       key={beer.id}
                       beer={beer}
+                      activity={activityFor(beer.id)}
                       onPress={() => openBeer(beer.id)}
                     />
                   ))}
@@ -637,6 +647,7 @@ const SearchScreen = (props: SearchBeersProps) => {
                           <BeerResultRow
                             key={beer.id}
                             beer={beer}
+                            activity={activityFor(beer.id)}
                             onPress={() => openBeer(beer.id)}
                           />
                         ))}
@@ -801,51 +812,54 @@ function FilterChip({
 function BeerResultRow({
   beer,
   onPress,
+  activity,
 }: {
   beer: BeverageSummary;
   onPress: () => void;
+  activity: BeerRowActivity;
 }) {
   const { colors } = useTheme();
   const secondary = beer.brewery?.name ?? beer.category?.name;
   return (
-    <Pressable
-      accessibilityRole="button"
-      accessibilityLabel={"View " + beer.name}
-      onPress={onPress}
-      style={({ pressed }) => [
-        styles.resultRow,
-        { borderBottomColor: colors.divider, opacity: pressed ? 0.78 : 1 },
-      ]}
-    >
-      <View style={[styles.beerTile, { backgroundColor: colors.surface }]}>
-        <HomeArtwork name="tried" size={38} />
-      </View>
-      <View style={styles.beerCopy}>
-        <AppText color="title" weight="semibold">
-          {beer.name}
-        </AppText>
-        {secondary && (
-          <AppText variant="bodySmall" color="textSecondary">
-            {secondary}
+    <View style={[styles.resultRow, { borderBottomColor: colors.divider }]}>
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={"View " + beer.name}
+        onPress={onPress}
+        style={({ pressed }) => [
+          styles.resultBody,
+          { opacity: pressed ? 0.78 : 1 },
+        ]}
+      >
+        <BeerArtwork size={48} />
+        <View style={styles.beerCopy}>
+          <AppText color="title" weight="semibold">
+            {beer.name}
           </AppText>
-        )}
-      </View>
-      {beer.style && (
-        <View
-          style={[
-            styles.styleTag,
-            {
-              borderColor: colors.borderMuted,
-              backgroundColor: colors.surface,
-            },
-          ]}
-        >
-          <AppText variant="bodySmall" color="title">
-            {beer.style.name}
-          </AppText>
+          {secondary && (
+            <AppText variant="bodySmall" color="textSecondary">
+              {secondary}
+            </AppText>
+          )}
+          {beer.style && (
+            <AppText variant="bodySmall" color="textSecondary">
+              {beer.style.name}
+            </AppText>
+          )}
+          {beer.abv != null && (
+            <AppText variant="bodySmall" color="textSecondary">
+              {beer.abv}%
+            </AppText>
+          )}
         </View>
-      )}
-    </Pressable>
+      </Pressable>
+      <BeerRowActions
+        beerId={beer.id}
+        name={beer.name}
+        source="search"
+        activity={activity}
+      />
+    </View>
   );
 }
 
@@ -888,20 +902,6 @@ const styles = StyleSheet.create({
     borderRadius: 16,
     padding: 12,
     gap: 4,
-  },
-  beerTile: {
-    width: 48,
-    height: 48,
-    borderRadius: 10,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  styleTag: {
-    borderWidth: StyleSheet.hairlineWidth,
-    borderRadius: 12,
-    paddingHorizontal: 8,
-    paddingVertical: 4,
-    maxWidth: "35%",
   },
   searchBox: {
     alignItems: "center",
@@ -964,11 +964,18 @@ const styles = StyleSheet.create({
     gap: 8,
     marginBottom: 8,
   },
+  resultBody: {
+    flex: 1,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+    minHeight: 44,
+  },
   resultRow: {
     alignItems: "center",
     borderBottomWidth: StyleSheet.hairlineWidth,
     flexDirection: "row",
-    gap: 12,
+    gap: 8,
     minHeight: 66,
     paddingVertical: 8,
     paddingRight: 6,

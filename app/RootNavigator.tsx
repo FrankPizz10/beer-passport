@@ -1,7 +1,7 @@
 /**
  * Root navigation (extracted from App.tsx in P0.8).
  *
- * Owns authentication routes, the UID-scoped tab shell, and shared headers.
+ * Owns authentication routes and the UID-scoped tab shell.
  * Authenticated route registration lives in the tab shell; link destinations
  * in deepLinks/routes.ts must remain consistent with those screen names.
  *
@@ -12,17 +12,7 @@
 import React, { useContext, useEffect } from "react";
 import { createNativeStackNavigator } from "@react-navigation/native-stack";
 import * as Device from "expo-device";
-import { AntDesign } from "@expo/vector-icons";
-import {
-  StyleSheet,
-  TouchableOpacity,
-  View,
-  Platform,
-  useWindowDimensions,
-} from "react-native";
-import { SafeAreaView } from "react-native-safe-area-context";
-import { AppText } from "../components/AppText";
-import { useTheme } from "../theme/ThemeProvider";
+import { Platform } from "react-native";
 import type { RootStackParamList } from "./navigationTypes";
 import LoginScreen from "../features/auth/LoginScreen";
 import CompleteProfileScreen from "../features/auth/CompleteProfile";
@@ -45,97 +35,6 @@ if (Device.isDevice && Platform.OS !== "web") {
   });
 }
 
-export const CustomHeader = () => {
-  const { colors } = useTheme();
-  return (
-    <SafeAreaView
-      style={[styles.headerContainer, { backgroundColor: colors.primary }]}
-    >
-      <HeaderTitle />
-    </SafeAreaView>
-  );
-};
-
-function HeaderTitle() {
-  return (
-    <AppText
-      variant="display"
-      color="primaryText"
-      accessibilityRole="header"
-      align="center"
-      style={styles.headerTitle}
-    >
-      BEER PASSPORT
-    </AppText>
-  );
-}
-
-export const CustomHeaderWithBack = ({ onBack }: { onBack: () => void }) => {
-  const theme = useTheme();
-  const { fontScale } = useWindowDimensions();
-  const stacked = fontScale >= 1.5;
-  const target = theme.sizing.minTouchTarget;
-  return (
-    <SafeAreaView
-      style={[
-        styles.headerContainer,
-        { backgroundColor: theme.colors.primary },
-      ]}
-    >
-      <View
-        testID="header-navigation-row"
-        style={[styles.headerRow, stacked && styles.headerStack]}
-      >
-        <TouchableOpacity
-          accessibilityRole="button"
-          accessibilityLabel="Go back"
-          onPress={onBack}
-          style={[
-            styles.backButton,
-            stacked && styles.backButtonStacked,
-            { minWidth: target, minHeight: target },
-          ]}
-        >
-          <AntDesign
-            name="left"
-            size={30}
-            color={theme.colors.primaryText}
-            accessible={false}
-          />
-        </TouchableOpacity>
-        <HeaderTitle />
-        {!stacked && <View style={{ width: target }} />}
-      </View>
-    </SafeAreaView>
-  );
-};
-
-const styles = StyleSheet.create({
-  headerContainer: {
-    padding: 10,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  headerRow: {
-    width: "100%",
-    flexDirection: "row",
-    alignItems: "center",
-  },
-  headerStack: {
-    flexDirection: "column",
-    alignItems: "stretch",
-  },
-  backButton: {
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  backButtonStacked: { alignSelf: "flex-start" },
-  headerTitle: {
-    flexShrink: 1,
-    flexGrow: 1,
-  },
-});
-
 const Stack = createNativeStackNavigator<RootStackParamList>();
 
 function AuthenticatedTabs() {
@@ -146,11 +45,7 @@ function AuthenticatedTabs() {
     return () => deepLinkCoordinator.setNavigationReady(false);
   }, []);
 
-  return (
-    <BottomTabNavigator
-      backHeader={(onBack) => <CustomHeaderWithBack onBack={onBack} />}
-    />
-  );
+  return <BottomTabNavigator />;
 }
 
 export default function RootNavigator() {
@@ -160,26 +55,15 @@ export default function RootNavigator() {
   return (
     <Stack.Navigator
       initialRouteName="Login"
-      screenOptions={{
-        header: ({ navigation }) => (
-          <CustomHeaderWithBack onBack={navigation.goBack} />
-        ),
-      }}
+      screenOptions={{ headerShown: false }}
     >
-      <Stack.Screen
-        name="Login"
-        component={LoginScreen}
-        options={{
-          headerShown: false,
-        }}
-      />
+      <Stack.Screen name="Login" component={LoginScreen} />
       <Stack.Screen name="CreateNewAccount" component={CreatNewAccount} />
       <Stack.Screen name="CompleteProfile" component={CompleteProfileScreen} />
       {uid !== null && (
         <Stack.Screen
           name="BottomTabNavigator"
           navigationKey={uid}
-          options={{ headerShown: false }}
           component={AuthenticatedTabs}
         />
       )}

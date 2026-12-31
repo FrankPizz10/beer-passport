@@ -7,11 +7,12 @@ import {
   StyleSheet,
   View,
 } from "react-native";
-import { Ionicons } from "@expo/vector-icons";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { isApiErrorKind } from "../../api/errors";
 import { AppText } from "../../components/AppText";
 import { BeerArtwork } from "../../components/BeerArtwork";
+import { StackScreenHeader } from "../../components/StackScreenHeader";
+import { BeerRowActions } from "../beers/BeerRowActions";
 import { Button } from "../../components/Button";
 import { Card } from "../../components/Card";
 import { canonicalUrlFor } from "../../deepLinks/routes";
@@ -118,30 +119,23 @@ export function CatalogScreen({
       style={[layout.root, { backgroundColor: theme.colors.background }]}
       edges={["top", "bottom"]}
     >
-      <View
-        style={[layout.header, { borderBottomColor: theme.colors.divider }]}
-      >
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel={backLabel}
-          onPress={onBack}
-          style={layout.iconButton}
-        >
-          <BeerDetailArtwork name="back" size={30} />
-        </Pressable>
-        {data && kind === "breweries" ? (
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel="Share brewery"
-            onPress={() => void share()}
-            style={layout.iconButton}
-          >
-            <BeerDetailArtwork name="share" size={30} />
-          </Pressable>
-        ) : (
-          <View style={layout.iconButton} />
-        )}
-      </View>
+      <StackScreenHeader
+        title={label}
+        backLabel={backLabel}
+        onBack={onBack}
+        action={
+          data && kind === "breweries" ? (
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Share brewery"
+              onPress={() => void share()}
+              style={layout.iconButton}
+            >
+              <BeerDetailArtwork name="share" size={30} />
+            </Pressable>
+          ) : undefined
+        }
+      />
       <ScrollView
         contentContainerStyle={layout.content}
         showsVerticalScrollIndicator={false}
@@ -381,70 +375,75 @@ export function CatalogScreen({
               </Card>
             ) : (
               visible.map((beer) => {
-                const status = tried.ids ? tried.ids.has(beer.id) : undefined;
+                const status =
+                  tried.lastKnownIds?.has(beer.id) ?? tried.ids?.has(beer.id);
                 return (
-                  <Pressable
+                  <View
                     key={beer.id}
-                    accessibilityRole="button"
-                    accessibilityLabel={`Open ${beer.name}${status ? ", tried" : ""}`}
-                    onPress={() => onBeer(beer.id)}
-                    style={({ pressed }) => [
+                    style={[
                       layout.row,
-                      {
-                        borderBottomColor: theme.colors.divider,
-                        opacity: pressed ? 0.76 : 1,
-                      },
+                      { borderBottomColor: theme.colors.divider },
                     ]}
                   >
-                    <BeerArtwork size={56} />
-                    <View style={layout.copy}>
-                      <AppText
-                        variant="title"
-                        color="title"
-                        style={{
-                          fontFamily: theme.fontFamilies.display,
-                          fontWeight: "normal",
-                        }}
-                      >
-                        {beer.name}
-                      </AppText>
-                      {kind === "categories" && beer.brewery && (
-                        <AppText variant="bodySmall" color="textSecondary">
-                          {beer.brewery}
-                        </AppText>
-                      )}
-                      {beer.abv !== undefined && (
-                        <AppText variant="bodySmall" color="textSecondary">
-                          {beer.abv}% ABV
-                        </AppText>
-                      )}
-                      {beer.style && (
-                        <View
-                          style={[
-                            layout.tag,
-                            {
-                              borderColor: theme.colors.borderMuted,
-                              backgroundColor: theme.colors.surface,
-                            },
-                          ]}
+                    <Pressable
+                      accessibilityRole="button"
+                      accessibilityLabel={`Open ${beer.name}${status ? ", tried" : ""}`}
+                      onPress={() => onBeer(beer.id)}
+                      style={({ pressed }) => [
+                        layout.rowBody,
+                        { opacity: pressed ? 0.76 : 1 },
+                      ]}
+                    >
+                      <BeerArtwork size={56} />
+                      <View style={layout.copy}>
+                        <AppText
+                          variant="title"
+                          color="title"
+                          style={{
+                            fontFamily: theme.fontFamilies.display,
+                            fontWeight: "normal",
+                          }}
                         >
-                          <AppText variant="bodySmall" color="title">
-                            {beer.style}
+                          {beer.name}
+                        </AppText>
+                        {kind === "categories" && beer.brewery && (
+                          <AppText variant="bodySmall" color="textSecondary">
+                            {beer.brewery}
                           </AppText>
-                        </View>
-                      )}
-                    </View>
-                    {status === true ? (
-                      <BeerDetailArtwork name="tried" size={28} />
-                    ) : status === false ? (
-                      <Ionicons
-                        name="ellipse-outline"
-                        size={25}
-                        color={theme.colors.textSecondary}
-                        accessible={false}
-                      />
-                    ) : null}
-                  </Pressable>
+                        )}
+                        {beer.abv !== undefined && (
+                          <AppText variant="bodySmall" color="textSecondary">
+                            {beer.abv}%
+                          </AppText>
+                        )}
+                        {beer.style && (
+                          <View
+                            style={[
+                              layout.tag,
+                              {
+                                borderColor: theme.colors.borderMuted,
+                                backgroundColor: theme.colors.surface,
+                              },
+                            ]}
+                          >
+                            <AppText variant="bodySmall" color="title">
+                              {beer.style}
+                            </AppText>
+                          </View>
+                        )}
+                      </View>
+                    </Pressable>
+                    <BeerRowActions
+                      beerId={beer.id}
+                      name={beer.name}
+                      source="search"
+                      activity={{
+                        tried: status,
+                        liked: tried.likedIds?.has(beer.id),
+                        ready: tried.ids !== undefined,
+                      }}
+                    />
+                  </View>
                 );
               })
             )}
@@ -457,13 +456,6 @@ export function CatalogScreen({
 
 const layout = StyleSheet.create({
   root: { flex: 1 },
-  header: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-    paddingHorizontal: 16,
-    borderBottomWidth: StyleSheet.hairlineWidth,
-  },
   iconButton: {
     minWidth: 48,
     minHeight: 48,
@@ -492,10 +484,17 @@ const layout = StyleSheet.create({
     borderRadius: 20,
     borderWidth: 1,
   },
+  rowBody: {
+    flex: 1,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+    minHeight: 44,
+  },
   row: {
     flexDirection: "row",
     alignItems: "center",
-    gap: 12,
+    gap: 8,
     paddingVertical: 10,
     borderBottomWidth: StyleSheet.hairlineWidth,
   },

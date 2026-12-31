@@ -9,14 +9,17 @@ import {
 } from "react-native";
 import { useTheme } from "../../theme/ThemeProvider";
 import { AppText } from "../../components/AppText";
+import { StackScreenHeader } from "../../components/StackScreenHeader";
 import { ScreenLayout } from "../../components/ScreenLayout";
 import { HomeArtwork } from "../home/HomeArtwork";
 
 export function AuthPage({
   title,
+  onBack,
   children,
 }: {
   title: string;
+  onBack?: () => void;
   children: ReactNode;
 }) {
   const theme = useTheme();
@@ -38,7 +41,13 @@ export function AuthPage({
         align="center"
         accessibilityRole="header"
         maxFontSizeMultiplier={1.3}
-        style={styles.wordmark}
+        style={[
+          styles.wordmark,
+          {
+            fontFamily: theme.fontFamilies.display,
+            fontWeight: theme.fontWeights.regular,
+          },
+        ]}
       >
         Beer Passport
       </AppText>
@@ -48,15 +57,25 @@ export function AuthPage({
           { backgroundColor: theme.colors.accentEarnedLine },
         ]}
       />
-      <AppText
-        variant="title"
-        color="title"
-        align="center"
-        accessibilityRole="header"
-        style={styles.title}
-      >
-        {title}
-      </AppText>
+      {onBack ? (
+        <StackScreenHeader title={title} backLabel="Go back" onBack={onBack} />
+      ) : (
+        <AppText
+          variant="title"
+          color="title"
+          align="center"
+          accessibilityRole="header"
+          style={[
+            styles.title,
+            {
+              fontFamily: theme.fontFamilies.display,
+              fontWeight: theme.fontWeights.regular,
+            },
+          ]}
+        >
+          {title}
+        </AppText>
+      )}
       {children}
     </ScreenLayout>
   );
@@ -170,9 +189,9 @@ const styles = StyleSheet.create({
     paddingHorizontal: 24,
     paddingVertical: 28,
   },
-  wordmark: { fontFamily: "Fraunces", marginBottom: 10 },
+  wordmark: { marginBottom: 10 },
   rule: { width: 72, height: 1, alignSelf: "center", marginBottom: 18 },
-  title: { fontFamily: "Fraunces", marginBottom: 20 },
+  title: { marginBottom: 20 },
   field: { gap: 6 },
   label: { marginLeft: 2 },
   inputWrap: {

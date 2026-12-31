@@ -5,7 +5,7 @@ import { Pressable, ScrollView, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { AppText } from "../../components/AppText";
 import { Card } from "../../components/Card";
-import { SocialBackButton } from "../social/SocialBackButton";
+import { StackScreenHeader } from "../../components/StackScreenHeader";
 import { useAuthContext } from "../../auth/AuthContext";
 import type { ProfileProps } from "../../app/navigationTypes";
 import { useTheme } from "../../theme/ThemeProvider";
@@ -125,26 +125,26 @@ const ProfileScreen = (props: ProfileProps) => {
         }}
         showsVerticalScrollIndicator={false}
       >
-        <SocialBackButton label="Back" onPress={() => navigation.goBack()} />
-
-        <View
-          style={{
-            flexDirection: "row",
-            alignItems: "center",
-            justifyContent: "space-between",
-          }}
-        >
-          <AppText variant="display" color="title" accessibilityRole="header">
-            My profile
-          </AppText>
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel="Account settings"
-            onPress={() => navigation.navigate("Account")}
-          >
-            <SocialArtwork name="settings" size={44} />
-          </Pressable>
-        </View>
+        <StackScreenHeader
+          title="My profile"
+          backLabel="Go back"
+          onBack={() => navigation.goBack()}
+          action={
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Account settings"
+              onPress={() => navigation.navigate("Account")}
+              style={{
+                minWidth: theme.sizing.minTouchTarget,
+                minHeight: theme.sizing.minTouchTarget,
+                alignItems: "center",
+                justifyContent: "center",
+              }}
+            >
+              <SocialArtwork name="settings" size={44} />
+            </Pressable>
+          }
+        />
         <View style={{ gap: theme.spacing.md }}>
           <Card
             color="surface"
@@ -203,7 +203,7 @@ const ProfileScreen = (props: ProfileProps) => {
         <DestinationGroup title="Earned visas">
           {badges.isError ? (
             <SocialState
-              title="Badges unavailable"
+              title="Stamps unavailable"
               action={
                 <Pressable onPress={() => void badges.refetch()}>
                   <AppText color="title">Retry</AppText>
@@ -211,7 +211,7 @@ const ProfileScreen = (props: ProfileProps) => {
               }
             />
           ) : badges.isPending ? (
-            <SocialState title="Loading badges" loading />
+            <SocialState title="Loading stamps" loading />
           ) : earned?.length ? (
             <View
               style={{
@@ -233,7 +233,7 @@ const ProfileScreen = (props: ProfileProps) => {
               ))}
             </View>
           ) : (
-            <SocialState title="No earned badges yet" />
+            <SocialState title="No earned stamps yet" />
           )}
           <Pressable
             accessibilityRole="button"

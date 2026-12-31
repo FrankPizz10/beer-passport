@@ -5,8 +5,7 @@ import { Button } from "../../components/Button";
 import { useTheme } from "../../theme/ThemeProvider";
 import { useCollections } from "../collections/hooks";
 import { useYourBadges } from "../library/useYourBadges";
-import { HomeArtwork } from "../home/HomeArtwork";
-import { DiscoverArtwork } from "./DiscoverArtwork";
+import { CollectionLeadingIcon } from "../collections/CollectionArtwork";
 
 export function DiscoverCollections({
   openCollection,
@@ -84,7 +83,7 @@ export function DiscoverCollections({
               />
             </View>
           )}
-          {collections.data.slice(0, 2).map((collection, index) => {
+          {collections.data.slice(0, 2).map((collection) => {
             const badge = progressById.get(collection.id);
             const percent =
               badge && Number.isFinite(badge.progress)
@@ -110,11 +109,10 @@ export function DiscoverCollections({
                 <View
                   style={[styles.tile, { backgroundColor: colors.background }]}
                 >
-                  {index === 0 ? (
-                    <HomeArtwork name="tried" size={38} />
-                  ) : (
-                    <DiscoverArtwork name="globe" size={38} />
-                  )}
+                  <CollectionLeadingIcon
+                    completed={badge?.earned === true}
+                    size={38}
+                  />
                 </View>
                 <View style={styles.copy}>
                   <AppText color="title" weight="semibold">

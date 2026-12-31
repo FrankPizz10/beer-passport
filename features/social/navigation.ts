@@ -7,16 +7,16 @@ export function socialBackLabel(
     routes[routes.findIndex((route) => route.key === currentKey) - 1]?.name;
   switch (previous) {
     case "Notifications":
-      return "Updates";
+      return "Back to Updates";
     case "Profile":
-      return "Profile";
+      return "Back to Profile";
     case "Home":
-      return "Home";
+      return "Back to Home";
     case "Friends":
-      return "Friends";
+      return "Back to Friends";
     case "SearchUsers":
-      return "Search people";
+      return "Back to Search people";
     default:
-      return "Back";
+      return "Go back";
   }
 }

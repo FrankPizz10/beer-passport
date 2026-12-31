@@ -12,8 +12,10 @@ import React, { useState } from "react";
 import { StyleSheet, Text, TouchableOpacity } from "react-native";
 import { config } from "../Constants/env";
 import { throwControlledTestCrash } from "./testCrash";
+import { useTheme } from "../theme/ThemeProvider";
 
 export function CrashTestTrigger(): React.ReactNode {
+  const { colors } = useTheme();
   const [armed, setArmed] = useState(false);
 
   if (!config.crashTestEnabled) {
@@ -25,12 +27,15 @@ export function CrashTestTrigger(): React.ReactNode {
   }
   return (
     <TouchableOpacity
-      style={styles.button}
+      style={[styles.button, { backgroundColor: colors.danger }]}
       onPress={() => setArmed(true)}
       accessibilityRole="button"
       accessibilityLabel="Trigger a controlled test crash"
     >
-      <Text style={styles.label} maxFontSizeMultiplier={1.2}>
+      <Text
+        style={[styles.label, { color: colors.dangerText }]}
+        maxFontSizeMultiplier={1.2}
+      >
         Trigger test crash (P0.6 dev only)
       </Text>
     </TouchableOpacity>
@@ -39,13 +44,11 @@ export function CrashTestTrigger(): React.ReactNode {
 
 const styles = StyleSheet.create({
   button: {
-    backgroundColor: "#B00020",
     paddingVertical: 8,
     paddingHorizontal: 12,
     alignItems: "center",
   },
   label: {
-    color: "white",
     fontSize: 13,
     fontWeight: "bold",
   },

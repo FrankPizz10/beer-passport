@@ -48,10 +48,10 @@ afterEach(() => {
 });
 
 it.each([
-  ["Notifications", "Updates"],
-  ["Profile", "Profile"],
-  ["Home", "Home"],
-  ["SearchUsers", "Search people"],
+  ["Notifications", "Back to Updates"],
+  ["Profile", "Back to Profile"],
+  ["Home", "Back to Home"],
+  ["SearchUsers", "Back to Search people"],
 ])("labels Back for a Friends screen opened from %s", async (source, label) => {
   const props = {
     route: { key: "friends" },
@@ -115,6 +115,39 @@ it("opens the other person in both friendship directions", async () => {
   );
   expect(mockNavigate).toHaveBeenCalledWith("FriendProfile", { friend_id: 2 });
   expect(screen.queryByText("@me")).toBeNull();
+});
+
+it("renders the normalized friend when the current profile is in either column", async () => {
+  mockFetchFriends.mockResolvedValue([
+    {
+      id: 12,
+      user_1: 1,
+      user_2: 2,
+      users_friends_user_2Tousers: alex,
+    },
+    {
+      id: 13,
+      user_1: 3,
+      user_2: 1,
+      users_friends_user_2Tousers: jamie,
+    },
+  ]);
+  const screen = await render(<FriendScreen {...friendProps()} />);
+  await waitFor(() => expect(screen.getByText("@jamie")).toBeTruthy());
+  await fireEvent.press(
+    screen.getByRole("button", { name: "Open jamie's profile" }),
+  );
+  expect(mockNavigate).toHaveBeenCalledWith("FriendProfile", { friend_id: 3 });
+});
+
+it("shows an error for a friendship without the other profile", async () => {
+  mockFetchFriends.mockResolvedValue([
+    { id: 14, user_1: 3, user_2: 1, users_friends_user_2Tousers: own },
+  ]);
+  const screen = await render(<FriendScreen {...friendProps()} />);
+  await waitFor(() =>
+    expect(screen.getByText("Friends unavailable")).toBeTruthy(),
+  );
 });
 
 it("waits for identity and retries a failed identity without reading friends", async () => {

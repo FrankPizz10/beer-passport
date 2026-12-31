@@ -23,6 +23,7 @@ import type {
   RootStackParamList,
 } from "../../app/navigationTypes";
 import type { DeletionState } from "../../auth/deletion";
+import { StackScreenHeader } from "../../components/StackScreenHeader";
 import MockDeleteAccountButton from "../../features/account/DeleteAccountButton";
 
 let mockCurrentUid: string | null = "alice";
@@ -161,13 +162,20 @@ function mockScreen(
       >
         <Text>Search users</Text>
       </Pressable>
-      <Pressable
-        accessibilityRole="button"
-        accessibilityLabel={`${name} back`}
-        onPress={() => navigation.goBack()}
-      >
-        <Text>Back</Text>
-      </Pressable>
+      {![
+        "Login",
+        "CompleteProfile",
+        "Home",
+        "SearchBeers",
+        "Notifications",
+        "YourBeers",
+      ].includes(name) && (
+        <StackScreenHeader
+          title={name}
+          backLabel={`${name} back`}
+          onBack={() => navigation.goBack()}
+        />
+      )}
       <Pressable
         accessibilityRole="button"
         accessibilityLabel={`${name} enter app`}
@@ -328,6 +336,7 @@ it("shows four tabs after authentication and keeps details within the selected t
   const screen = await render(tree("alice"));
   await fireEvent.press(screen.getByLabelText("Login enter app"));
   await waitFor(() => expect(ref.getCurrentRoute()?.name).toBe("Home"));
+  expect(screen.queryByTestId("header-navigation-row")).toBeNull();
   for (const label of ["Home", "Discover", "Updates", "Passport"])
     expect(screen.getByLabelText(label)).toBeTruthy();
   expect(
@@ -339,6 +348,8 @@ it("shows four tabs after authentication and keeps details within the selected t
   await fireEvent.press(screen.getByLabelText("SearchBeers open beer"));
   await waitFor(() => expect(ref.getCurrentRoute()?.name).toBe("Beer"));
   expect(screen.getByLabelText("Updates")).toBeTruthy();
+  expect(screen.getAllByTestId("header-navigation-row")).toHaveLength(1);
+  expect(screen.queryByText("BEER PASSPORT")).toBeNull();
   await fireEvent.press(screen.getByLabelText("Beer back"));
   await waitFor(() => expect(ref.getCurrentRoute()?.name).toBe("SearchBeers"));
 });

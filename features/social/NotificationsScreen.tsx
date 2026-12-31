@@ -1,6 +1,6 @@
 import React, { useRef, useState } from "react";
 import { Pressable, ScrollView, useWindowDimensions, View } from "react-native";
-import { useIsFocused, useNavigation } from "@react-navigation/native";
+import { useIsFocused } from "@react-navigation/native";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useAuthUid } from "../../api/auth";
@@ -28,7 +28,7 @@ import {
 } from "./updatesApi";
 
 export default function NotificationsScreen(props: NotificationsProps) {
-  const navigation = useNavigation<(typeof props)["navigation"]>();
+  const { navigation } = props;
   const theme = useTheme();
   const { fontScale, width } = useWindowDimensions();
   const stacked = fontScale >= 1.4 || width < 360;
@@ -154,6 +154,7 @@ export default function NotificationsScreen(props: NotificationsProps) {
               </AppText>
             </View>
             <Pressable
+              testID="updates-open-friends"
               accessibilityRole="button"
               accessibilityLabel="Open friends"
               onPress={() => navigation.navigate("Friends")}

@@ -58,6 +58,7 @@ const mockProviderState = {
 const mockAlert = jest.fn();
 (globalThis as { alert?: unknown }).alert = mockAlert;
 
+jest.mock("@expo/vector-icons", () => ({ Ionicons: () => null }));
 jest.mock("../../auth/AuthContext", () => mockAuthContextModule);
 
 jest.mock("../../auth/firebase", () => ({

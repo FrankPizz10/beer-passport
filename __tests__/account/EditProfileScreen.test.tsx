@@ -39,8 +39,8 @@ beforeEach(() => {
 });
 
 it.each([
-  ["Account", "Account settings"],
-  ["Profile", "Profile"],
+  ["Account", "Back to account settings"],
+  ["Profile", "Back to profile"],
 ])(
   "returns to %s and never offers an unsupported username write",
   async (source, label) => {

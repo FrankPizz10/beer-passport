@@ -6,7 +6,10 @@ import { useAuthUid } from "../../api/auth";
 
 const unreadSchema = z.object({
   unViewedCount: z.number().int().nonnegative(),
+  unViewedIds: z.array(z.number().int().positive()).optional(),
 });
+
+export type UnreadNotifications = z.infer<typeof unreadSchema>;
 
 export const notificationKeys = {
   list: (uid: string) => ["user", uid, "notifications", "list"] as const,

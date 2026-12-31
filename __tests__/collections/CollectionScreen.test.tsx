@@ -70,6 +70,14 @@ jest.mock("@react-navigation/native", () => ({
   useNavigation: () => ({ navigate: mockNavigate }),
   getFocusedRouteNameFromRoute: () => undefined,
 }));
+jest.mock("../../features/beers/hooks", () => ({
+  useSetUserBeer: () => ({ mutateAsync: jest.fn() }),
+  useRemoveUserBeer: () => ({ mutateAsync: jest.fn() }),
+  useUserBeerWritePending: () => false,
+}));
+jest.mock("../../monitoring/connectivity", () => ({
+  useConnectivity: () => ({ isConnected: true, isInternetReachable: true }),
+}));
 jest.mock("@expo/vector-icons", () => ({
   Ionicons: () => null,
   MaterialCommunityIcons: () => null,
@@ -339,8 +347,6 @@ it("distinguishes a durable stamp from current tried activity", async () => {
   ];
   await render(<CollectionScreen {...props} />);
   expect(screen.getByText("Stamp earned")).toBeTruthy();
-  expect(
-    screen.getByText("Current activity · 1 of 2 beers tried"),
-  ).toBeTruthy();
+  expect(screen.getByText("1 of 2 tried")).toBeTruthy();
   expect(screen.getByText("1 left to try")).toBeTruthy();
 });

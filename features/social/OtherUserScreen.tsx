@@ -6,7 +6,7 @@ import type { FriendProfileProps } from "../../app/navigationTypes";
 import { AppText } from "../../components/AppText";
 import { Button } from "../../components/Button";
 import { Card } from "../../components/Card";
-import { SocialBackButton } from "./SocialBackButton";
+import { StackScreenHeader } from "../../components/StackScreenHeader";
 import { socialBackLabel } from "./navigation";
 import { EarnedBadgeStamp } from "../../components/EarnedBadgeStamp";
 import { useTheme } from "../../theme/ThemeProvider";
@@ -143,12 +143,13 @@ function FriendProfile(props: FriendProfileProps) {
           gap: theme.spacing.lg,
         }}
       >
-        <SocialBackButton
-          label={socialBackLabel(
+        <StackScreenHeader
+          title="Profile"
+          backLabel={socialBackLabel(
             props.navigation.getState().routes,
             props.route.key,
           )}
-          onPress={() => navigation.goBack()}
+          onBack={() => navigation.goBack()}
         />
         {profileLoading ? (
           <SocialState title="Loading profile" loading />
@@ -177,14 +178,7 @@ function FriendProfile(props: FriendProfileProps) {
                     setProfileAttempt((n) => n + 1);
                   }}
                 />
-              ) : (
-                <Button
-                  label="Back"
-                  accessibilityLabel="Go back"
-                  variant="ghost"
-                  onPress={() => navigation.goBack()}
-                />
-              )
+              ) : undefined
             }
           />
         ) : (
@@ -354,7 +348,7 @@ function FriendProfile(props: FriendProfileProps) {
                     [
                       ["tried", "Tried"],
                       ["favorites", "Favorites"],
-                      ["badges", "Badges"],
+                      ["badges", "Stamps"],
                     ] as const
                   ).map(([key, label]) => (
                     <Pressable
@@ -389,20 +383,20 @@ function FriendProfile(props: FriendProfileProps) {
                 </View>
                 {section === "badges" ? (
                   badgesQuery.isPending ? (
-                    <SocialState title="Loading badges" loading />
+                    <SocialState title="Loading stamps" loading />
                   ) : badgesQuery.isError ? (
                     <SocialState
                       title={
                         isApiError(badgesQuery.error) &&
                         badgesQuery.error.kind === "authorization"
-                          ? "Badges private"
-                          : "Badges unavailable"
+                          ? "Stamps private"
+                          : "Stamps unavailable"
                       }
-                      detail="Earned badges could not be shown."
+                      detail="Earned stamps could not be shown."
                       action={
                         <Button
                           label="Retry"
-                          accessibilityLabel="Retry loading badges"
+                          accessibilityLabel="Retry loading stamps"
                           variant="highlight"
                           onPress={() => void badgesQuery.refetch()}
                         />
@@ -430,8 +424,8 @@ function FriendProfile(props: FriendProfileProps) {
                     </View>
                   ) : (
                     <SocialState
-                      title="No earned badges yet"
-                      detail="Earned collection badges will appear here."
+                      title="No earned stamps yet"
+                      detail="Earned collection stamps will appear here."
                     />
                   )
                 ) : selectedQuery.isPending ? (

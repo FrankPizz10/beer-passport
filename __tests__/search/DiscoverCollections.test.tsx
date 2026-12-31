@@ -4,6 +4,8 @@ import { fireEvent, render, screen } from "@testing-library/react-native";
 import { DiscoverCollections } from "../../features/search/DiscoverCollections";
 import { ThemeProvider } from "../../theme/ThemeProvider";
 
+jest.mock("@expo/vector-icons", () => ({ Ionicons: () => null }));
+
 const mockCollections = {
   data: [{ id: 4, name: "Harbor", description: "Coastal beers" }] as
     { id: number; name: string; description: string }[] | undefined,

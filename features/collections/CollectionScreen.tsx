@@ -8,10 +8,11 @@ import {
   View,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
-import { Ionicons } from "@expo/vector-icons";
 import type { CollectionProps } from "../../app/navigationTypes";
 import { AppText } from "../../components/AppText";
 import { BeerArtwork } from "../../components/BeerArtwork";
+import { StackScreenHeader } from "../../components/StackScreenHeader";
+import { BeerRowActions, type BeerRowActivity } from "../beers/BeerRowActions";
 import { Button } from "../../components/Button";
 import { Card } from "../../components/Card";
 import { ReadFeedback, SharedState } from "../../components/SharedState";
@@ -73,29 +74,26 @@ const CollectionScreen = (props: CollectionProps) => {
     <SafeAreaView
       style={[styles.root, { backgroundColor: theme.colors.background }]}
     >
-      <View style={[styles.header, { paddingHorizontal: theme.spacing.xl }]}>
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel={backLabel}
-          style={styles.iconButton}
-          onPress={() => {
-            if (navigation.canGoBack()) navigation.goBack();
-            else navigation.navigate("HomeTab");
-          }}
-        >
-          <BeerDetailArtwork name="back" size={30} />
-        </Pressable>
-        {collection.data && (
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel="Share collection"
-            style={styles.iconButton}
-            onPress={() => void share()}
-          >
-            <BeerDetailArtwork name="share" size={30} />
-          </Pressable>
-        )}
-      </View>
+      <StackScreenHeader
+        title="Collection"
+        backLabel={backLabel}
+        onBack={() => {
+          if (navigation.canGoBack()) navigation.goBack();
+          else navigation.navigate("HomeTab");
+        }}
+        action={
+          collection.data && (
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Share collection"
+              style={styles.iconButton}
+              onPress={() => void share()}
+            >
+              <BeerDetailArtwork name="share" size={30} />
+            </Pressable>
+          )
+        }
+      />
       <ScrollView
         contentContainerStyle={[
           styles.content,
@@ -111,10 +109,6 @@ const CollectionScreen = (props: CollectionProps) => {
           query={collection}
           label="collection"
           onRetry={() => void collection.refetch()}
-          onBack={() => {
-            if (navigation.canGoBack()) navigation.goBack();
-            else navigation.navigate("HomeTab");
-          }}
         />
         {collection.data && (
           <>
@@ -190,7 +184,7 @@ const CollectionScreen = (props: CollectionProps) => {
                         color="accentEarnedLine"
                         weight="semibold"
                       >
-                        Your earned stamp is kept when tried activity changes.
+                        This stamp is yours to keep.
                       </AppText>
                     </View>
                   </View>
@@ -218,7 +212,7 @@ const CollectionScreen = (props: CollectionProps) => {
                   <AppText variant="bodySmall" color="textSecondary">
                     {count.tried === undefined
                       ? `${count.total} beers in the current collection`
-                      : `Current activity · ${count.tried} of ${count.total} beers tried`}
+                      : `${count.tried} of ${count.total} tried`}
                   </AppText>
                 )}
                 {status.kind === "completed" && count?.tried !== undefined && (
@@ -286,7 +280,13 @@ const CollectionScreen = (props: CollectionProps) => {
                       beerId={beerId}
                       name={beer?.name}
                       subtitle={labels.get(beerId)}
-                      tried={tried.ids ? tried.ids.has(beerId) : undefined}
+                      activity={{
+                        tried:
+                          tried.lastKnownIds?.has(beerId) ??
+                          tried.ids?.has(beerId),
+                        liked: tried.likedIds?.has(beerId),
+                        ready: tried.ids !== undefined,
+                      }}
                       onPress={() =>
                         navigation.navigate("Beer", {
                           beer_id: beerId,
@@ -308,60 +308,60 @@ function CollectionBeerRow({
   beerId,
   name,
   subtitle,
-  tried,
+  activity,
   onPress,
 }: {
   beerId: number;
   name?: string;
   subtitle?: string;
-  tried: boolean | undefined;
+  activity: BeerRowActivity;
   onPress: () => void;
 }) {
   const { colors } = useTheme();
   const unavailable = !name;
   return (
-    <Pressable
-      accessibilityRole="button"
-      accessibilityLabel={
-        unavailable
-          ? `Beer ${beerId} details unavailable`
-          : `View ${name}${tried ? ", tried" : ""}`
-      }
-      accessibilityState={unavailable ? { disabled: true } : undefined}
-      disabled={unavailable}
-      onPress={onPress}
-      style={({ pressed }) => [
-        styles.row,
-        { borderBottomColor: colors.divider, opacity: pressed ? 0.76 : 1 },
-      ]}
-    >
-      <BeerArtwork size={56} />
-      <View style={styles.copy}>
-        <AppText variant="body" color="title" weight="semibold">
-          {name ?? "Beer details unavailable"}
-        </AppText>
-        {subtitle ? (
-          <AppText variant="bodySmall" color="textSecondary">
-            {subtitle}
+    <View style={[styles.row, { borderBottomColor: colors.divider }]}>
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={
+          unavailable
+            ? `Beer ${beerId} details unavailable`
+            : `View ${name}${activity.tried ? ", tried" : ""}`
+        }
+        accessibilityState={unavailable ? { disabled: true } : undefined}
+        disabled={unavailable}
+        onPress={onPress}
+        style={({ pressed }) => [
+          styles.rowBody,
+          { opacity: pressed ? 0.76 : 1 },
+        ]}
+      >
+        <BeerArtwork size={56} />
+        <View style={styles.copy}>
+          <AppText variant="body" color="title" weight="semibold">
+            {name ?? "Beer details unavailable"}
           </AppText>
-        ) : null}
-        {unavailable && (
-          <AppText variant="bodySmall" color="textSecondary">
-            This catalog entry can’t be opened right now.
-          </AppText>
-        )}
-      </View>
-      {tried === true && !unavailable ? (
-        <BeerDetailArtwork name="tried" size={28} />
-      ) : tried === false && !unavailable ? (
-        <Ionicons
-          name="ellipse-outline"
-          size={25}
-          color={colors.textSecondary}
-          accessible={false}
+          {subtitle ? (
+            <AppText variant="bodySmall" color="textSecondary">
+              {subtitle}
+            </AppText>
+          ) : null}
+          {unavailable && (
+            <AppText variant="bodySmall" color="textSecondary">
+              This catalog entry can’t be opened right now.
+            </AppText>
+          )}
+        </View>
+      </Pressable>
+      {name && (
+        <BeerRowActions
+          beerId={beerId}
+          name={name}
+          source="collection"
+          activity={activity}
         />
-      ) : null}
-    </Pressable>
+      )}
+    </View>
   );
 }
 
@@ -369,11 +369,6 @@ export default CollectionScreen;
 
 const styles = StyleSheet.create({
   root: { flex: 1 },
-  header: {
-    flexDirection: "row",
-    justifyContent: "space-between",
-    alignItems: "center",
-  },
   iconButton: {
     minWidth: 48,
     minHeight: 48,
@@ -385,11 +380,18 @@ const styles = StyleSheet.create({
   state: { gap: 12 },
   earned: { flexDirection: "row", alignItems: "center", gap: 12 },
   list: { gap: 8 },
+  rowBody: {
+    flex: 1,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+    minHeight: 44,
+  },
   row: {
     minHeight: 76,
     flexDirection: "row",
     alignItems: "center",
-    gap: 12,
+    gap: 8,
     paddingVertical: 8,
     borderBottomWidth: StyleSheet.hairlineWidth,
   },

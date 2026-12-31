@@ -12,6 +12,12 @@
 /** @type {import("jest").Config} */
 module.exports = {
   preset: "jest-expo",
+  // Expo SDK keeps expo-asset nested under expo with npm’s dependency layout.
+  moduleNameMapper: {
+    "^expo-asset$": require.resolve("expo-asset", {
+      paths: [require.resolve("expo/package.json")],
+    }),
+  },
   testMatch: ["**/__tests__/**/*.test.{ts,tsx}"],
   // Render tests pay cold transform and first-render costs on CI
   // runners; the 5s Jest default timed out HomeScreen's first test

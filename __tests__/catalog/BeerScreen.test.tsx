@@ -80,6 +80,9 @@ jest.mock("../../features/catalog/useSavedCollectionProgress", () => ({
   useSavedCollectionProgress: () => mockProgress,
 }));
 
+jest.mock("../../monitoring/connectivity", () => ({
+  useConnectivity: () => ({ isConnected: true, isInternetReachable: true }),
+}));
 jest.mock("@expo/vector-icons", () => ({
   Ionicons: () => null,
   MaterialCommunityIcons: () => null,
@@ -180,9 +183,7 @@ describe("BeerScreen recovery", () => {
       cancelRefetch: false,
     });
     expect(mockUserBeerQuery.refetch).not.toHaveBeenCalled();
-    await user.press(
-      screen.getAllByRole("button", { name: "Back to Discover" })[1]!,
-    );
+    await user.press(screen.getByRole("button", { name: "Back to Discover" }));
     expect(mockGoBack).toHaveBeenCalledTimes(1);
     expect(mockNavigate).not.toHaveBeenCalled();
   });
@@ -226,7 +227,7 @@ describe("BeerScreen beverage actions", () => {
       const screen = await renderBeer();
       const user = userEvent.setup();
       const tried = screen.getByRole("button", {
-        name: "Mark beer as tried",
+        name: "Try beer",
         disabled: true,
       });
       const like = screen.getByRole("button", {
@@ -255,7 +256,7 @@ describe("BeerScreen beverage actions", () => {
 
   it("allows first-time logging after a confirmed empty result and waits for save confirmation", async () => {
     const screen = await renderBeer();
-    expect(screen.getByText("0% ABV")).toBeTruthy();
+    expect(screen.getByText("0%")).toBeTruthy();
     expect(screen.queryByText("Added to your passport")).toBeNull();
 
     let resolveSave!: (row: UserBeer) => void;
@@ -267,7 +268,7 @@ describe("BeerScreen beverage actions", () => {
     );
     await userEvent
       .setup()
-      .press(screen.getByRole("button", { name: "Mark beer as tried" }));
+      .press(screen.getByRole("button", { name: "Try beer" }));
 
     expect(mockSave).toHaveBeenCalledWith({
       beerId: 17,
@@ -285,7 +286,7 @@ describe("BeerScreen beverage actions", () => {
     expect(mockRefreshProgress).not.toHaveBeenCalled();
     await userEvent
       .setup()
-      .press(screen.getByRole("button", { name: "Continue exploring" }));
+      .press(screen.getByRole("button", { name: "Back to Discover" }));
     expect(mockGoBack).toHaveBeenCalledTimes(1);
   });
 
@@ -294,12 +295,11 @@ describe("BeerScreen beverage actions", () => {
     mockSave.mockImplementation(() => new Promise(() => {}));
 
     const user = userEvent.setup();
-    await user.press(
-      screen.getByRole("button", { name: "Mark beer as tried" }),
-    );
+    await user.press(screen.getByRole("button", { name: "Try beer" }));
     await user.press(
       screen.getByRole("button", {
-        name: "Updating your Passport",
+        name: "Try beer",
+        busy: true,
         disabled: true,
       }),
     );
@@ -318,7 +318,8 @@ describe("BeerScreen beverage actions", () => {
     const screen = await renderBeer();
     expect(
       screen.getByRole("button", {
-        name: "Updating your Passport",
+        name: "Try beer",
+        busy: true,
         disabled: true,
       }),
     ).toBeTruthy();
@@ -332,7 +333,7 @@ describe("BeerScreen beverage actions", () => {
     const screen = await renderBeer();
     await userEvent
       .setup()
-      .press(screen.getByRole("button", { name: "Mark beer as tried" }));
+      .press(screen.getByRole("button", { name: "Try beer" }));
 
     expect(
       screen.getByText("Couldn’t mark this beer as tried. Try again."),
@@ -340,7 +341,7 @@ describe("BeerScreen beverage actions", () => {
     expect(screen.queryByText("Added to your passport")).toBeNull();
     expect(
       screen.getByRole("button", {
-        name: "Mark beer as tried",
+        name: "Try beer",
         disabled: false,
       }),
     ).toBeTruthy();
@@ -358,9 +359,7 @@ describe("BeerScreen beverage actions", () => {
     );
     const screen = await renderBeer();
     const user = userEvent.setup();
-    await user.press(
-      screen.getByRole("button", { name: "Mark beer as tried" }),
-    );
+    await user.press(screen.getByRole("button", { name: "Try beer" }));
     expect(mockSave).toHaveBeenCalledWith({
       beerId: 17,
       liked: false,
@@ -398,7 +397,7 @@ describe("BeerScreen beverage actions", () => {
     const view = await renderBeer();
     await userEvent
       .setup()
-      .press(view.getByRole("button", { name: "Mark beer as tried" }));
+      .press(view.getByRole("button", { name: "Try beer" }));
 
     expect(mockRefreshProgress).toHaveBeenCalledWith(4);
     expect(view.getByText("Added to your passport")).toBeTruthy();
@@ -419,7 +418,7 @@ describe("BeerScreen beverage actions", () => {
     const screen = await renderBeer();
     await userEvent
       .setup()
-      .press(screen.getByRole("button", { name: "Mark beer as tried" }));
+      .press(screen.getByRole("button", { name: "Try beer" }));
     await act(() => {
       mockBlur();
       resolveSave({ id: 91, liked: false });
@@ -435,9 +434,7 @@ describe("BeerScreen beverage actions", () => {
     mockSave.mockResolvedValue({ id: 91, liked: false });
     const screen = await renderBeer();
     const user = userEvent.setup();
-    await user.press(
-      screen.getByRole("button", { name: "Mark beer as tried" }),
-    );
+    await user.press(screen.getByRole("button", { name: "Try beer" }));
     await user.press(
       screen.getByRole("button", { name: "View your Passport" }),
     );
@@ -605,6 +602,7 @@ it("draws a visible boundary around the Night Tried action", async () => {
   );
   const button = screen.getByRole("button", {
     name: "Remove beer from tried list",
+    selected: true,
   });
   expect(StyleSheet.flatten(button.props.style)).toEqual(
     expect.objectContaining({

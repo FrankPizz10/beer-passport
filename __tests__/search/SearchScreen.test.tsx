@@ -124,6 +124,20 @@ jest.mock("../../features/social/notificationHooks", () => ({
 jest.mock("../../analytics", () => ({
   analytics: { log: jest.fn() },
 }));
+jest.mock("../../features/beers/hooks", () => ({
+  useSetUserBeer: () => ({ mutateAsync: jest.fn() }),
+  useRemoveUserBeer: () => ({ mutateAsync: jest.fn() }),
+  useUserBeerWritePending: () => false,
+}));
+jest.mock("../../features/collections/useCollectionTried", () => ({
+  useCollectionTried: () => ({
+    ids: new Set<number>(),
+    likedIds: new Set<number>(),
+  }),
+}));
+jest.mock("../../monitoring/connectivity", () => ({
+  useConnectivity: () => ({ isConnected: true, isInternetReachable: true }),
+}));
 jest.mock("@expo/vector-icons", () => ({
   Ionicons: () => null,
   MaterialCommunityIcons: () => null,

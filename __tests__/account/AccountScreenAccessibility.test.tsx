@@ -22,6 +22,7 @@ const mockEmail =
   jest.fn<(user: typeof mockUser, email: string) => Promise<void>>();
 const mockSync = jest.fn<(uid: string, email: string) => Promise<void>>();
 let mockProfileEmail = "me@example.com";
+jest.mock("@expo/vector-icons", () => ({ Ionicons: () => null }));
 jest.mock("@react-navigation/native", () => ({
   useNavigation: () => ({
     navigate: mockNavigate,
@@ -255,7 +256,7 @@ it("allows closing after failure and retries without another Firebase change", a
   expect(mockRefresh).not.toHaveBeenCalled();
   await fireEvent.press(screen.getByLabelText("Retry email sync"));
   expect(await screen.findByText(/profile could not be synced/)).toBeTruthy();
-  await fireEvent.press(screen.getByLabelText("Cancel email update"));
+  await fireEvent.press(screen.getByLabelText("Close email update"));
   expect(screen.queryByLabelText("Retry email sync")).toBeNull();
   await fireEvent.press(screen.getByLabelText("Sync sign-in email"));
   await waitFor(() => expect(mockRefresh).toHaveBeenCalledTimes(1));
@@ -288,7 +289,7 @@ it("does not carry pending recovery to another signed-in account", async () => {
   );
   await fireEvent.press(screen.getByLabelText("Save email"));
   await screen.findByText(/profile could not be synced/);
-  await fireEvent.press(screen.getByLabelText("Cancel email update"));
+  await fireEvent.press(screen.getByLabelText("Close email update"));
   mockUser = { ...mockUser, uid: "other", email: "other@example.com" };
   mockProfileEmail = "other@example.com";
   await screen.rerender(<AccountScreen {...props} />);
@@ -331,5 +332,5 @@ it("does not change or sync email after switching accounts during reauthenticati
   expect(await screen.findByText(/Could not update your account/)).toBeTruthy();
   expect(mockEmail).not.toHaveBeenCalled();
   expect(mockSync).not.toHaveBeenCalled();
-  await fireEvent.press(screen.getByLabelText("Cancel email update"));
+  await fireEvent.press(screen.getByLabelText("Close email update"));
 });

@@ -11,10 +11,14 @@ import {
   StateSkeleton,
 } from "../../components/SharedState";
 import { BeerArtwork } from "../../components/BeerArtwork";
-import { HomeArtwork } from "../home/HomeArtwork";
+import { StackScreenHeader } from "../../components/StackScreenHeader";
+import { BeerActionToggle } from "../beers/BeerActionToggle";
+import { CollectionLeadingIcon } from "../collections/CollectionArtwork";
 import { DiscoverArtwork } from "../search/DiscoverArtwork";
 import { BeerDetailArtwork } from "./BeerDetailArtwork";
 import { analytics } from "../../analytics";
+import { useConnectivity } from "../../monitoring/connectivity";
+import { isOffline } from "../../monitoring/connectivityState";
 import { isApiErrorKind } from "../../api/errors";
 import type {
   BeerProps,
@@ -70,7 +74,7 @@ function BeerDetail({ navigation, route }: BeerProps) {
   const removeUserBeer = useRemoveUserBeer(beerId);
   const writePending = useUserBeerWritePending(beerId);
   const submitting = useRef(false);
-  const leavingConfirmation = useRef(false);
+  const saveVersion = useRef(0);
   const focusVersion = useRef(0);
   useEffect(
     () =>
@@ -82,11 +86,11 @@ function BeerDetail({ navigation, route }: BeerProps) {
   const [pendingStatus, setPendingStatus] = useState<{
     tried: boolean;
     liked: boolean;
+    action: BeerAction;
   }>();
   const [failedAction, setFailedAction] = useState<BeerAction>();
   const collection = useSavedCollectionProgress(beerId, !!beer);
   const [saved, setSaved] = useState<{
-    beerName: string;
     progress: SavedCollectionProgress;
   }>();
 
@@ -94,12 +98,17 @@ function BeerDetail({ navigation, route }: BeerProps) {
     userBeerQuery.isSuccess &&
     userBeer !== undefined &&
     !userBeerQuery.isPaused;
-  const showStatus = statusKnown && !writePending;
+  const showStatus = statusKnown;
   const tried = pendingStatus?.tried ?? (showStatus && userBeer !== null);
   const liked =
     pendingStatus?.liked ?? (showStatus && userBeer?.liked === true);
+  const offline = isOffline(useConnectivity());
   const mutationsDisabled =
-    !statusKnown || userBeerQuery.isFetching || writePending || !!pendingStatus;
+    offline ||
+    !statusKnown ||
+    userBeerQuery.isFetching ||
+    writePending ||
+    !!pendingStatus;
 
   const { routes } = navigation.getState();
   const previous = routes[routes.findIndex(({ key }) => key === route.key) - 1];
@@ -112,13 +121,8 @@ function BeerDetail({ navigation, route }: BeerProps) {
     else navigation.navigate("HomeTab");
   };
 
-  const leaveConfirmation = (action: () => void) => {
-    if (leavingConfirmation.current || !navigation.isFocused()) return;
-    leavingConfirmation.current = true;
-    action();
-  };
-
   const viewPassport = () => {
+    if (!navigation.isFocused()) return;
     if (previous?.name === "YourBeers") {
       leave();
     } else {
@@ -143,7 +147,6 @@ function BeerDetail({ navigation, route }: BeerProps) {
     if (
       mutationsDisabled ||
       submitting.current ||
-      saved ||
       !navigation.isFocused() ||
       (action === "try" && tried) ||
       (action === "remove" && !tried)
@@ -154,12 +157,14 @@ function BeerDetail({ navigation, route }: BeerProps) {
     const submittedFrom = focusVersion.current;
     // The hooks may update the cache optimistically. Keep the current labels
     // until this request settles.
-    setPendingStatus({ tried, liked });
+    setPendingStatus({ tried, liked, action });
     setFailedAction(undefined);
     const refreshProgress = action === "try" && collection.shouldRefresh;
     try {
       if (action === "remove") {
         await removeUserBeer.mutateAsync(beerId);
+        saveVersion.current++;
+        setSaved(undefined);
       } else {
         await setUserBeer.mutateAsync({
           beerId,
@@ -175,12 +180,12 @@ function BeerDetail({ navigation, route }: BeerProps) {
           navigation.isFocused() &&
           submittedFrom === focusVersion.current
         ) {
+          const version = ++saveVersion.current;
           setSaved({
-            beerName: beer.name,
             progress: { state: refreshProgress ? "loading" : "none" },
           });
           void progressRefresh?.then((progress) => {
-            setSaved({ beerName: beer.name, progress });
+            if (version === saveVersion.current) setSaved({ progress });
           });
         }
       }
@@ -191,21 +196,6 @@ function BeerDetail({ navigation, route }: BeerProps) {
       setPendingStatus(undefined);
     }
   };
-
-  if (saved) {
-    return (
-      <PassportSaved
-        {...saved}
-        returnLabel={
-          returnLabel === "Back to Discover"
-            ? "Continue exploring"
-            : returnLabel
-        }
-        onReturn={() => leaveConfirmation(leave)}
-        onViewPassport={() => leaveConfirmation(viewPassport)}
-      />
-    );
-  }
 
   const loading = !beer && beerQuery.isPending && !beerQuery.isPaused;
   const recovery = !beer && !loading;
@@ -238,34 +228,25 @@ function BeerDetail({ navigation, route }: BeerProps) {
       style={[styles.safeArea, { backgroundColor: theme.colors.background }]}
     >
       <View
-        style={[styles.navigation, { borderBottomColor: theme.colors.divider }]}
+        style={[styles.header, { borderBottomColor: theme.colors.divider }]}
       >
-        <Pressable
-          onPress={leave}
-          style={styles.iconButton}
-          accessibilityRole="button"
-          accessibilityLabel={returnLabel}
-        >
-          <BeerDetailArtwork name="back" size={30} />
-        </Pressable>
-        <HomeArtwork name="compass" size={34} />
-        <AppText
-          variant="title"
-          color="title"
-          style={[styles.wordmark, { fontFamily: theme.fontFamilies.display }]}
-        >
-          Beer Passport
-        </AppText>
-        {beer && (
-          <Pressable
-            onPress={() => void customShare()}
-            style={styles.iconButton}
-            accessibilityRole="button"
-            accessibilityLabel="Share beer"
-          >
-            <BeerDetailArtwork name="share" size={30} />
-          </Pressable>
-        )}
+        <StackScreenHeader
+          title="Beer details"
+          backLabel={returnLabel}
+          onBack={leave}
+          action={
+            beer && (
+              <Pressable
+                onPress={() => void customShare()}
+                style={styles.iconButton}
+                accessibilityRole="button"
+                accessibilityLabel="Share beer"
+              >
+                <BeerDetailArtwork name="share" size={30} />
+              </Pressable>
+            )
+          }
+        />
       </View>
       <ScrollView
         contentContainerStyle={[
@@ -289,7 +270,6 @@ function BeerDetail({ navigation, route }: BeerProps) {
               busy: beerQuery.isFetching && !beerQuery.isPaused,
               onPress: () => void beerQuery.refetch({ cancelRefetch: false }),
             }}
-            secondary={{ label: returnLabel, onPress: leave }}
           />
         )}
         {beer && (beerQuery.isError || beerQuery.isPaused) && (
@@ -335,6 +315,9 @@ function BeerDetail({ navigation, route }: BeerProps) {
                 )}
               </View>
             </Card>
+            {saved && (
+              <PassportSaved {...saved} onViewPassport={viewPassport} />
+            )}
             <View style={styles.info}>
               {beer.style?.style_name && (
                 <DetailRow
@@ -368,7 +351,7 @@ function BeerDetail({ navigation, route }: BeerProps) {
                 />
               )}
               {beer.abv != null && (
-                <DetailRow label="ABV" value={`${beer.abv}% ABV`} icon="abv" />
+                <DetailRow label="ABV" value={`${beer.abv}%`} icon="abv" />
               )}
             </View>
             {beer.descript && (
@@ -415,9 +398,15 @@ function BeerDetail({ navigation, route }: BeerProps) {
                         },
                       ]}
                     >
-                      <AppText weight="semibold" color="title">
-                        {member.name}
-                      </AppText>
+                      <View style={styles.collectionHeading}>
+                        <CollectionLeadingIcon
+                          completed={badge?.earned === true}
+                          size={32}
+                        />
+                        <AppText weight="semibold" color="title">
+                          {member.name}
+                        </AppText>
+                      </View>
                       {badge && (
                         <>
                           <View
@@ -515,41 +504,31 @@ function BeerDetail({ navigation, route }: BeerProps) {
             },
           ]}
         >
-          <Button
-            variant="highlight"
-            style={
-              tried
-                ? { borderWidth: 1, borderColor: theme.colors.accentEarnedLine }
-                : undefined
-            }
-            label={tried ? "Tried" : "Mark as tried"}
-            onPress={() => void submit(tried ? "remove" : "try")}
+          <BeerActionToggle
+            kind="tried"
+            selected={tried}
             disabled={mutationsDisabled}
-            loading={writePending || !!pendingStatus}
-            loadingAccessibilityLabel="Updating your Passport"
+            loading={
+              pendingStatus?.action === "try" ||
+              pendingStatus?.action === "remove" ||
+              (writePending && !pendingStatus)
+            }
+            onPress={() => void submit(tried ? "remove" : "try")}
             accessibilityLabel={
-              tried ? "Remove beer from tried list" : "Mark beer as tried"
+              tried ? "Remove beer from tried list" : "Try beer"
             }
           />
-          {tried && (
-            <View pointerEvents="none" style={styles.triedIcon}>
-              <BeerDetailArtwork name="tried" size={28} />
-            </View>
-          )}
-          <Pressable
-            style={[styles.likeAction, { borderColor: theme.colors.border }]}
-            onPress={() => void submit(liked ? "unlike" : "like")}
+          <BeerActionToggle
+            kind="liked"
+            selected={liked}
             disabled={mutationsDisabled}
-            accessibilityRole="button"
-            accessibilityState={{
-              disabled: mutationsDisabled,
-              selected: liked,
-            }}
+            loading={
+              pendingStatus?.action === "like" ||
+              pendingStatus?.action === "unlike"
+            }
+            onPress={() => void submit(liked ? "unlike" : "like")}
             accessibilityLabel={liked ? "Unlike beer" : "Like beer"}
-          >
-            <HomeArtwork name="likes" size={28} />
-            <AppText weight="semibold">{liked ? "Unlike" : "Like"}</AppText>
-          </Pressable>
+          />
         </View>
       )}
     </SafeAreaView>
@@ -661,12 +640,8 @@ export default BeerScreen;
 
 const styles = StyleSheet.create({
   safeArea: { flex: 1 },
-  navigation: {
-    minHeight: 56,
+  header: {
     paddingHorizontal: 16,
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 8,
     borderBottomWidth: StyleSheet.hairlineWidth,
   },
   iconButton: {
@@ -675,7 +650,6 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
   },
-  wordmark: { flex: 1 },
   content: { padding: 20, gap: 20 },
   centeredContent: { flexGrow: 1, justifyContent: "center" },
   hero: { flexDirection: "row", alignItems: "center", gap: 16, borderWidth: 1 },
@@ -711,25 +685,17 @@ const styles = StyleSheet.create({
     justifyContent: "center",
   },
   statusContainer: { alignItems: "center", gap: 8 },
+  collectionHeading: { flexDirection: "row", alignItems: "center", gap: 8 },
   progressCard: { borderWidth: 1, borderRadius: 14, padding: 14, gap: 8 },
   track: { height: 8, borderRadius: 4, overflow: "hidden" },
   fill: { height: "100%", borderRadius: 4 },
   actions: {
+    flexDirection: "row",
     paddingHorizontal: 20,
     paddingVertical: 12,
     gap: 8,
     borderTopWidth: StyleSheet.hairlineWidth,
   },
-  likeAction: {
-    minHeight: 48,
-    borderWidth: 1,
-    borderRadius: 14,
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "center",
-    gap: 8,
-  },
-  triedIcon: { position: "absolute", left: 36, top: 24 },
   recovery: { alignItems: "center", paddingHorizontal: 20, gap: 12 },
   recoveryActions: { alignSelf: "stretch", gap: 12, marginTop: 24 },
 });

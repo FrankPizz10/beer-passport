@@ -2,8 +2,8 @@
   "expo": {
     "android": {
       "adaptiveIcon": {
-        "backgroundColor": "#ffffff",
-        "foregroundImage": "./assets/BeerIcon.png"
+        "backgroundColor": "#081723",
+        "foregroundImage": "./assets/app-icon/adaptive-foreground-1024.png"
       },
       "googleServicesFile": "./google-services.json",
       "intentFilters": [
@@ -48,7 +48,7 @@
         "projectId": "451c62c3-bd28-4fc1-8724-1571c640478c"
       }
     },
-    "icon": "./assets/BeerIcon.png",
+    "icon": "./assets/app-icon/icon-1024.png",
     "ios": {
       "associatedDomains": ["applinks:web.beer-passport.com"],
       "bundleIdentifier": "com.beerpassport",
@@ -70,7 +70,7 @@
     "userInterfaceStyle": "automatic",
     "version": "1.0.12",
     "web": {
-      "favicon": "./assets/BeerIcon.png"
+      "favicon": "./assets/app-icon/favicon-48.png"
     },
     "plugins": [
       "@sentry/react-native",
@@ -88,9 +88,16 @@
       [
         "expo-splash-screen",
         {
-          "image": "./assets/CampfireSplash.png",
+          "image": "./assets/splash/splash-campfire-day-1290x2796.png",
           "resizeMode": "contain",
-          "backgroundColor": "#081723"
+          "backgroundColor": "#081723",
+          "ios": {
+            "enableFullScreenImage_legacy": true
+          },
+          "dark": {
+            "image": "./assets/splash/splash-campfire-night-1290x2796.png",
+            "backgroundColor": "#081723"
+          }
         }
       ],
       "expo-font",

@@ -1,6 +1,6 @@
 import { beforeEach, expect, it, jest } from "@jest/globals";
 import React from "react";
-import { fireEvent, render, screen } from "@testing-library/react-native";
+import { act, fireEvent, render, screen } from "@testing-library/react-native";
 import { ApiError } from "../../api/errors";
 import {
   CatalogScreen,
@@ -34,9 +34,21 @@ const beers = {
 jest.mock("../../features/catalog/hooks", () => ({
   useCatalog: () => ({ detail: mockDetail, beers: mockBeers }),
 }));
+const mockSave =
+  jest.fn<(input: { beerId: number; liked: boolean }) => Promise<void>>();
+const mockRemove = jest.fn<(beerId: number) => Promise<void>>();
+jest.mock("../../features/beers/hooks", () => ({
+  useSetUserBeer: () => ({ mutateAsync: mockSave }),
+  useRemoveUserBeer: () => ({ mutateAsync: mockRemove }),
+  useUserBeerWritePending: () => false,
+}));
+jest.mock("../../monitoring/connectivity", () => ({
+  useConnectivity: () => ({ isConnected: true, isInternetReachable: true }),
+}));
 jest.mock("@expo/vector-icons", () => ({ Ionicons: () => null }));
+const mockActivity = { ids: new Set([7]), likedIds: new Set<number>() };
 jest.mock("../../features/collections/useCollectionTried", () => ({
-  useCollectionTried: () => ({ ids: new Set([7]) }),
+  useCollectionTried: () => mockActivity,
 }));
 const mockEnrichment = {
   stylesComplete: true,
@@ -84,6 +96,10 @@ beforeEach(() => {
   mockEnrichment.failed = false;
   mockEnrichment.canRetry = false;
   jest.clearAllMocks();
+  mockActivity.ids = new Set([7]);
+  mockActivity.likedIds = new Set();
+  mockSave.mockReset();
+  mockRemove.mockReset();
 });
 it("opens a beer from the brewery", async () => {
   await show();
@@ -180,7 +196,7 @@ it("filters real rows by style and restores the full list", async () => {
     { id: 8, name: "Porter", styleId: 4, style: "Stout", abv: 5.1 },
   ];
   await show("categories");
-  expect(screen.getByText("6.8% ABV")).toBeTruthy();
+  expect(screen.getByText("6.8%")).toBeTruthy();
   await fireEvent.press(screen.getByRole("button", { name: "Stout" }));
   expect(screen.queryByText("Harbor Ale")).toBeNull();
   expect(screen.getByText("Porter")).toBeTruthy();
@@ -322,4 +338,81 @@ it("clears the selected style when refreshed beers have no styles", async () => 
     screen.getByRole("button", { name: "All styles" }).props.accessibilityState
       .selected,
   ).toBe(true);
+});
+
+it("keeps row actions separate from navigation, disables while saving and rolls back a failure", async () => {
+  let rejectSave!: (error: Error) => void;
+  mockSave.mockImplementation(
+    () =>
+      new Promise((_, reject) => {
+        rejectSave = reject;
+      }),
+  );
+  await show();
+  expect(
+    screen.getByRole("button", {
+      name: "Remove Harbor Ale from Tried",
+      selected: true,
+    }),
+  ).toBeTruthy();
+  await fireEvent.press(
+    screen.getByRole("button", { name: "Like Harbor Ale", selected: false }),
+  );
+  expect(mockSave).toHaveBeenCalledWith({ beerId: 7, liked: true });
+  expect(onBeer).not.toHaveBeenCalled();
+  expect(
+    screen.getByRole("button", {
+      name: "Like Harbor Ale",
+      disabled: true,
+      busy: true,
+    }),
+  ).toBeTruthy();
+  expect(
+    screen.getByRole("button", {
+      name: "Remove Harbor Ale from Tried",
+      disabled: true,
+      selected: true,
+    }),
+  ).toBeTruthy();
+  await act(() => rejectSave(new Error("Save failed")));
+  expect(
+    screen.getByRole("button", {
+      name: "Like Harbor Ale",
+      selected: false,
+      disabled: false,
+    }),
+  ).toBeTruthy();
+  expect(screen.getByText("Couldn’t update. Try again.")).toBeTruthy();
+});
+
+it("uses server-confirmed row selections and undoes Tried immediately", async () => {
+  mockActivity.likedIds = new Set([7]);
+  mockRemove.mockResolvedValue(undefined);
+  const view = await show();
+  expect(
+    screen.getByRole("button", { name: "Unlike Harbor Ale", selected: true }),
+  ).toBeTruthy();
+  await fireEvent.press(
+    screen.getByRole("button", { name: "Remove Harbor Ale from Tried" }),
+  );
+  expect(mockRemove).toHaveBeenCalledWith(7);
+  expect(onBeer).not.toHaveBeenCalled();
+  mockActivity.ids = new Set();
+  mockActivity.likedIds = new Set();
+  await view.rerender(
+    <ThemeProvider>
+      <CatalogScreen
+        kind="breweries"
+        id={1}
+        onBack={jest.fn()}
+        onBeer={onBeer}
+      />
+    </ThemeProvider>,
+  );
+  expect(
+    screen.getByRole("button", { name: "Try Harbor Ale", selected: false }),
+  ).toBeTruthy();
+  expect(
+    screen.getByRole("button", { name: "Like Harbor Ale", selected: false }),
+  ).toBeTruthy();
 });
