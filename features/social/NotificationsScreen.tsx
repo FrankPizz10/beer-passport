@@ -154,6 +154,7 @@ export default function NotificationsScreen(props: NotificationsProps) {
               </AppText>
             </View>
             <Pressable
+              testID="updates-open-friends"
               accessibilityRole="button"
               accessibilityLabel="Open friends"
               onPress={() => navigation.navigate("Friends")}

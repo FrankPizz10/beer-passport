@@ -48,10 +48,11 @@ export function useMarkUpdatesViewed({
     if (!ids.length) return;
 
     state.inFlight = true;
+    const unreadKey = notificationKeys.unread(uid);
+    const initialUnread = client.getQueryData<UnreadNotifications>(unreadKey);
     void markNotificationsViewed(ids)
       .then(async () => {
         const listKey = notificationKeys.list(uid);
-        const unreadKey = notificationKeys.unread(uid);
         // A pre-mutation GET must not overwrite a confirmed view operation.
         await Promise.all([
           client.cancelQueries({ queryKey: listKey }),
@@ -64,7 +65,22 @@ export function useMarkUpdatesViewed({
           ),
         );
         client.setQueryData<UnreadNotifications>(unreadKey, (previous) => {
-          if (!previous?.unViewedIds) return previous;
+          if (!previous) return previous;
+          if (!previous.unViewedIds) {
+            // A count that changed during the request may already include
+            // this view. Leave it to the refetch rather than subtract twice.
+            if (
+              !initialUnread ||
+              previous.unViewedCount !== initialUnread.unViewedCount
+            )
+              return previous;
+            return {
+              unViewedCount: Math.max(
+                0,
+                previous.unViewedCount - viewedIds.size,
+              ),
+            };
+          }
           const unViewedIds = previous.unViewedIds.filter(
             (id) => !viewedIds.has(id),
           );

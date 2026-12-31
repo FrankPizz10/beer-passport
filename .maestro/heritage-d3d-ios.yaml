@@ -10,5 +10,15 @@ appId: com.beerpassport
     visible:
       id: "updates-artwork-plane"
     timeout: 30000
-- assertVisible: "Open friends"
+- tapOn:
+    id: "updates-open-friends"
+- extendedWaitUntil:
+    visible: "People in your passport circle"
+    timeout: 30000
+- assertVisible: "Back to Updates"
+- tapOn: "Back to Updates"
+- extendedWaitUntil:
+    visible:
+      id: "updates-open-friends"
+    timeout: 30000
 - assertVisible: "Recent"

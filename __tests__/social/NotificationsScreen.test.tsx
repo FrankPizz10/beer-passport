@@ -329,3 +329,75 @@ it("clears the last unread update and Home badge together after confirmation", a
     });
   });
 });
+
+it("updates count-only unread responses after confirmation and reconciles", async () => {
+  const client = new QueryClient({
+    defaultOptions: { queries: { retry: false, gcTime: Infinity } },
+  });
+  client.setQueryData(["unread", "seed-user"], { unViewedCount: 3 });
+  mockUpdates.mockResolvedValue([
+    { id: 31, type: "NEW_FRIEND", message: "First update", viewed: false },
+    { id: 32, type: "LIKE", message: "Second update", viewed: false },
+  ]);
+  let confirm!: () => void;
+  mockMark.mockImplementationOnce(
+    () =>
+      new Promise((resolve) => {
+        confirm = resolve;
+      }),
+  );
+  const invalidate = jest.spyOn(client, "invalidateQueries");
+  const screen = await render(
+    <QueryClientProvider client={client}>
+      <NotificationsScreen {...props} />
+    </QueryClientProvider>,
+  );
+  await waitFor(() => expect(mockMark).toHaveBeenCalledWith([31, 32]));
+  expect(client.getQueryData(["unread", "seed-user"])).toEqual({
+    unViewedCount: 3,
+  });
+  const { act } = await import("@testing-library/react-native");
+  await act(async () => confirm());
+  await waitFor(() => {
+    expect(client.getQueryData(["unread", "seed-user"])).toEqual({
+      unViewedCount: 1,
+    });
+    expect(screen.queryByLabelText("First update, unread")).toBeNull();
+    expect(screen.getByLabelText("First update")).toBeTruthy();
+  });
+  expect(invalidate).toHaveBeenCalledWith({
+    queryKey: ["unread", "seed-user"],
+  });
+});
+
+it("does not subtract twice when a count-only refresh arrives during the view request", async () => {
+  const client = new QueryClient({
+    defaultOptions: { queries: { retry: false, gcTime: Infinity } },
+  });
+  client.setQueryData(["unread", "seed-user"], { unViewedCount: 2 });
+  mockUpdates.mockResolvedValue([
+    { id: 41, type: "LIKE", message: "A like", viewed: false },
+  ]);
+  let confirm!: () => void;
+  mockMark.mockImplementationOnce(
+    () =>
+      new Promise((resolve) => {
+        confirm = resolve;
+      }),
+  );
+  const screen = await render(
+    <QueryClientProvider client={client}>
+      <NotificationsScreen {...props} />
+    </QueryClientProvider>,
+  );
+  await waitFor(() => expect(mockMark).toHaveBeenCalledWith([41]));
+  const { act } = await import("@testing-library/react-native");
+  await act(async () => {
+    client.setQueryData(["unread", "seed-user"], { unViewedCount: 1 });
+    confirm();
+  });
+  await waitFor(() => expect(screen.getByLabelText("A like")).toBeTruthy());
+  expect(client.getQueryData(["unread", "seed-user"])).toEqual({
+    unViewedCount: 1,
+  });
+});
