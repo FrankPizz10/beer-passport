@@ -40,7 +40,7 @@ export function DiscoverCollections({
           onPress={openAll}
           style={styles.action}
         >
-          <AppText color="accentEarnedLine" weight="semibold">
+          <AppText color="accentText" weight="semibold">
             See all ›
           </AppText>
         </Pressable>

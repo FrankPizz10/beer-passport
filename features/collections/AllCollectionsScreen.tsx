@@ -252,9 +252,7 @@ function CollectionRow({
             <AppText
               variant="bodySmall"
               color={
-                status.kind === "completed"
-                  ? "accentEarnedLine"
-                  : "textSecondary"
+                status.kind === "completed" ? "accentText" : "textSecondary"
               }
               weight="semibold"
             >

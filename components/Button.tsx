@@ -95,6 +95,12 @@ export function Button({
         colors.background !== null
           ? { backgroundColor: theme.colors[colors.background] }
           : null,
+        variant === "primary" || variant === "highlight"
+          ? {
+              borderWidth: theme.borderWidths.thin,
+              borderColor: theme.colors.actionBorder,
+            }
+          : null,
         style,
       ]}
       onPress={onPress}

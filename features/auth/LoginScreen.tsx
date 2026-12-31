@@ -261,7 +261,7 @@ const LoginScreen = (props: LoginProps) => {
             }}
             style={styles.link}
           >
-            <AppText color="accentEarnedLine" weight="semibold">
+            <AppText color="accentText" weight="semibold">
               Forgot password?
             </AppText>
           </Pressable>
@@ -308,7 +308,7 @@ const LoginScreen = (props: LoginProps) => {
               disabled={anyBusy}
               style={styles.link}
             >
-              <AppText color="accentEarnedLine" weight="semibold">
+              <AppText color="accentText" weight="semibold">
                 Create account
               </AppText>
             </Pressable>

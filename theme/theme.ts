@@ -46,6 +46,8 @@ export interface ThemeColors {
   surfaceInverse: string;
   /** Primary action color (Heritage header surface). */
   primary: string;
+  /** Visible boundary for filled primary actions. */
+  actionBorder: string;
   /** Text/icons on `primary`. */
   primaryText: string;
   /** Brand highlight: header bar, in-app primary actions (navy). */
@@ -93,7 +95,9 @@ export interface ThemeColors {
   likedActionText: string;
   /** Earned/achievement accent (gold). */
   accentEarned: string;
-  /** Engraved gold linework paired with earned decoration. */
+  /** Readable accent text on canvas and surfaces. */
+  accentText: string;
+  /** Gold linework for decoration and rules. */
   accentEarnedLine: string;
   /** Deep banner surface (Home hero, splash-adjacent headers). */
   banner: string;
@@ -115,6 +119,7 @@ const lightColors: ThemeColors = {
   surfaceMuted: palette.heritageDaySurface,
   surfaceInverse: palette.heritageDayHeader,
   primary: palette.heritageDayHeader,
+  actionBorder: palette.heritageDayHeader,
   primaryText: palette.heritageDayHeaderText,
   highlight: palette.heritageDayHeader,
   highlightText: palette.heritageDayHeaderText,
@@ -133,12 +138,13 @@ const lightColors: ThemeColors = {
   inputBorder: palette.heritageDayBoundary,
   inputPlaceholder: palette.heritageDayTextSecondary,
   accentTryLike: palette.heritageDayHeader,
-  triedActionFill: palette.heritageDayGoldLine,
-  triedActionText: palette.heritageDayCanvas,
+  triedActionFill: palette.heritageDayEarned,
+  triedActionText: palette.heritageDayInk,
   likedActionFill: palette.heritageDayHeader,
   likedActionText: palette.heritageDayCanvas,
   accentEarned: palette.heritageDayEarned,
   accentEarnedText: palette.heritageDayInk,
+  accentText: palette.heritageDayInk,
   accentEarnedLine: palette.heritageDayGoldLine,
   banner: palette.heritageDayBanner,
   bannerText: palette.heritageDayBannerText,
@@ -153,6 +159,7 @@ const darkColors: ThemeColors = {
   surfaceMuted: palette.heritageNightSurface,
   surfaceInverse: palette.heritageNightHeader,
   primary: palette.heritageNightHeader,
+  actionBorder: palette.heritageNightGoldLine,
   primaryText: palette.heritageNightHeaderText,
   highlight: palette.heritageNightHeader,
   highlightText: palette.heritageNightHeaderText,
@@ -177,6 +184,7 @@ const darkColors: ThemeColors = {
   likedActionText: palette.heritageNightInk,
   accentEarned: palette.heritageNightEarned,
   accentEarnedText: palette.heritageNightInk,
+  accentText: palette.heritageNightGoldLine,
   accentEarnedLine: palette.heritageNightGoldLine,
   banner: palette.heritageNightBanner,
   bannerText: palette.heritageNightBannerText,

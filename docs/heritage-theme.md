@@ -172,3 +172,72 @@ API client, with distinct loading, missing, empty, and retry states. Category
 results are labeled trending because the current endpoint returns a limited
 trending list, not the complete category inventory. Beer rows preserve the
 existing Beer detail navigation and back behavior.
+
+## H1 contrast and appearance
+
+The approved palette remains unchanged. The shared filled action keeps its navy
+surface and gains a visible Night gold outline. Day uses a navy outline.
+Decorative gold linework remains available for artwork, rules and progress
+graphics. Text uses the separate `accentText` role, which resolves to Day
+brand ink and Night gold linework. The selected Tried fill uses earned gold
+with brand ink, matching the readable pairing already used on earned surfaces.
+Try/Tried and Like/Liked retain equal sizing and explicit state labels. Compact
+selected controls also show a check mark.
+
+### Contrast evidence
+
+Ratios use WCAG relative luminance, rounded here for display. The tests compare
+unrounded values. [WCAG 2.2 text contrast](https://www.w3.org/WAI/WCAG22/Understanding/contrast-minimum.html)
+requires 4.5:1 for normal text and 3:1 for large text.
+[Non-text contrast](https://www.w3.org/WAI/WCAG22/Understanding/non-text-contrast.html)
+uses 3:1 for visual information needed to identify controls or states.
+[Use of color](https://www.w3.org/WAI/WCAG22/Understanding/use-of-color.html)
+also requires a visible alternative when color conveys information.
+
+| Pair                                |      Before | After |
+| ----------------------------------- | ----------: | ----: |
+| Night primary fill / canvas         |        1.31 |  1.31 |
+| Night primary outline / canvas      |  No outline |  8.86 |
+| Night primary outline / surface     |  No outline |  6.75 |
+| Night primary text / fill           |       12.92 | 12.92 |
+| Day gold text / canvas              |        4.18 | 12.92 |
+| Day gold text / surface             |        4.36 | 13.48 |
+| Day selected Tried text / fill      |        4.18 |  6.75 |
+| Day selected Tried outline / canvas | 4.18 (fill) |  4.18 |
+
+The Night primary fill remains close to its surroundings, especially on cards.
+The outline identifies its boundary. The original label contrast already
+passed. Decorative gold linework and artwork do not require normal-text
+contrast. The Day selected Tried fill is 1.92:1 against the canvas and retains
+a darker gold outline for its boundary.
+
+### Source inventory
+
+The audit did not enumerate its nine sites. Source inspection found ten
+text-role locations using gold linework, including conditional locations.
+These are Login's two recovery/registration links, Discover's three browse
+actions and collection action, collection progress percentage, completed
+collection status, the collection detail earned message, and Passport
+collection percentage. All now use `accentText`. The selected Tried control
+used gold as a fill with cream text and is handled separately. Remaining
+linework uses include borders, progress tracks, focus indicators and artwork.
+No raw palette values or artwork changed.
+
+Auth startup recovery and the invalid-link notice use the active theme.
+The error boundary resolves the same semantic theme from the device appearance
+without depending on the theme provider. Session, navigation, recovery and
+monitoring orchestration remain unchanged.
+
+### Native verification
+
+The iPhone 18 Pro Max was checked in Day and Night at standard and
+accessibility-large text sizes. Local screenshots are under
+`.expo/verification/codex/h1/{before,after}/`. They remain ignored local
+artifacts. The Account update dialog supplies the shared primary-action
+comparison. Beer Detail supplies selected and unselected controls. Discover
+and Account were inspected for wrapping, spacing and appearance. The invalid
+link notice was reproduced safely. Auth initialization failure was not induced. The root boundary fallback and
+retry were tested without a theme provider in both appearances. The compact
+iPhone 17e check was deferred because a separate simulator was booted and
+shared service ownership could not be established safely. Include it in
+integrated D8 QA.
