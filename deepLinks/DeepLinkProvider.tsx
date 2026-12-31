@@ -30,13 +30,14 @@ import React, {
   useRef,
   useState,
 } from "react";
-import { StyleSheet, Text, TouchableOpacity, View } from "react-native";
+import { StyleSheet, TouchableOpacity, View } from "react-native";
 import { useNavigation } from "@react-navigation/native";
 import { NativeStackNavigationProp } from "@react-navigation/native-stack";
 import AuthContext from "../auth/AuthContext";
 import { RootStackParamList } from "../app/navigationTypes";
 import { useVersionGateRender } from "../versionGate/VersionGate";
-import { ButtonColor } from "../theme/colors";
+import { useTheme } from "../theme/ThemeProvider";
+import { AppText } from "../components/AppText";
 import {
   deepLinkCoordinator,
   type GateAccess,
@@ -116,6 +117,7 @@ interface DeepLinkProviderProps {
 }
 
 export function DeepLinkProvider({ children }: DeepLinkProviderProps) {
+  const { colors } = useTheme();
   const navigation =
     useNavigation<NativeStackNavigationProp<RootStackParamList>>();
   const authContext = useContext(AuthContext);
@@ -178,22 +180,32 @@ export function DeepLinkProvider({ children }: DeepLinkProviderProps) {
       {children}
       {rejection !== null && (
         <View
-          style={styles.notice}
+          style={[
+            styles.notice,
+            {
+              backgroundColor: colors.surface,
+              borderColor: colors.border,
+              shadowColor: colors.shadow,
+            },
+          ]}
           accessibilityLabel="That link could not be opened"
         >
-          <Text style={styles.noticeText}>
+          <AppText variant="bodySmall" style={styles.noticeText}>
             That link could not be opened. It may be incomplete or no longer
             valid.
-          </Text>
+          </AppText>
           <TouchableOpacity
             style={styles.dismissButton}
+            accessibilityRole="button"
             accessibilityLabel="Dismiss link message"
             onPress={() => {
               setRejection(null);
               deepLinkCoordinator.clearRejection();
             }}
           >
-            <Text style={styles.dismissText}>Dismiss</Text>
+            <AppText variant="bodySmall" color="title" weight="bold">
+              Dismiss
+            </AppText>
           </TouchableOpacity>
         </View>
       )}
@@ -207,14 +219,11 @@ const styles = StyleSheet.create({
     left: 16,
     right: 16,
     bottom: 24,
-    backgroundColor: "white",
-    borderColor: ButtonColor,
     borderWidth: 1,
     borderRadius: 8,
     padding: 12,
     flexDirection: "row",
     alignItems: "center",
-    shadowColor: "#000",
     shadowOpacity: 0.2,
     shadowRadius: 4,
     shadowOffset: { width: 0, height: 2 },
@@ -222,7 +231,6 @@ const styles = StyleSheet.create({
   },
   noticeText: {
     flex: 1,
-    fontSize: 14,
   },
   dismissButton: {
     minHeight: 48,
@@ -230,10 +238,5 @@ const styles = StyleSheet.create({
     justifyContent: "center",
     alignItems: "center",
     paddingHorizontal: 8,
-  },
-  dismissText: {
-    color: ButtonColor,
-    fontWeight: "bold",
-    fontSize: 14,
   },
 });

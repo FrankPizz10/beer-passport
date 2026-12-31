@@ -181,7 +181,7 @@ const CollectionScreen = (props: CollectionProps) => {
                       </AppText>
                       <AppText
                         variant="bodySmall"
-                        color="accentEarnedLine"
+                        color="accentText"
                         weight="semibold"
                       >
                         This stamp is yours to keep.

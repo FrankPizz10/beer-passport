@@ -21,7 +21,7 @@ export function CollectionProgress({
               : `${count.tried} of ${count.total} tried`}
           </AppText>
         )}
-        <AppText variant="bodySmall" color="accentEarnedLine" weight="semibold">
+        <AppText variant="bodySmall" color="accentText" weight="semibold">
           {percent}%
         </AppText>
       </View>

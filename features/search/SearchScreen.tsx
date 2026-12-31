@@ -443,7 +443,7 @@ const SearchScreen = (props: SearchBeersProps) => {
                           onPress={() => toggleBrowse("breweries")}
                           style={styles.sectionAction}
                         >
-                          <AppText color="accentEarnedLine" weight="semibold">
+                          <AppText color="accentText" weight="semibold">
                             {expandedBrowse === "breweries"
                               ? "Show less"
                               : "See all ›"}
@@ -514,7 +514,7 @@ const SearchScreen = (props: SearchBeersProps) => {
                       onPress={() => toggleBrowse("styles")}
                       style={styles.sectionAction}
                     >
-                      <AppText color="accentEarnedLine" weight="semibold">
+                      <AppText color="accentText" weight="semibold">
                         {expandedBrowse === "styles"
                           ? "Hide styles and categories"
                           : "Browse styles and categories ›"}
@@ -553,7 +553,7 @@ const SearchScreen = (props: SearchBeersProps) => {
                         onPress={() => setShowAllNewest(!showAllNewest)}
                         style={styles.sectionAction}
                       >
-                        <AppText color="accentEarnedLine" weight="semibold">
+                        <AppText color="accentText" weight="semibold">
                           {showAllNewest ? "Show less" : "See all ›"}
                         </AppText>
                       </Pressable>

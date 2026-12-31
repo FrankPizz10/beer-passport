@@ -33,8 +33,14 @@
  * `monitoring/boundaryState.ts`.
  */
 import React from "react";
-import { StyleSheet, Text, TouchableOpacity, View } from "react-native";
-import { MainHighlightColor } from "../theme/colors";
+import {
+  StyleSheet,
+  Text,
+  TouchableOpacity,
+  View,
+  useColorScheme,
+} from "react-native";
+import { themes } from "../theme/theme";
 import {
   BoundaryMachineState,
   boundaryMachineReducer,
@@ -104,34 +110,73 @@ export class AppErrorBoundary extends React.Component<
       return this.props.children;
     }
     return (
-      <View style={styles.container}>
-        <Text style={styles.title} maxFontSizeMultiplier={1.2}>
-          Something went wrong
-        </Text>
-        <Text style={styles.message} maxFontSizeMultiplier={1.2}>
-          Beer Passport ran into a problem and could not show this screen. Your
-          account and your logged beers are safe.
-        </Text>
-        {machine.persistent && (
-          <Text style={styles.message} maxFontSizeMultiplier={1.2}>
-            This keeps happening after a retry. Please close the app completely
-            and open it again. If it still fails, an update from the app store
-            may be needed.
-          </Text>
-        )}
-        <TouchableOpacity
-          style={styles.retryButton}
-          onPress={this.handleRetry}
-          accessibilityRole="button"
-          accessibilityLabel="Try again"
-        >
-          <Text style={styles.retryButtonText} maxFontSizeMultiplier={1.2}>
-            Try again
-          </Text>
-        </TouchableOpacity>
-      </View>
+      <BoundaryFallback
+        persistent={machine.persistent}
+        onRetry={this.handleRetry}
+      />
     );
   }
+}
+
+/**
+ * This fallback can render even if a provider fails. Resolve the same
+ * semantic theme directly from the device appearance without context.
+ */
+function BoundaryFallback({
+  persistent,
+  onRetry,
+}: {
+  persistent: boolean;
+  onRetry: () => void;
+}) {
+  const colors = themes[useColorScheme() === "dark" ? "dark" : "light"].colors;
+  return (
+    <View style={[styles.container, { backgroundColor: colors.background }]}>
+      <Text
+        style={[styles.title, { color: colors.title }]}
+        accessibilityRole="header"
+        maxFontSizeMultiplier={1.2}
+      >
+        Something went wrong
+      </Text>
+      <Text
+        style={[styles.message, { color: colors.textPrimary }]}
+        maxFontSizeMultiplier={1.2}
+      >
+        Beer Passport ran into a problem and could not show this screen. Your
+        account and your logged beers are safe.
+      </Text>
+      {persistent && (
+        <Text
+          style={[styles.message, { color: colors.textPrimary }]}
+          maxFontSizeMultiplier={1.2}
+        >
+          This keeps happening after a retry. Please close the app completely
+          and open it again. If it still fails, an update from the app store may
+          be needed.
+        </Text>
+      )}
+      <TouchableOpacity
+        style={[
+          styles.retryButton,
+          {
+            backgroundColor: colors.highlight,
+            borderColor: colors.actionBorder,
+          },
+        ]}
+        onPress={onRetry}
+        accessibilityRole="button"
+        accessibilityLabel="Try again"
+      >
+        <Text
+          style={[styles.retryButtonText, { color: colors.highlightText }]}
+          maxFontSizeMultiplier={1.2}
+        >
+          Try again
+        </Text>
+      </TouchableOpacity>
+    </View>
+  );
 }
 
 const styles = StyleSheet.create({
@@ -140,12 +185,10 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
     padding: 24,
-    backgroundColor: "white",
   },
   title: {
     fontSize: 22,
     fontWeight: "bold",
-    color: MainHighlightColor,
     marginBottom: 12,
     textAlign: "center",
   },
@@ -155,14 +198,13 @@ const styles = StyleSheet.create({
     marginBottom: 12,
   },
   retryButton: {
-    backgroundColor: MainHighlightColor,
+    borderWidth: 1,
     borderRadius: 8,
     paddingVertical: 12,
     paddingHorizontal: 32,
     marginTop: 8,
   },
   retryButtonText: {
-    color: "white",
     fontSize: 16,
     fontWeight: "bold",
   },

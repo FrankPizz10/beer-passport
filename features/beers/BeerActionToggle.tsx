@@ -49,7 +49,11 @@ export function BeerActionToggle({
         {
           minWidth: compact ? 44 : sizing.minTouchTarget,
           minHeight: compact ? 44 : sizing.minTouchTarget,
-          borderColor: selected ? fill : colors.border,
+          borderColor: selected
+            ? isTried
+              ? colors.accentEarnedLine
+              : fill
+            : colors.border,
           backgroundColor: selected ? fill : colors.surface,
           opacity: disabled && !loading ? 0.4 : pressed ? 0.78 : 1,
         },
@@ -104,6 +108,15 @@ export function BeerActionToggle({
           {label}
         </AppText>
       )}
+      {compact && selected && !loading && (
+        <Ionicons
+          name="checkmark-circle"
+          size={14}
+          color={colors[ink]}
+          accessible={false}
+          style={styles.selectedMark}
+        />
+      )}
     </Pressable>
   );
 }
@@ -125,4 +138,5 @@ const styles = StyleSheet.create({
     padding: 8,
   },
   icon: { width: 24, height: 24 },
+  selectedMark: { position: "absolute", top: 2, right: 2 },
 });

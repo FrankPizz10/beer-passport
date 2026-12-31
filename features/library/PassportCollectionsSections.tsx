@@ -182,7 +182,7 @@ function CollectionRow({
       {percent !== undefined && (
         <AppText
           variant="bodySmall"
-          color="accentEarnedLine"
+          color="accentText"
           weight="semibold"
           align="right"
           style={styles.percent}

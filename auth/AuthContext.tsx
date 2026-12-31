@@ -38,8 +38,9 @@ import { providerSignInFlow } from "./providersClient";
 import type { LinkOutcome } from "./providers";
 import { monitoring } from "../monitoring/index";
 import { config } from "../Constants/env";
-import { ButtonColor, TitleColor } from "../theme/colors";
 import { useTheme } from "../theme/ThemeProvider";
+import { AppText } from "../components/AppText";
+import { Button } from "../components/Button";
 
 export interface UserExists {
   exists: boolean;
@@ -388,18 +389,26 @@ export const AuthProvider = ({ children }: AuthProviderProps) => {
     // for policy problems; an auth initialization failure is the one
     // startup failure the app cannot proceed without.)
     return (
-      <View style={styles.failureContainer}>
-        <Text style={styles.failureTitle} maxFontSizeMultiplier={1.2}>
+      <View
+        style={[
+          styles.failureContainer,
+          { backgroundColor: colors.background },
+        ]}
+      >
+        <AppText
+          color="title"
+          accessibilityRole="header"
+          style={styles.failureTitle}
+        >
           Sign-in unavailable
-        </Text>
-        <Text style={styles.failureMessage} maxFontSizeMultiplier={1.2}>
-          {session.message}
-        </Text>
-        <TouchableOpacity style={styles.retryButton} onPress={retrySession}>
-          <Text style={styles.retryButtonText} maxFontSizeMultiplier={1.2}>
-            Retry
-          </Text>
-        </TouchableOpacity>
+        </AppText>
+        <AppText style={styles.failureMessage}>{session.message}</AppText>
+        <Button
+          variant="highlight"
+          label="Retry"
+          accessibilityLabel="Retry"
+          onPress={retrySession}
+        />
       </View>
     );
   }
@@ -458,29 +467,34 @@ export const AuthProvider = ({ children }: AuthProviderProps) => {
         profile.status === "loaded" && profile.uid === sessionUid ? (
           children
         ) : (
-          <View style={styles.failureContainer} testID="simulator-test-waiting">
-            <Text style={styles.failureTitle} maxFontSizeMultiplier={1.2}>
+          <View
+            style={[
+              styles.failureContainer,
+              { backgroundColor: colors.background },
+            ]}
+            testID="simulator-test-waiting"
+          >
+            <AppText
+              color="title"
+              accessibilityRole="header"
+              style={styles.failureTitle}
+            >
               Preparing local test account
-            </Text>
-            <Text style={styles.failureMessage} maxFontSizeMultiplier={1.2}>
+            </AppText>
+            <AppText style={styles.failureMessage}>
               {profile.status === "error"
                 ? "Authenticated backend access failed. Check the local API, seeded account mapping, and simulator logs."
                 : profile.status === "missing"
                   ? "The local test account has no backend profile. Seed the local API database, then retry."
                   : "Waiting for authenticated backend access…"}
-            </Text>
+            </AppText>
             {profile.status === "error" && (
-              <TouchableOpacity
-                style={styles.retryButton}
+              <Button
+                variant="highlight"
+                label="Retry"
+                accessibilityLabel="Retry"
                 onPress={retryProfile}
-              >
-                <Text
-                  style={styles.retryButtonText}
-                  maxFontSizeMultiplier={1.2}
-                >
-                  Retry
-                </Text>
-              </TouchableOpacity>
+              />
             )}
           </View>
         )
@@ -516,33 +530,17 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
     padding: 24,
-    backgroundColor: "white",
   },
   failureTitle: {
     fontSize: 20,
     fontWeight: "bold",
-    color: TitleColor,
     marginBottom: 12,
     textAlign: "center",
   },
   failureMessage: {
     fontSize: 16,
-    color: "black",
     marginBottom: 24,
     textAlign: "center",
-  },
-  retryButton: {
-    backgroundColor: ButtonColor,
-    height: 50,
-    width: 200,
-    borderRadius: 5,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  retryButtonText: {
-    color: "white",
-    fontSize: 16,
-    fontWeight: "bold",
   },
   linkNoticeBar: {
     flexDirection: "row",
