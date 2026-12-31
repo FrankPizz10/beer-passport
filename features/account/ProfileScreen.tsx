@@ -3,6 +3,7 @@ import { Ionicons } from "@expo/vector-icons";
 import { useNavigation } from "@react-navigation/native";
 import { Pressable, ScrollView, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
+import { useStackedControls } from "../../components/ResponsiveControlRow";
 import { AppText } from "../../components/AppText";
 import { Card } from "../../components/Card";
 import { StackScreenHeader } from "../../components/StackScreenHeader";
@@ -55,7 +56,12 @@ function DestinationRow({
           gap: theme.spacing.md,
         }}
       >
-        <Ionicons name={icon} size={20} color={theme.colors.title} />
+        <Ionicons
+          name={icon}
+          size={20}
+          color={theme.colors.title}
+          accessible={false}
+        />
         <AppText variant="body" color="textPrimary" style={{ flex: 1 }}>
           {label}
         </AppText>
@@ -96,6 +102,7 @@ function DestinationGroup({
 const ProfileScreen = (props: ProfileProps) => {
   const navigation = useNavigation<(typeof props)["navigation"]>();
   const theme = useTheme();
+  const stacked = useStackedControls();
   const { user, profile } = useAuthContext();
   const ownId = profile.status === "loaded" ? profile.profile.id : undefined;
   const { triedQuery, likedQuery, triedBeers, likedBeers } =
@@ -154,8 +161,8 @@ const ProfileScreen = (props: ProfileProps) => {
             style={{
               borderColor: theme.colors.borderMuted,
               borderWidth: theme.borderWidths.thin,
-              flexDirection: "row",
-              alignItems: "center",
+              flexDirection: stacked ? "column" : "row",
+              alignItems: stacked ? "flex-start" : "center",
               gap: theme.spacing.xl,
             }}
           >
@@ -170,11 +177,24 @@ const ProfileScreen = (props: ProfileProps) => {
                 justifyContent: "center",
               }}
             >
-              <AppText variant="title" color="title">
+              <AppText
+                variant="title"
+                color="title"
+                adjustsFontSizeToFit
+                numberOfLines={1}
+                align="center"
+                style={{ width: 48 }}
+              >
                 {initials(profileName)}
               </AppText>
             </View>
-            <View style={{ flex: 1, gap: theme.spacing.xs }}>
+            <View
+              style={{
+                flex: stacked ? undefined : 1,
+                alignSelf: stacked ? "stretch" : undefined,
+                gap: theme.spacing.xs,
+              }}
+            >
               <AppText variant="title" color="title">
                 {profileName}
               </AppText>
@@ -185,6 +205,13 @@ const ProfileScreen = (props: ProfileProps) => {
               )}
               <Pressable
                 accessibilityRole="button"
+                accessibilityLabel="Edit profile"
+                style={{
+                  minHeight: theme.sizing.minTouchTarget,
+                  minWidth: theme.sizing.minTouchTarget,
+                  alignSelf: "flex-start",
+                  justifyContent: "center",
+                }}
                 onPress={() => navigation.navigate("EditProfile")}
               >
                 <AppText color="title" weight="semibold">
@@ -205,7 +232,17 @@ const ProfileScreen = (props: ProfileProps) => {
             <SocialState
               title="Stamps unavailable"
               action={
-                <Pressable onPress={() => void badges.refetch()}>
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel="Retry loading stamps"
+                  style={{
+                    minHeight: theme.sizing.minTouchTarget,
+                    minWidth: theme.sizing.minTouchTarget,
+                    alignSelf: "flex-start",
+                    justifyContent: "center",
+                  }}
+                  onPress={() => void badges.refetch()}
+                >
                   <AppText color="title">Retry</AppText>
                 </Pressable>
               }
@@ -238,6 +275,12 @@ const ProfileScreen = (props: ProfileProps) => {
           <Pressable
             accessibilityRole="button"
             accessibilityLabel="View all in Passport"
+            style={{
+              minHeight: theme.sizing.minTouchTarget,
+              minWidth: theme.sizing.minTouchTarget,
+              alignSelf: "flex-start",
+              justifyContent: "center",
+            }}
             onPress={() =>
               navigation.navigate("PassportTab", {
                 screen: "YourBeers",
@@ -255,7 +298,17 @@ const ProfileScreen = (props: ProfileProps) => {
             <SocialState
               title="Tried beers unavailable"
               action={
-                <Pressable onPress={() => void triedQuery.refetch()}>
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel="Retry loading tried beers"
+                  style={{
+                    minHeight: theme.sizing.minTouchTarget,
+                    minWidth: theme.sizing.minTouchTarget,
+                    alignSelf: "flex-start",
+                    justifyContent: "center",
+                  }}
+                  onPress={() => void triedQuery.refetch()}
+                >
                   <AppText color="title">Retry</AppText>
                 </Pressable>
               }

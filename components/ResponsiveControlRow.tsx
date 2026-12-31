@@ -23,11 +23,21 @@ export function ResponsiveControlRow({
   );
 }
 
+/** Stack competing controls on compact screens as text grows. */
+export function shouldStackControls(fontScale: number, width: number): boolean {
+  return fontScale >= 1.5 || (width <= 390 && fontScale >= 1.25);
+}
+
+export function useStackedControls(): boolean {
+  const { fontScale, width } = useWindowDimensions();
+  return shouldStackControls(fontScale, width);
+}
+
 export function responsiveControlRowStyle(
   fontScale: number,
   width: number,
 ): StyleProp<ViewStyle> {
-  const shouldStack = fontScale >= 1.5 || (width <= 390 && fontScale >= 1.25);
+  const shouldStack = shouldStackControls(fontScale, width);
   return [styles.row, shouldStack && styles.stacked];
 }
 

@@ -328,12 +328,12 @@ the shared-component boundary.
   open, dismisses on drag, and avoids the keyboard on iOS. The app
   mounts `SafeAreaProvider` once at the root.
 - **Text scaling** — meaningful headings, explanatory copy, fields and
-  shared action labels may scale to 200%. Use wrapping and flexible
-  content heights, and stack account controls as text enlarges. The
-  D2a exceptions are decorative wordmarks (capped at 130% in auth and
-  100% in the Home banner) and space-constrained tab/back labels
-  (capped at 130%); full labels remain available to assistive
-  technology. Do not cap content text to make a fixed layout fit.
+  shared action labels follow system text size. Use wrapping and flexible
+  content heights, and stack competing controls as text enlarges. Route
+  titles and decorative initials fit their available width at accessibility
+  sizes. The auth wordmark and space-constrained tab captions retain a
+  130% cap. Tab accessibility labels retain the full destination names.
+  Do not cap content text to make a fixed layout fit.
 - No text-field primitive exists yet: inputs are screen-local in
   the auth screens today, and the migrated slice needed none. The
   `inputBorder` / `inputPlaceholder` roles exist for the auth

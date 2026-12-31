@@ -10,6 +10,7 @@ import { sendPasswordResetEmail } from "firebase/auth";
 import { getAuthInstance } from "../../auth/firebase";
 import { AppText } from "../../components/AppText";
 import { Button } from "../../components/Button";
+import { useStackedControls } from "../../components/ResponsiveControlRow";
 import { useTheme } from "../../theme/ThemeProvider";
 import { CollectionArtwork } from "../collections/CollectionArtwork";
 import { AuthField } from "./AuthForm";
@@ -23,6 +24,7 @@ export function PasswordRecovery({
   onClose: () => void;
 }) {
   const theme = useTheme();
+  const stacked = useStackedControls();
   const [email, setEmail] = useState(initialEmail);
   const [error, setError] = useState("");
   const [sent, setSent] = useState(false);
@@ -88,6 +90,8 @@ export function PasswordRecovery({
               variant="title"
               color="title"
               accessibilityRole="header"
+              adjustsFontSizeToFit={stacked}
+              numberOfLines={stacked ? 3 : undefined}
               style={{ fontFamily: theme.fontFamilies.display }}
             >
               Reset your password

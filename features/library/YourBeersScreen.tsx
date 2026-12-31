@@ -300,7 +300,15 @@ function PassportBeerRow({
             { backgroundColor: theme.colors.surfaceMuted },
           ]}
         >
-          <AppText variant="title" color="title" weight="bold">
+          <AppText
+            variant="title"
+            color="title"
+            weight="bold"
+            adjustsFontSizeToFit
+            numberOfLines={1}
+            style={{ width: 44 }}
+            align="center"
+          >
             {beer.name.slice(0, 1).toUpperCase()}
           </AppText>
         </View>

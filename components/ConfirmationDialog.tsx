@@ -9,6 +9,7 @@ import {
 import { useTheme } from "../theme/ThemeProvider";
 import { AppText } from "./AppText";
 import { Button } from "./Button";
+import { useStackedControls } from "./ResponsiveControlRow";
 
 /** Native modal confines accessibility focus to the confirmation surface. */
 export function ConfirmationDialog({
@@ -37,6 +38,7 @@ export function ConfirmationDialog({
   children?: React.ReactNode;
 }) {
   const theme = useTheme();
+  const stacked = useStackedControls();
   const heading = useRef<React.ComponentRef<typeof View>>(null);
   const cancel = () => {
     if (!busy) onCancel();
@@ -83,6 +85,8 @@ export function ConfirmationDialog({
               <AppText
                 variant="title"
                 color="title"
+                adjustsFontSizeToFit={stacked}
+                numberOfLines={stacked ? 4 : undefined}
                 style={{
                   fontFamily: theme.fontFamilies.display,
                   fontWeight: "normal",

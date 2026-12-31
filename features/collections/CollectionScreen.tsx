@@ -9,6 +9,7 @@ import {
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import type { CollectionProps } from "../../app/navigationTypes";
+import { useStackedControls } from "../../components/ResponsiveControlRow";
 import { AppText } from "../../components/AppText";
 import { BeerArtwork } from "../../components/BeerArtwork";
 import { StackScreenHeader } from "../../components/StackScreenHeader";
@@ -318,9 +319,16 @@ function CollectionBeerRow({
   onPress: () => void;
 }) {
   const { colors } = useTheme();
+  const stacked = useStackedControls();
   const unavailable = !name;
   return (
-    <View style={[styles.row, { borderBottomColor: colors.divider }]}>
+    <View
+      style={[
+        styles.row,
+        stacked && styles.stackedResult,
+        { borderBottomColor: colors.divider },
+      ]}
+    >
       <Pressable
         accessibilityRole="button"
         accessibilityLabel={
@@ -333,6 +341,7 @@ function CollectionBeerRow({
         onPress={onPress}
         style={({ pressed }) => [
           styles.rowBody,
+          stacked && styles.stackedBody,
           { opacity: pressed ? 0.76 : 1 },
         ]}
       >
@@ -368,6 +377,8 @@ function CollectionBeerRow({
 export default CollectionScreen;
 
 const styles = StyleSheet.create({
+  stackedResult: { flexDirection: "column", alignItems: "stretch" },
+  stackedBody: { flex: 0, flexDirection: "column", alignItems: "stretch" },
   root: { flex: 1 },
   iconButton: {
     minWidth: 48,

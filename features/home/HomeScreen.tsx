@@ -146,6 +146,8 @@ const HomeScreen = (props: HomeProps) => {
               <AppText
                 variant="title"
                 color="title"
+                adjustsFontSizeToFit={stacked}
+                numberOfLines={stacked ? 2 : undefined}
                 style={[displayStyle, styles.wordmark]}
               >
                 Beer Passport
@@ -220,6 +222,8 @@ const HomeScreen = (props: HomeProps) => {
                   variant="display"
                   color="title"
                   accessibilityRole="header"
+                  adjustsFontSizeToFit={stacked}
+                  numberOfLines={stacked ? 2 : undefined}
                   style={displayStyle}
                 >
                   Welcome back
@@ -425,63 +429,69 @@ const HomeScreen = (props: HomeProps) => {
         <View
           style={[styles.modalScrim, { backgroundColor: theme.colors.overlay }]}
         >
-          <Card
-            color="surface"
-            elevation="raised"
-            radius="xl"
-            padding="xxxl"
-            style={styles.modalCard}
+          <ScrollView
+            style={styles.modalScroll}
+            contentContainerStyle={styles.modalScrollContent}
           >
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel="Dismiss email verification"
-              onPress={() => setVerificationDismissed(true)}
-              style={styles.modalClose}
+            <Card
+              color="surface"
+              elevation="raised"
+              radius="xl"
+              padding="xxxl"
+              style={styles.modalCard}
             >
-              <Ionicons
-                name="close"
-                size={22}
-                color={theme.colors.textSecondary}
-              />
-            </Pressable>
-            <Ionicons
-              name="mail-open-outline"
-              size={34}
-              color={theme.colors.highlight}
-            />
-            <AppText
-              variant="title"
-              color="title"
-              accessibilityRole="header"
-              style={styles.modalTitle}
-            >
-              Keep your account safe
-            </AppText>
-            <AppText variant="body" color="textSecondary" align="center">
-              Verify your email so you can recover your passport if you change
-              devices.
-            </AppText>
-            {verificationSent ? (
-              <AppText
-                variant="body"
-                color="highlight"
-                weight="semibold"
-                style={styles.modalMessage}
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="Dismiss email verification"
+                onPress={() => setVerificationDismissed(true)}
+                style={styles.modalClose}
               >
-                Check your inbox for the verification link.
-              </AppText>
-            ) : (
-              <Button
-                label={
-                  verificationError ? "Try again" : "Send verification email"
-                }
-                accessibilityLabel="Send an account verification email"
-                variant="highlight"
-                onPress={() => void handleVerifyEmail()}
-                style={styles.modalAction}
+                <Ionicons
+                  name="close"
+                  accessible={false}
+                  size={22}
+                  color={theme.colors.textSecondary}
+                />
+              </Pressable>
+              <Ionicons
+                name="mail-open-outline"
+                size={34}
+                color={theme.colors.highlight}
               />
-            )}
-          </Card>
+              <AppText
+                variant="title"
+                color="title"
+                accessibilityRole="header"
+                style={styles.modalTitle}
+              >
+                Keep your account safe
+              </AppText>
+              <AppText variant="body" color="textSecondary" align="center">
+                Verify your email so you can recover your passport if you change
+                devices.
+              </AppText>
+              {verificationSent ? (
+                <AppText
+                  variant="body"
+                  color="highlight"
+                  weight="semibold"
+                  style={styles.modalMessage}
+                >
+                  Check your inbox for the verification link.
+                </AppText>
+              ) : (
+                <Button
+                  label={
+                    verificationError ? "Try again" : "Send verification email"
+                  }
+                  accessibilityLabel="Send an account verification email"
+                  variant="highlight"
+                  onPress={() => void handleVerifyEmail()}
+                  style={styles.modalAction}
+                />
+              )}
+            </Card>
+          </ScrollView>
         </View>
       </Modal>
     </SafeAreaView>
@@ -509,7 +519,12 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   topBarStack: { flexDirection: "column", alignItems: "flex-start" },
-  brandStack: { alignSelf: "stretch" },
+  brandStack: {
+    alignSelf: "stretch",
+    flexDirection: "column",
+    alignItems: "flex-start",
+    flexGrow: 0,
+  },
   brand: {
     flexGrow: 1,
     flexShrink: 1,
@@ -585,12 +600,15 @@ const styles = StyleSheet.create({
     justifyContent: "center",
     padding: 24,
   },
+  modalScroll: { maxHeight: "100%", width: "100%" },
+  modalScrollContent: { alignItems: "center" },
   modalCard: { alignItems: "center", maxWidth: 420, width: "100%" },
   modalClose: {
     alignSelf: "flex-end",
-    marginTop: -12,
-    marginRight: -12,
-    padding: 4,
+    minHeight: 48,
+    minWidth: 48,
+    alignItems: "center",
+    justifyContent: "center",
   },
   modalTitle: { marginTop: 12, marginBottom: 8, textAlign: "center" },
   modalMessage: { marginTop: 16, textAlign: "center" },

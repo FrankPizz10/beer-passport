@@ -15,6 +15,7 @@ import type { SocialProviderId } from "../../auth/providers";
 import { analytics } from "../../analytics";
 import { AppText } from "../../components/AppText";
 import { Button } from "../../components/Button";
+import { useStackedControls } from "../../components/ResponsiveControlRow";
 import { useTheme } from "../../theme/ThemeProvider";
 import { AuthField, authStyles } from "./AuthForm";
 import { ScreenLayout } from "../../components/ScreenLayout";
@@ -36,6 +37,7 @@ const LoginScreen = (props: LoginProps) => {
   const passwordInputRef = useRef<React.ElementRef<typeof TextInput>>(null);
   const navigation = useNavigation<(typeof props)["navigation"]>();
   const theme = useTheme();
+  const stacked = useStackedControls();
 
   const handleSignUp = async () => {
     navigation.navigate("CreateNewAccount");
@@ -179,6 +181,8 @@ const LoginScreen = (props: LoginProps) => {
           color="title"
           align="center"
           accessibilityRole="header"
+          adjustsFontSizeToFit={stacked}
+          numberOfLines={stacked ? 2 : undefined}
           style={{
             fontFamily: theme.fontFamilies.display,
             fontWeight: "normal",
@@ -355,6 +359,7 @@ const styles = StyleSheet.create({
   divider: { flex: 1, borderTopWidth: StyleSheet.hairlineWidth },
   registration: {
     flexDirection: "row",
+    flexWrap: "wrap",
     alignItems: "center",
     justifyContent: "center",
     gap: 6,

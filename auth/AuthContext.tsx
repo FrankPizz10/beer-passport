@@ -8,7 +8,13 @@ import React, {
   useState,
   useContext,
 } from "react";
-import { View, Text, TouchableOpacity, StyleSheet } from "react-native";
+import {
+  ScrollView,
+  View,
+  Text,
+  TouchableOpacity,
+  StyleSheet,
+} from "react-native";
 import {
   signInWithEmailAndPassword,
   signOut,
@@ -389,11 +395,9 @@ export const AuthProvider = ({ children }: AuthProviderProps) => {
     // for policy problems; an auth initialization failure is the one
     // startup failure the app cannot proceed without.)
     return (
-      <View
-        style={[
-          styles.failureContainer,
-          { backgroundColor: colors.background },
-        ]}
+      <ScrollView
+        style={{ backgroundColor: colors.background }}
+        contentContainerStyle={styles.failureContainer}
       >
         <AppText
           color="title"
@@ -409,7 +413,7 @@ export const AuthProvider = ({ children }: AuthProviderProps) => {
           accessibilityLabel="Retry"
           onPress={retrySession}
         />
-      </View>
+      </ScrollView>
     );
   }
 
@@ -440,20 +444,17 @@ export const AuthProvider = ({ children }: AuthProviderProps) => {
           ]}
           accessibilityRole="alert"
         >
-          <Text
-            style={[styles.linkNoticeText, { color: colors.textInverse }]}
-            maxFontSizeMultiplier={1.2}
-          >
+          <Text style={[styles.linkNoticeText, { color: colors.textInverse }]}>
             {linkNotice}
           </Text>
           <TouchableOpacity
             onPress={dismissLinkNotice}
+            style={styles.noticeDismissButton}
             accessibilityRole="button"
             accessibilityLabel="Dismiss"
           >
             <Text
               style={[styles.linkNoticeDismiss, { color: colors.textInverse }]}
-              maxFontSizeMultiplier={1.2}
             >
               Dismiss
             </Text>
@@ -526,7 +527,7 @@ function linkNoticeMessage(outcome: LinkOutcome): string | null {
 
 const styles = StyleSheet.create({
   failureContainer: {
-    flex: 1,
+    flexGrow: 1,
     alignItems: "center",
     justifyContent: "center",
     padding: 24,
@@ -553,6 +554,11 @@ const styles = StyleSheet.create({
     fontSize: 13,
     flex: 1,
     paddingRight: 12,
+  },
+  noticeDismissButton: {
+    minHeight: 48,
+    minWidth: 48,
+    justifyContent: "center",
   },
   linkNoticeDismiss: {
     fontSize: 13,
