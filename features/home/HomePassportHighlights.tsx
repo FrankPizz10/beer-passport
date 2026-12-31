@@ -154,7 +154,7 @@ export function HomePassportHighlights({
         {badges.data === undefined ? null : earned.length === 0 ? (
           <Pressable
             accessibilityRole="button"
-            accessibilityLabel="See your earned badges"
+            accessibilityLabel="See your stamps"
             onPress={openBadges}
             style={styles.emptyStamp}
           >

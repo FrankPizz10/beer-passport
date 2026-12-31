@@ -88,6 +88,6 @@ it("shows a retryable message instead of indefinite badge loading offline", asyn
 
   await render(<YourBadgesScreen {...({} as YourBadgesProps)} />);
   expect(screen.getByText("You’re offline")).toBeTruthy();
-  fireEvent.press(screen.getByLabelText("Retry loading badges"));
+  fireEvent.press(screen.getByLabelText("Retry loading stamps"));
   expect(mockRefetch).toHaveBeenCalledTimes(1);
 });

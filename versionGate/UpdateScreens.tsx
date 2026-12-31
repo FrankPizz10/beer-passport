@@ -45,9 +45,13 @@ export function GateCheckingView() {
         variant="display"
         color="title"
         accessibilityRole="header"
-        style={{ marginBottom: theme.spacing.xxxl }}
+        style={{
+          marginBottom: theme.spacing.xxxl,
+          fontFamily: theme.fontFamilies.display,
+          fontWeight: theme.fontWeights.regular,
+        }}
       >
-        BEER PASSPORT
+        Beer Passport
       </AppText>
       <ActivityIndicator
         size="large"

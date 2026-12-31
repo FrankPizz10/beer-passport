@@ -86,6 +86,11 @@ export interface ThemeColors {
   inputPlaceholder: string;
   /** Try/like action accent. */
   accentTryLike: string;
+  /** Filled Tried and Liked toggle surfaces, paired with their own text. */
+  triedActionFill: string;
+  triedActionText: string;
+  likedActionFill: string;
+  likedActionText: string;
   /** Earned/achievement accent (gold). */
   accentEarned: string;
   /** Engraved gold linework paired with earned decoration. */
@@ -128,6 +133,10 @@ const lightColors: ThemeColors = {
   inputBorder: palette.heritageDayBoundary,
   inputPlaceholder: palette.heritageDayTextSecondary,
   accentTryLike: palette.heritageDayHeader,
+  triedActionFill: palette.heritageDayGoldLine,
+  triedActionText: palette.heritageDayCanvas,
+  likedActionFill: palette.heritageDayHeader,
+  likedActionText: palette.heritageDayCanvas,
   accentEarned: palette.heritageDayEarned,
   accentEarnedText: palette.heritageDayInk,
   accentEarnedLine: palette.heritageDayGoldLine,
@@ -162,6 +171,10 @@ const darkColors: ThemeColors = {
   inputBorder: palette.heritageNightBoundary,
   inputPlaceholder: palette.heritageNightTextSecondary,
   accentTryLike: palette.heritageNightHeader,
+  triedActionFill: palette.heritageNightGoldLine,
+  triedActionText: palette.heritageNightInk,
+  likedActionFill: palette.heritageNightText,
+  likedActionText: palette.heritageNightInk,
   accentEarned: palette.heritageNightEarned,
   accentEarnedText: palette.heritageNightInk,
   accentEarnedLine: palette.heritageNightGoldLine,

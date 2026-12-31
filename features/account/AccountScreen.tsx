@@ -11,7 +11,7 @@ import { Card } from "../../components/Card";
 import { ConfirmationDialog } from "../../components/ConfirmationDialog";
 import { ScreenLayout } from "../../components/ScreenLayout";
 import { useTheme } from "../../theme/ThemeProvider";
-import { SocialBackButton } from "../social/SocialBackButton";
+import { StackScreenHeader } from "../../components/StackScreenHeader";
 import { initials } from "../social/relationship";
 import { AccountArtwork } from "./AccountArtwork";
 import { DiscoverArtwork } from "../search/DiscoverArtwork";
@@ -137,15 +137,11 @@ export default function AccountScreen(_props: AccountProps) {
         gap: theme.spacing.lg,
       }}
     >
-      <SocialBackButton label="Profile" onPress={() => navigation.goBack()} />
-      <AppText
-        variant="display"
-        color="title"
-        accessibilityRole="header"
-        style={{ fontFamily: theme.fontFamilies.display }}
-      >
-        Account settings
-      </AppText>
+      <StackScreenHeader
+        title="Account settings"
+        backLabel="Back to profile"
+        onBack={() => navigation.goBack()}
+      />
       <AppText color="textSecondary">
         Manage your profile, privacy and sign-in details.
       </AppText>

@@ -6,7 +6,7 @@ appId: com.beerpassport
     visible: "Discover"
     timeout: 60000
 - assertVisible: "Home"
-- assertVisible: "Activity"
+- assertVisible: "Updates"
 - assertVisible: "Passport"
 - tapOn: "Discover"
 - scrollUntilVisible:
@@ -16,35 +16,33 @@ appId: com.beerpassport
     timeout: 20000
 - tapOn: "Browse all available collections"
 - assertVisible: "Back to Discover"
-- assertVisible: "Activity"
-- tapOn: "Activity"
-- assertVisible: "Notifications"
+- assertNotVisible: "BEER PASSPORT"
+- tapOn: "Updates"
+- extendedWaitUntil:
+    visible:
+      id: "updates-artwork-plane"
+    timeout: 30000
 - tapOn: "Open friends"
-- assertVisible: "Go back"
-- assertVisible:
-    text: "Activity"
-    above:
-      text: "Find friends"
-- tapOn: "Find friends"
-- assertVisible: "Search usernames"
-- tapOn: "Go back"
-- assertVisible: "Find friends"
+- extendedWaitUntil:
+    visible: "People in your passport circle"
+    timeout: 30000
+- assertVisible: "Back to Updates"
+- assertNotVisible: "BEER PASSPORT"
 - tapOn: "Discover"
 - assertVisible: "Back to Discover"
 - tapOn: "Discover"
 - assertVisible: "Browse all available collections"
-- tapOn: "Activity"
-- assertVisible: "Go back"
-- tapOn:
-    text: "Activity"
-    above:
-      text: "Find friends"
-- assertVisible: "Notifications"
+- tapOn: "Updates"
+- extendedWaitUntil:
+    visible: "People in your passport circle"
+    timeout: 30000
+- tapOn: "Updates"
+- assertVisible: "Open friends"
 - openLink: "beerpassport://beers/1"
 - extendedWaitUntil:
     visible: "Back to Discover"
     timeout: 30000
-- assertVisible: "Activity"
+- assertVisible: "Updates"
 - assertVisible: "Passport"
 - tapOn: "Back to Discover"
 - assertVisible: "Browse all available collections"

@@ -46,6 +46,7 @@ import {
   toConnectivitySnapshot,
 } from "./connectivityState";
 import { monitoring } from "./index";
+import { useTheme } from "../theme/ThemeProvider";
 
 const ConnectivityContext =
   createContext<ConnectivitySnapshot>(UNKNOWN_CONNECTIVITY);
@@ -61,6 +62,7 @@ export function ConnectivityProvider({
   children: React.ReactNode;
 }) {
   const queryClient = useQueryClient();
+  const { colors } = useTheme();
   const [snapshot, setSnapshot] =
     useState<ConnectivitySnapshot>(UNKNOWN_CONNECTIVITY);
   const previousRef = useRef<ConnectivitySnapshot>(UNKNOWN_CONNECTIVITY);
@@ -111,8 +113,14 @@ export function ConnectivityProvider({
   return (
     <ConnectivityContext.Provider value={snapshot}>
       {isOffline(snapshot) && (
-        <View style={styles.banner} accessibilityRole="alert">
-          <Text style={styles.bannerText} maxFontSizeMultiplier={1.2}>
+        <View
+          style={[styles.banner, { backgroundColor: colors.surfaceInverse }]}
+          accessibilityRole="alert"
+        >
+          <Text
+            style={[styles.bannerText, { color: colors.textInverse }]}
+            maxFontSizeMultiplier={1.2}
+          >
             You&apos;re offline. Beer Passport will reconnect automatically when
             your connection returns.
           </Text>
@@ -125,12 +133,10 @@ export function ConnectivityProvider({
 
 const styles = StyleSheet.create({
   banner: {
-    backgroundColor: "#424242",
     paddingVertical: 8,
     paddingHorizontal: 16,
   },
   bannerText: {
-    color: "white",
     fontSize: 13,
     textAlign: "center",
   },

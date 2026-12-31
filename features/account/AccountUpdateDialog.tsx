@@ -191,8 +191,8 @@ export function AccountUpdateDialog({
               onPress={() => void submit()}
             />
             <Button
-              label={emailChanged ? "Close and retry later" : "Cancel"}
-              accessibilityLabel={`Cancel ${kind} update`}
+              label={emailChanged ? "Close and retry later" : "Close"}
+              accessibilityLabel={`Close ${kind} update`}
               variant="ghost"
               disabled={busy}
               onPress={onClose}

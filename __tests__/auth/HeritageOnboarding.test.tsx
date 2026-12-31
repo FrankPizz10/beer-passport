@@ -13,6 +13,7 @@ const mockCheck = jest.fn<() => Promise<{ exists: boolean; type: string }>>();
 const mockRefresh = jest.fn();
 const mockReplace = jest.fn();
 const mockClear = jest.fn();
+jest.mock("@expo/vector-icons", () => ({ Ionicons: () => null }));
 jest.mock("@react-navigation/native", () => ({
   useNavigation: () => ({ replace: mockReplace }),
 }));

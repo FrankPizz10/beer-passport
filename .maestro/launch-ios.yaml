@@ -4,5 +4,5 @@ appId: com.beerpassport
 ---
 - launchApp
 - extendedWaitUntil:
-    visible: "BEER PASSPORT"
+    visible: "Beer Passport"
     timeout: 30000

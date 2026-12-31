@@ -15,10 +15,9 @@ import { Button } from "../../components/Button";
 import { Card } from "../../components/Card";
 import { ReadFeedback, SharedState } from "../../components/SharedState";
 import { useTheme } from "../../theme/ThemeProvider";
-import { BeerDetailArtwork } from "../catalog/BeerDetailArtwork";
-import { DiscoverArtwork } from "../search/DiscoverArtwork";
+import { StackScreenHeader } from "../../components/StackScreenHeader";
 import { useYourBadges } from "../library/useYourBadges";
-import { CollectionArtwork } from "./CollectionArtwork";
+import { CollectionLeadingIcon } from "./CollectionArtwork";
 import { CollectionProgress } from "./CollectionProgress";
 import { useCollectionMemberships, useCollections } from "./hooks";
 import {
@@ -84,28 +83,14 @@ const AllCollectionsScreen = (props: AllCollectionsProps) => {
     <SafeAreaView
       style={[styles.safeArea, { backgroundColor: theme.colors.background }]}
     >
-      <View style={[styles.header, { paddingHorizontal: theme.spacing.xl }]}>
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel={backLabel}
-          style={styles.iconButton}
-          onPress={() => {
-            if (props.navigation.canGoBack()) props.navigation.goBack();
-            else navigation.navigate("HomeTab");
-          }}
-        >
-          <BeerDetailArtwork name="back" size={30} />
-        </Pressable>
-        <CollectionArtwork name="plane" size={48} />
-        <AppText
-          variant="display"
-          color="title"
-          accessibilityRole="header"
-          style={[styles.heading, { fontFamily: theme.fontFamilies.display }]}
-        >
-          Collections
-        </AppText>
-      </View>
+      <StackScreenHeader
+        title="Collections"
+        backLabel={backLabel}
+        onBack={() => {
+          if (props.navigation.canGoBack()) props.navigation.goBack();
+          else navigation.navigate("HomeTab");
+        }}
+      />
       <ScrollView
         contentContainerStyle={[
           styles.content,
@@ -249,11 +234,10 @@ function CollectionRow({
         style={[styles.card, { borderColor: colors.borderMuted }]}
       >
         <View style={styles.art}>
-          {status.kind === "completed" ? (
-            <CollectionArtwork name="stamp" size={48} />
-          ) : (
-            <DiscoverArtwork name="globe" size={42} />
-          )}
+          <CollectionLeadingIcon
+            completed={status.kind === "completed"}
+            size={48}
+          />
         </View>
         <View style={styles.copy}>
           <AppText
@@ -286,16 +270,12 @@ function CollectionRow({
             </AppText>
           ) : null}
         </View>
-        {status.kind === "completed" ? (
-          <BeerDetailArtwork name="tried" size={28} />
-        ) : (
-          <Ionicons
-            name="chevron-forward"
-            size={19}
-            color={colors.textSecondary}
-            accessible={false}
-          />
-        )}
+        <Ionicons
+          name="chevron-forward"
+          size={19}
+          color={colors.textSecondary}
+          accessible={false}
+        />
       </Card>
     </Pressable>
   );
@@ -305,14 +285,6 @@ export default AllCollectionsScreen;
 
 const styles = StyleSheet.create({
   safeArea: { flex: 1 },
-  header: { flexDirection: "row", alignItems: "center", gap: 8 },
-  iconButton: {
-    minWidth: 48,
-    minHeight: 48,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  heading: { flex: 1 },
   content: { paddingTop: 16 },
   stateCard: { gap: 12 },
   section: { gap: 10 },

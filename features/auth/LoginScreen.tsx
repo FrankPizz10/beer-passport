@@ -179,7 +179,10 @@ const LoginScreen = (props: LoginProps) => {
           color="title"
           align="center"
           accessibilityRole="header"
-          style={{ fontFamily: theme.fontFamilies.display }}
+          style={{
+            fontFamily: theme.fontFamilies.display,
+            fontWeight: "normal",
+          }}
         >
           Beer Passport
         </AppText>

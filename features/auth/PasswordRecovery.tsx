@@ -123,7 +123,7 @@ export function PasswordRecovery({
               </>
             )}
             <Button
-              label="Back to login"
+              label={sent ? "Done" : "Close"}
               accessibilityLabel="Close password recovery"
               variant="ghost"
               disabled={busy}

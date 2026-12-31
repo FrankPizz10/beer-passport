@@ -12,7 +12,7 @@ index.ts                 monitoring init, then registerRootComponent
 App.tsx                  joins providers and navigator, nothing else
 app/                     application composition (this package's work)
   AppProviders.tsx       the provider tree (order documented in-file)
-  RootNavigator.tsx      the stack route table + shared headers
+  RootNavigator.tsx      the outer stack route table
   navigationTypes.ts     RootStackParamList + screen prop types
 features/<domain>/       screens, feature hooks, feature components
 api/                     typed API client, query client, schemas
@@ -186,8 +186,11 @@ load-bearing and is pinned by
 - **Navigation**: React Navigation (native-stack + bottom-tabs). The
   outer stack in `app/RootNavigator.tsx` owns authentication and the
   UID-scoped authenticated shell. `features/home/BottomTabNavigator.tsx`
-  owns four independent native stacks: Home, Discover, Activity and
-  Passport. Shared detail components are registered in each stack so Back
+  owns four independent native stacks: Home, Discover, Updates and
+  Passport. Native stack headers are hidden because screens use the
+  shared `components/StackScreenHeader.tsx` for one contextual back arrow,
+  a serif route title and an optional right action. Tab roots have no Back.
+  Shared detail components are registered in each stack so Back
   returns to the source and the tabs stay visible. Switching tabs retains
   each stack; reselecting the active tab uses React Navigation's pop-to-root
   behavior. Android Back first unwinds the current stack, then tab history.
@@ -393,11 +396,10 @@ also remain outside this slice. Rules for ongoing migration:
   surface for unmigrated screens. Their values are unchanged
   (colors are now sourced from `theme/palette.ts` so each raw
   value is written down once).
-- `monitoring/` surfaces (error boundary fallback, connectivity
-  banner, crash-test trigger) keep their local styles in this PR:
-  they are P0.6-owned utility UI, and the connectivity banner's
-  `#424242` is recorded as the `surfaceInverse` role for their
-  migration.
+- The monitoring error boundary retains its local utility layout.
+  Connectivity and auth notice banners consume `surfaceInverse` and
+  `textInverse`; the crash-test trigger consumes `danger` and
+  `dangerText` from the appearance theme.
 - `components/HomeButton.tsx` is entirely commented-out dead code
   (pre-existing); it is not part of the system and is left for a
   cleanup change, not silently deleted here.

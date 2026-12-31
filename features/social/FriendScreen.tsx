@@ -11,7 +11,7 @@ import type { User } from "../../types/models";
 import { useAuthContext } from "../../auth/AuthContext";
 import { SocialState, UserRow } from "./SocialPrimitives";
 import { SocialArtwork } from "./SocialArtwork";
-import { SocialBackButton } from "./SocialBackButton";
+import { StackScreenHeader } from "../../components/StackScreenHeader";
 import { friendUsers } from "./relationship";
 import { PeopleSearch } from "./PeopleSearch";
 import { socialBackLabel } from "./navigation";
@@ -74,15 +74,13 @@ export default function FriendScreen(props: FriendsProps) {
           gap: theme.spacing.lg,
         }}
       >
-        <SocialBackButton
-          label={backLabel}
-          onPress={() => navigation.goBack()}
+        <StackScreenHeader
+          title="Friends"
+          backLabel={backLabel}
+          onBack={() => navigation.goBack()}
         />
         <View style={{ gap: theme.spacing.xs }}>
           <SocialArtwork name="friends" size={48} />
-          <AppText variant="display" color="title" accessibilityRole="header">
-            Friends
-          </AppText>
           <AppText variant="bodySmall" color="textSecondary">
             People in your passport circle
           </AppText>

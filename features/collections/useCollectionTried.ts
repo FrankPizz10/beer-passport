@@ -53,12 +53,19 @@ export function useCollectionTried() {
       libraryApi.getUserBeers(profileId!, "tried", { signal }),
     enabled: uid !== null && profileId !== undefined,
   });
+  const lastKnownIds =
+    uid !== null ? confirmedTriedIds(query.data, profileId) : undefined;
   const ids =
-    uid !== null && query.isSuccess && !query.isPaused && !query.isFetching
-      ? confirmedTriedIds(query.data, profileId)
+    query.isSuccess && !query.isPaused && !query.isFetching
+      ? lastKnownIds
       : undefined;
+  const likedIds = lastKnownIds
+    ? new Set(query.data?.filter((row) => row.liked).map((row) => row.beer_id))
+    : undefined;
   return {
     ids,
+    lastKnownIds,
+    likedIds,
     retry: query.refetch,
     unavailable:
       query.isError ||

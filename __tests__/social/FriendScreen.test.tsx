@@ -48,10 +48,10 @@ afterEach(() => {
 });
 
 it.each([
-  ["Notifications", "Updates"],
-  ["Profile", "Profile"],
-  ["Home", "Home"],
-  ["SearchUsers", "Search people"],
+  ["Notifications", "Back to Updates"],
+  ["Profile", "Back to Profile"],
+  ["Home", "Back to Home"],
+  ["SearchUsers", "Back to Search people"],
 ])("labels Back for a Friends screen opened from %s", async (source, label) => {
   const props = {
     route: { key: "friends" },

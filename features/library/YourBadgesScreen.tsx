@@ -3,7 +3,7 @@ import { ScrollView, StyleSheet, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useNavigation } from "@react-navigation/native";
 import { YourBadgesProps } from "../../app/navigationTypes";
-import { AppText } from "../../components/AppText";
+import { StackScreenHeader } from "../../components/StackScreenHeader";
 import { ReadFeedback, SharedState } from "../../components/SharedState";
 import { EarnedBadgeStamp } from "../../components/EarnedBadgeStamp";
 import { useTheme } from "../../theme/ThemeProvider";
@@ -26,19 +26,15 @@ const YourBadgesScreen = (props: YourBadgesProps) => {
         contentContainerStyle={styles.content}
         showsVerticalScrollIndicator={false}
       >
-        <AppText
-          variant="display"
-          color="title"
-          accessibilityRole="header"
-          style={styles.title}
-        >
-          My Badges
-        </AppText>
+        <StackScreenHeader
+          title="My stamps"
+          backLabel="Go back"
+          onBack={() => navigation.goBack()}
+        />
         <ReadFeedback
           query={badgesQuery}
-          label="badges"
+          label="stamps"
           onRetry={() => void badgesQuery.refetch()}
-          onBack={() => navigation.goBack()}
         />
         {!!userBadges?.length && (
           <View style={styles.stamps}>
@@ -59,7 +55,7 @@ const YourBadgesScreen = (props: YourBadgesProps) => {
           <SharedState
             kind="empty"
             title="Your first stamp awaits"
-            detail="Complete a collection to earn your first badge."
+            detail="Complete a collection to earn your first stamp."
           />
         )}
       </ScrollView>
@@ -77,7 +73,6 @@ const styles = StyleSheet.create({
     paddingBottom: 36,
     gap: 18,
   },
-  title: { marginBottom: 4 },
   stamps: { flexDirection: "row", flexWrap: "wrap", gap: 10 },
   message: { alignItems: "center", gap: 14, paddingVertical: 16 },
 });

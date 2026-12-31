@@ -39,6 +39,7 @@ import type { LinkOutcome } from "./providers";
 import { monitoring } from "../monitoring/index";
 import { config } from "../Constants/env";
 import { ButtonColor, TitleColor } from "../theme/colors";
+import { useTheme } from "../theme/ThemeProvider";
 
 export interface UserExists {
   exists: boolean;
@@ -156,6 +157,7 @@ async function fetchProfile(uid: string) {
 }
 
 export const AuthProvider = ({ children }: AuthProviderProps) => {
+  const { colors } = useTheme();
   const [session, dispatchSession] = useReducer(
     sessionReducer,
     initialSessionState,
@@ -422,8 +424,17 @@ export const AuthProvider = ({ children }: AuthProviderProps) => {
       }}
     >
       {linkNotice !== null && (
-        <View style={styles.linkNoticeBar} accessibilityRole="alert">
-          <Text style={styles.linkNoticeText} maxFontSizeMultiplier={1.2}>
+        <View
+          style={[
+            styles.linkNoticeBar,
+            { backgroundColor: colors.surfaceInverse },
+          ]}
+          accessibilityRole="alert"
+        >
+          <Text
+            style={[styles.linkNoticeText, { color: colors.textInverse }]}
+            maxFontSizeMultiplier={1.2}
+          >
             {linkNotice}
           </Text>
           <TouchableOpacity
@@ -431,7 +442,10 @@ export const AuthProvider = ({ children }: AuthProviderProps) => {
             accessibilityRole="button"
             accessibilityLabel="Dismiss"
           >
-            <Text style={styles.linkNoticeDismiss} maxFontSizeMultiplier={1.2}>
+            <Text
+              style={[styles.linkNoticeDismiss, { color: colors.textInverse }]}
+              maxFontSizeMultiplier={1.2}
+            >
               Dismiss
             </Text>
           </TouchableOpacity>
@@ -534,18 +548,15 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "space-between",
-    backgroundColor: "#424242",
     paddingVertical: 8,
     paddingHorizontal: 16,
   },
   linkNoticeText: {
-    color: "white",
     fontSize: 13,
     flex: 1,
     paddingRight: 12,
   },
   linkNoticeDismiss: {
-    color: "white",
     fontSize: 13,
     fontWeight: "bold",
   },

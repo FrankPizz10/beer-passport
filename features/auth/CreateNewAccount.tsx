@@ -229,7 +229,7 @@ const CreateNewAccount = (props: CreateAccountProps) => {
   };
 
   return (
-    <AuthPage title="Create your account">
+    <AuthPage title="Create your account" onBack={() => navigation.goBack()}>
       <View style={authStyles.body}>
         {formError ? (
           <AppText color="danger" accessibilityRole="text">

@@ -8,7 +8,7 @@ import { Button } from "../../components/Button";
 import { Card } from "../../components/Card";
 import { ScreenLayout } from "../../components/ScreenLayout";
 import { useTheme } from "../../theme/ThemeProvider";
-import { SocialBackButton } from "../social/SocialBackButton";
+import { StackScreenHeader } from "../../components/StackScreenHeader";
 import { SocialState } from "../social/SocialPrimitives";
 import { initials } from "../social/relationship";
 import { PrivacyControl } from "./PrivacyControl";
@@ -24,10 +24,10 @@ export default function EditProfileScreen(props: EditProfileProps) {
       ?.name;
   const backLabel =
     previous === "Account"
-      ? "Account settings"
+      ? "Back to account settings"
       : previous === "Profile"
-        ? "Profile"
-        : "Back";
+        ? "Back to profile"
+        : "Go back";
   return (
     <ScreenLayout
       containerStyle={{ backgroundColor: theme.colors.background }}
@@ -36,15 +36,11 @@ export default function EditProfileScreen(props: EditProfileProps) {
         gap: theme.spacing.lg,
       }}
     >
-      <SocialBackButton label={backLabel} onPress={() => navigation.goBack()} />
-      <AppText
-        variant="display"
-        color="title"
-        accessibilityRole="header"
-        style={{ fontFamily: theme.fontFamilies.display }}
-      >
-        Edit profile
-      </AppText>
+      <StackScreenHeader
+        title="Edit profile"
+        backLabel={backLabel}
+        onBack={() => navigation.goBack()}
+      />
       {profile.status === "loaded" ? (
         <>
           <Card

@@ -9,17 +9,17 @@ appId: com.beerpassport
 - stopApp
 - openLink: "beerpassport://beers/1"
 - extendedWaitUntil:
-    visible: 'Back to Discover|Beer Passport.*127\.0\.0\.1:8081'
+    visible: 'Back to Discover|Beer Passport.*127\.0\.0\.1:808[12]'
     timeout: 60000
 - runFlow:
     when:
-      visible: 'Beer Passport.*127\.0\.0\.1:8081'
+      visible: 'Beer Passport.*127\.0\.0\.1:808[12]'
     commands:
-      - tapOn: 'Beer Passport.*127\.0\.0\.1:8081'
+      - tapOn: 'Beer Passport.*127\.0\.0\.1:808[12]'
 - extendedWaitUntil:
     visible: "Back to Discover"
     timeout: 60000
-- assertVisible: "Activity"
+- assertVisible: "Updates"
 - assertVisible: "Passport"
 - tapOn: "Back to Discover"
 - scrollUntilVisible:

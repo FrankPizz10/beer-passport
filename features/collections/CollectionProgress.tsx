@@ -18,7 +18,7 @@ export function CollectionProgress({
           <AppText variant="bodySmall" color="textSecondary">
             {count.tried === undefined
               ? `${count.total} beers`
-              : `${count.tried} of ${count.total} beers`}
+              : `${count.tried} of ${count.total} tried`}
           </AppText>
         )}
         <AppText variant="bodySmall" color="accentEarnedLine" weight="semibold">

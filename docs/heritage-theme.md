@@ -82,12 +82,10 @@ Sizes and weights come from the existing scales in `theme/tokens.ts`
 by the `fontFamilies.display` token in the same file. Secondary text keeps
 a 13px floor; below that the supporting-text contrast margin gets thin.
 
-Font loading status: `expo-font` is installed and registered as a plugin,
-but the Fraunces files are not bundled yet. Bundling them (the
-`@expo-google-fonts/fraunces` package or self-hosted files, plus the
-`expo-font` plugin configuration) is a follow-up change that needs a dev
-client build to verify, so this palette pass defines the token and the
-rules without pretending the font has shipped.
+Font loading status: `expo-font` is installed and registered as a plugin.
+Fraunces SemiBold is bundled through `@expo-google-fonts/fraunces` and
+loaded at app entry under the `fontFamilies.display` token. Consumers
+fall back to the platform font if loading fails.
 
 ## Scope of this PR
 

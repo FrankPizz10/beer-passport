@@ -1,4 +1,4 @@
-import React, { type ReactNode } from "react";
+import React from "react";
 import { createBottomTabNavigator } from "@react-navigation/bottom-tabs";
 import { createNativeStackNavigator } from "@react-navigation/native-stack";
 import { Ionicons } from "@expo/vector-icons";
@@ -33,88 +33,28 @@ const Stack = createNativeStackNavigator<AuthenticatedStackParamList>();
 type TabRoot = "Home" | "SearchBeers" | "Notifications" | "YourBeers";
 
 /** Each tab owns its own stack; detail components are shared, not duplicated. */
-function TabStack({
-  root,
-  backHeader,
-}: {
-  root: TabRoot;
-  backHeader: (onBack: () => void) => ReactNode;
-}) {
+function TabStack({ root }: { root: TabRoot }) {
   return (
     <Stack.Navigator
       initialRouteName={root}
-      screenOptions={{
-        header: ({ navigation }) => backHeader(navigation.goBack),
-      }}
+      screenOptions={{ headerShown: false }}
     >
-      <Stack.Screen
-        name="Home"
-        component={HomeScreen}
-        options={{ headerShown: false }}
-      />
-      <Stack.Screen
-        name="SearchBeers"
-        component={SearchBeers}
-        options={{ headerShown: false }}
-      />
-      <Stack.Screen
-        name="Notifications"
-        component={NotificationsScreen}
-        options={{ headerShown: false }}
-      />
-      <Stack.Screen
-        name="YourBeers"
-        component={YourBeersScreen}
-        options={{ headerShown: false }}
-      />
-      <Stack.Screen
-        name="Category"
-        component={CategoryScreen}
-        options={{ headerShown: false }}
-      />
-      <Stack.Screen
-        name="Beer"
-        component={BeerScreen}
-        options={{ headerShown: false }}
-      />
-      <Stack.Screen
-        name="Brewery"
-        component={BreweryScreen}
-        options={{ headerShown: false }}
-      />
+      <Stack.Screen name="Home" component={HomeScreen} />
+      <Stack.Screen name="SearchBeers" component={SearchBeers} />
+      <Stack.Screen name="Notifications" component={NotificationsScreen} />
+      <Stack.Screen name="YourBeers" component={YourBeersScreen} />
+      <Stack.Screen name="Category" component={CategoryScreen} />
+      <Stack.Screen name="Beer" component={BeerScreen} />
+      <Stack.Screen name="Brewery" component={BreweryScreen} />
       <Stack.Screen name="YourBadges" component={YourBadgesScreen} />
       <Stack.Screen name="Collection" component={CollectionScreen} />
-      <Stack.Screen
-        name="Friends"
-        component={FriendScreen}
-        options={{ headerShown: false }}
-      />
-      <Stack.Screen
-        name="SearchUsers"
-        component={SearchUsersScreen}
-        options={{ headerShown: false }}
-      />
-      <Stack.Screen
-        name="FriendProfile"
-        component={OtherUserScreen}
-        options={{ headerShown: false }}
-      />
-      <Stack.Screen
-        name="Profile"
-        component={ProfileScreen}
-        options={{ headerShown: false }}
-      />
+      <Stack.Screen name="Friends" component={FriendScreen} />
+      <Stack.Screen name="SearchUsers" component={SearchUsersScreen} />
+      <Stack.Screen name="FriendProfile" component={OtherUserScreen} />
+      <Stack.Screen name="Profile" component={ProfileScreen} />
       <Stack.Screen name="AllCollections" component={AllCollectionsScreen} />
-      <Stack.Screen
-        name="EditProfile"
-        component={EditProfileScreen}
-        options={{ headerShown: false }}
-      />
-      <Stack.Screen
-        name="Account"
-        component={AccountScreen}
-        options={{ headerShown: false }}
-      />
+      <Stack.Screen name="EditProfile" component={EditProfileScreen} />
+      <Stack.Screen name="Account" component={AccountScreen} />
     </Stack.Navigator>
   );
 }
@@ -146,11 +86,7 @@ const destinations = {
   },
 } as const;
 
-export const BottomTabNavigator = ({
-  backHeader,
-}: {
-  backHeader: (onBack: () => void) => ReactNode;
-}) => {
+export const BottomTabNavigator = () => {
   const { colors } = useTheme();
   const unread = useUnreadNotifications().data?.unViewedCount ?? 0;
 
@@ -221,9 +157,7 @@ export const BottomTabNavigator = ({
     >
       {(Object.keys(destinations) as (keyof PrimaryTabs)[]).map((name) => (
         <Tab.Screen key={name} name={name}>
-          {() => (
-            <TabStack root={destinations[name].root} backHeader={backHeader} />
-          )}
+          {() => <TabStack root={destinations[name].root} />}
         </Tab.Screen>
       ))}
     </Tab.Navigator>

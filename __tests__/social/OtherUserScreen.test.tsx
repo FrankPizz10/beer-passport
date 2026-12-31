@@ -66,7 +66,9 @@ it("keeps private sections disabled and returns to the originating Updates scree
   await waitFor(() => expect(screen.getByText("Private account")).toBeTruthy());
   expect(mockBeers).toHaveBeenLastCalledWith(7, { tried: false, liked: false });
   expect(mockBadges).toHaveBeenLastCalledWith(7, false);
-  await fireEvent.press(screen.getByRole("button", { name: "Updates" }));
+  await fireEvent.press(
+    screen.getByRole("button", { name: "Back to Updates" }),
+  );
   expect(mockBack).toHaveBeenCalledTimes(1);
 });
 
@@ -88,6 +90,8 @@ it("only enables sections after a confirmed relationship", async () => {
   mockRead.mockResolvedValue("friend");
   const screen = await render(<OtherUserScreen {...props("SearchUsers")} />);
   await waitFor(() => expect(mockBadges).toHaveBeenLastCalledWith(7, true));
-  await fireEvent.press(screen.getByRole("button", { name: "Search people" }));
+  await fireEvent.press(
+    screen.getByRole("button", { name: "Back to Search people" }),
+  );
   expect(mockBack).toHaveBeenCalledTimes(1);
 });

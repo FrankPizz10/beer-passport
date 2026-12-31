@@ -15,7 +15,7 @@ The heading reuses UI-02, notification artwork reuses UI-01, UI-03, UI-04 and AV
 
 ## Behavior
 
-The visible tab and heading say Updates. The existing `ActivityTab` and `Notifications` route identifiers remain unchanged for navigation and deep links. Notifications are loaded through the authenticated typed client and marked viewed on entry as before. The displayed unread state reflects the loaded response and the badge refreshes after a successful view request. Unknown types use the compass and have no navigation action.
+The visible tab and heading say Updates. The existing `ActivityTab` and `Notifications` route identifiers remain unchanged for navigation and deep links. Notifications are loaded through the authenticated typed client and marked viewed on entry as before. After the view request succeeds, its confirmed notification IDs are marked viewed in the cached list and removed from the cached server-provided unread IDs. The unread query is invalidated to reconcile any newly arrived updates. A failed view request preserves the unread indicators and can be retried on a later focus or reconnect. Unknown types use the compass and have no navigation action.
 
 Incoming requests use the existing caller-scoped `GET /api/friends/requests` and the existing approve/decline POST routes. A request remains visible until the server confirms the action. Failed actions are not automatically retried, and the request list is refreshed to reconcile possible server-side completion. Initials are used when the response supplies no approved avatar. No user IDs or message bodies are added to analytics or monitoring.
 

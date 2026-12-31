@@ -161,7 +161,7 @@ describe("GateCheckingView", () => {
       screen.getByLabelText("Checking for required updates"),
     ).toBeOnTheScreen();
     expect(
-      screen.getByRole("header", { name: "BEER PASSPORT" }),
+      screen.getByRole("header", { name: "Beer Passport" }),
     ).toBeOnTheScreen();
   });
 });

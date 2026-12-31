@@ -16,12 +16,16 @@ import {
 import { api } from "../../api";
 import { useAuthUid } from "../../api/auth";
 import { analytics } from "../../analytics";
+import type { ANALYTICS_BEER_LOG_SOURCES } from "../../analytics/events";
+
 import { createBeersApi } from "./api";
 import {
   removeUserBeerMutationOptions,
   setUserBeerMutationOptions,
 } from "./mutations";
 import { beerKeys, SIGNED_OUT_UID, userKeys } from "./keys";
+
+type BeerLogSource = (typeof ANALYTICS_BEER_LOG_SOURCES)[number];
 
 /** The app-wired beers endpoint set (singleton client + Firebase auth). */
 export const beersApi = createBeersApi(api);
@@ -84,13 +88,15 @@ export function useUserBeerWritePending(beerId: number) {
  * optimistic; badges/stamps/completion are server-authoritative.
  *
  * P0.11: the factory's `onSuccess` is composed with a `beer_logged`
- * event (source `beer_screen` — the Beer screen is the only call
- * site today). The event fires only after the server confirms the
+ * event with the caller’s source. The event fires only after the server confirms the
  * row; an optimistic update or a failed mutation logs nothing. The
  * parameter carries the source only — never the beer, the user, or
  * the row.
  */
-export function useSetUserBeer(beerId: number) {
+export function useSetUserBeer(
+  beerId: number,
+  source: BeerLogSource = "beer_screen",
+) {
   const queryClient = useQueryClient();
   const uid = useAuthUid() ?? SIGNED_OUT_UID;
   const options = setUserBeerMutationOptions(beersApi, queryClient, uid);
@@ -99,7 +105,7 @@ export function useSetUserBeer(beerId: number) {
     mutationKey: userKeys.userBeer(uid, beerId),
     onSuccess: (data, input) => {
       options.onSuccess(data, input);
-      analytics.log("beer_logged", { source: "beer_screen" });
+      analytics.log("beer_logged", { source });
     },
   });
 }
@@ -109,7 +115,10 @@ export function useSetUserBeer(beerId: number) {
  * rule as above — `beer_unlogged` fires only on server-confirmed
  * success.
  */
-export function useRemoveUserBeer(beerId: number) {
+export function useRemoveUserBeer(
+  beerId: number,
+  source: BeerLogSource = "beer_screen",
+) {
   const queryClient = useQueryClient();
   const uid = useAuthUid() ?? SIGNED_OUT_UID;
   const options = removeUserBeerMutationOptions(beersApi, queryClient, uid);
@@ -117,7 +126,7 @@ export function useRemoveUserBeer(beerId: number) {
     ...options,
     mutationKey: userKeys.userBeer(uid, beerId),
     onSuccess: () => {
-      analytics.log("beer_unlogged", { source: "beer_screen" });
+      analytics.log("beer_unlogged", { source });
     },
   });
 }

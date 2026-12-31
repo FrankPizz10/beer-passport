@@ -46,11 +46,12 @@ jest.mock("../../features/social/notificationHooks", () => ({
   },
 }));
 jest.mock("@react-navigation/native", () => ({
-  useNavigation: () => ({ navigate: mockNavigate }),
   useIsFocused: () => mockFocused,
 }));
 
-const props = {} as NotificationsProps;
+const props = {
+  navigation: { navigate: mockNavigate },
+} as unknown as NotificationsProps;
 function mount() {
   const client = new QueryClient({
     defaultOptions: { queries: { retry: false, gcTime: Infinity } },
@@ -219,7 +220,10 @@ it.each(["refocus", "reconnect"] as const)(
     const client = new QueryClient({
       defaultOptions: { queries: { retry: false, gcTime: Infinity } },
     });
-    client.setQueryData(["unread", "seed-user"], { unViewedCount: 3 });
+    client.setQueryData(["unread", "seed-user"], {
+      unViewedCount: 3,
+      unViewedIds: [11, 12, 13],
+    });
     const invalidate = jest.spyOn(client, "invalidateQueries");
     const tree = () => (
       <QueryClientProvider client={client}>
@@ -243,7 +247,9 @@ it.each(["refocus", "reconnect"] as const)(
     expect(invalidate).not.toHaveBeenCalled();
     expect(client.getQueryData(["unread", "seed-user"])).toEqual({
       unViewedCount: 3,
+      unViewedIds: [11, 12, 13],
     });
+    expect(screen.getByLabelText("Unread badge, unread")).toBeTruthy();
 
     if (trigger === "refocus") {
       mockFocused = false;
@@ -263,10 +269,18 @@ it.each(["refocus", "reconnect"] as const)(
     );
     expect(mockMark).toHaveBeenLastCalledWith([11]);
     expect(client.getQueryData(["unread", "seed-user"])).toEqual({
-      unViewedCount: 3,
+      unViewedCount: 2,
+      unViewedIds: [12, 13],
+    });
+    await waitFor(() => {
+      expect(screen.queryByLabelText("Unread badge, unread")).toBeNull();
+      expect(screen.getByLabelText("Unread badge")).toBeTruthy();
     });
 
-    // Cached unread rows can outlive the successful POST.
+    // A later focus cannot duplicate the confirmed POST.
+    mockUpdates.mockResolvedValue([
+      { id: 11, type: "BADGE_EARNED", message: "Unread badge", viewed: true },
+    ]);
     mockFocused = false;
     await screen.rerender(tree());
     mockFocused = true;
@@ -274,3 +288,44 @@ it.each(["refocus", "reconnect"] as const)(
     expect(mockMark).toHaveBeenCalledTimes(2);
   },
 );
+
+it("clears the last unread update and Home badge together after confirmation", async () => {
+  const client = new QueryClient({
+    defaultOptions: { queries: { retry: false, gcTime: Infinity } },
+  });
+  client.setQueryData(["unread", "seed-user"], {
+    unViewedCount: 1,
+    unViewedIds: [21],
+  });
+  mockUpdates.mockResolvedValue([
+    { id: 21, type: "NEW_FRIEND", message: "New friend", viewed: false },
+  ]);
+  let confirm!: () => void;
+  mockMark.mockImplementationOnce(
+    () =>
+      new Promise((resolve) => {
+        confirm = resolve;
+      }),
+  );
+  const screen = await render(
+    <QueryClientProvider client={client}>
+      <NotificationsScreen {...props} />
+    </QueryClientProvider>,
+  );
+  expect(await screen.findByLabelText("New friend, unread")).toBeTruthy();
+  await waitFor(() => expect(mockMark).toHaveBeenCalledWith([21]));
+  expect(client.getQueryData(["unread", "seed-user"])).toEqual({
+    unViewedCount: 1,
+    unViewedIds: [21],
+  });
+  const { act } = await import("@testing-library/react-native");
+  await act(async () => confirm());
+  await waitFor(() => {
+    expect(screen.queryByLabelText("New friend, unread")).toBeNull();
+    expect(screen.getByLabelText("New friend")).toBeTruthy();
+    expect(client.getQueryData(["unread", "seed-user"])).toEqual({
+      unViewedCount: 0,
+      unViewedIds: [],
+    });
+  });
+});
