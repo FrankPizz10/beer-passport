@@ -169,7 +169,7 @@ const AllCollectionsScreen = (props: AllCollectionsProps) => {
                       variant="title"
                       color="title"
                       accessibilityRole="header"
-                      style={{ fontFamily: theme.fontFamilies.display }}
+                      style={{ ...theme.displayTextStyle }}
                     >
                       {title}
                     </AppText>

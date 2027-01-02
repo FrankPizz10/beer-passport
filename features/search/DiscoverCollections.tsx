@@ -14,7 +14,7 @@ export function DiscoverCollections({
   openCollection: (id: number) => void;
   openAll: () => void;
 }) {
-  const { colors, fontFamilies } = useTheme();
+  const { colors, displayTextStyle, interactionOpacity } = useTheme();
   const collections = useCollections();
   const badges = useYourBadges();
   const progressById = new Map(
@@ -30,7 +30,7 @@ export function DiscoverCollections({
           variant="title"
           color="title"
           accessibilityRole="header"
-          style={{ fontFamily: fontFamilies.display, fontWeight: "normal" }}
+          style={{ ...displayTextStyle }}
         >
           Collections
         </AppText>
@@ -102,7 +102,7 @@ export function DiscoverCollections({
                   {
                     backgroundColor: colors.surface,
                     borderColor: colors.borderMuted,
-                    opacity: pressed ? 0.75 : 1,
+                    opacity: pressed ? interactionOpacity.pressed : 1,
                   },
                 ]}
               >

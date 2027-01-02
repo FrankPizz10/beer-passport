@@ -14,8 +14,7 @@ export function PassportCollectionsSections({
 }) {
   const theme = useTheme();
   const displayStyle = {
-    fontFamily: theme.fontFamilies.display,
-    fontWeight: "normal" as const,
+    ...theme.displayTextStyle,
   };
   const collections = useCollections();
   const badges = useYourBadges();

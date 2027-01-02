@@ -11,13 +11,16 @@ export function ContextualBackButton({
   label: string;
   onPress: () => void;
 }) {
-  const { colors } = useTheme();
+  const { colors, interactionOpacity } = useTheme();
   return (
     <Pressable
       accessibilityRole="button"
       accessibilityLabel={label}
       onPress={onPress}
-      style={({ pressed }) => [styles.button, { opacity: pressed ? 0.76 : 1 }]}
+      style={({ pressed }) => [
+        styles.button,
+        { opacity: pressed ? interactionOpacity.pressed : 1 },
+      ]}
     >
       <Ionicons
         name="chevron-back"

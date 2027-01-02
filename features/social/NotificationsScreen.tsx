@@ -145,8 +145,7 @@ export default function NotificationsScreen(props: NotificationsProps) {
                 color="title"
                 accessibilityRole="header"
                 style={{
-                  fontFamily: theme.fontFamilies.display,
-                  fontWeight: "normal",
+                  ...theme.displayTextStyle,
                   flexShrink: 1,
                 }}
               >
@@ -420,8 +419,7 @@ function SectionTitle({ children }: { children: React.ReactNode }) {
       color="title"
       accessibilityRole="header"
       style={{
-        fontFamily: theme.fontFamilies.display,
-        fontWeight: "normal",
+        ...theme.displayTextStyle,
         flexShrink: 1,
       }}
     >

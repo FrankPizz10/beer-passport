@@ -21,7 +21,7 @@ export function BeerActionToggle({
   accessibilityLabel: string;
   compact?: boolean;
 }) {
-  const { colors, mode, sizing } = useTheme();
+  const { colors, mode, sizing, interactionOpacity } = useTheme();
   const isTried = kind === "tried";
   const label = isTried
     ? selected
@@ -55,7 +55,12 @@ export function BeerActionToggle({
               : fill
             : colors.border,
           backgroundColor: selected ? fill : colors.surface,
-          opacity: disabled && !loading ? 0.4 : pressed ? 0.78 : 1,
+          opacity:
+            disabled && !loading
+              ? interactionOpacity.disabled
+              : pressed && !disabled
+                ? interactionOpacity.pressed
+                : 1,
         },
       ]}
     >

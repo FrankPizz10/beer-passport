@@ -88,8 +88,7 @@ export function ConfirmationDialog({
                 adjustsFontSizeToFit={stacked}
                 numberOfLines={stacked ? 4 : undefined}
                 style={{
-                  fontFamily: theme.fontFamilies.display,
-                  fontWeight: "normal",
+                  ...theme.displayTextStyle,
                 }}
               >
                 {title}

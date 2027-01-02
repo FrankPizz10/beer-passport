@@ -233,7 +233,7 @@ export function SharedState({
         color="title"
         align="center"
         accessibilityRole="header"
-        style={{ fontFamily: theme.fontFamilies.display, fontWeight: "normal" }}
+        style={{ ...theme.displayTextStyle }}
       >
         {title}
       </AppText>

@@ -32,7 +32,11 @@ export function StackScreenHeader({
         onPress={onBack}
         style={({ pressed }) => [
           styles.back,
-          { minHeight: target, minWidth: target, opacity: pressed ? 0.76 : 1 },
+          {
+            minHeight: target,
+            minWidth: target,
+            opacity: pressed ? theme.interactionOpacity.pressed : 1,
+          },
         ]}
       >
         <Ionicons
@@ -52,8 +56,7 @@ export function StackScreenHeader({
           styles.title,
           stacked && styles.stackedTitle,
           {
-            fontFamily: theme.fontFamilies.display,
-            fontWeight: theme.fontWeights.regular,
+            ...theme.displayTextStyle,
           },
         ]}
       >

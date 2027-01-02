@@ -74,6 +74,7 @@
     "format:write": "prettier --write \"**/*.{ts,tsx,js,mjs,json,md,yml,yaml}\"",
     "test:config": "node scripts/test-config.mjs",
     "test:jest": "jest",
+    "check:heritage": "jest --runInBand --runTestsByPath __tests__/components/HeritageActions.test.tsx __tests__/components/HeritageTextAndTargets.test.tsx __tests__/components/ContextualBackButton.test.tsx __tests__/beers/BeerRowActions.test.tsx __tests__/app/RootHeaderAccessibility.test.tsx",
     "test": "npm run test:config && npm run test:api && npm run test:gate && npm run test:auth && npm run test:links && npm run test:monitoring && npm run test:analytics && npm run test:metro && npm run test:simulator-selection && npm run test:ios-doctor && npm run test:ios-verify && npm run test:jest",
     "test:api": "node scripts/test-api.mjs",
     "test:auth": "node scripts/test-auth.mjs",

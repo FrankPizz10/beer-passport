@@ -198,7 +198,7 @@ export default function AccountScreen(_props: AccountProps) {
       <AppText
         variant="title"
         color="title"
-        style={{ fontFamily: theme.fontFamilies.display }}
+        style={{ ...theme.displayTextStyle }}
       >
         Preferences
       </AppText>
@@ -253,7 +253,7 @@ export default function AccountScreen(_props: AccountProps) {
       <AppText
         variant="title"
         color="title"
-        style={{ fontFamily: theme.fontFamilies.display }}
+        style={{ ...theme.displayTextStyle }}
       >
         Sign-in details
       </AppText>
@@ -338,7 +338,7 @@ export default function AccountScreen(_props: AccountProps) {
       <AppText
         variant="title"
         color="title"
-        style={{ fontFamily: theme.fontFamilies.display }}
+        style={{ ...theme.displayTextStyle }}
       >
         Danger zone
       </AppText>

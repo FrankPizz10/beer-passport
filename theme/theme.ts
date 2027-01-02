@@ -17,6 +17,8 @@ import { palette } from "./palette";
 import {
   borderWidths,
   elevation,
+  displayTextStyle,
+  interactionOpacity,
   fontFamilies,
   fontSizes,
   fontWeights,
@@ -197,6 +199,8 @@ export interface Theme {
   /** The appearance this theme object describes. */
   mode: AppearanceMode;
   colors: ThemeColors;
+  displayTextStyle: typeof displayTextStyle;
+  interactionOpacity: typeof interactionOpacity;
   fontFamilies: typeof fontFamilies;
   fontSizes: typeof fontSizes;
   fontWeights: typeof fontWeights;
@@ -211,6 +215,8 @@ export interface Theme {
 
 /** Non-color scales are appearance-independent and shared by both themes. */
 const scales = {
+  displayTextStyle,
+  interactionOpacity,
   fontFamilies,
   fontSizes,
   fontWeights,
