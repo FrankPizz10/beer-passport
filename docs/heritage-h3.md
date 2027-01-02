@@ -121,8 +121,9 @@ Prioritized follow-up
 
 1. Profile the mocked iOS doctor scenarios before considering shared setup.
 2. Record native startup and Maestro timings separately in existing flows.
-   The cold H3 bundle took approximately 163 seconds. End-to-end flow
-   timings were not collected consistently enough for comparison.
+   The cold H3 bundle took approximately 163 seconds. The final existing Heritage H2 and authenticated smoke flows passed in
+   23s and 13s respectively, 37s combined. Earlier visual runs included
+   screenshot acquisition and are not directly comparable.
 3. Verify modal capture and enlarged-text dialogs with reliable native
    evidence. Preserve independent flows and device ownership checks.
 4. Review duplicated assertions only when their protected invariant is
@@ -130,7 +131,8 @@ Prioritized follow-up
 
 ## Verification
 
-Expo dependency alignment and Expo Doctor passed locally. The local
+The existing `heritage-h2-ios` and `authenticated-ios` Maestro flows passed
+on the owned simulator. Expo dependency alignment and Expo Doctor passed locally. The local
 `./bp check mobile` passed lint, format, TypeScript and all Node
 scenarios and Jest tests with Node 24. An initial shell run used unsupported
 Node 20 and failed in Expo tooling. The pinned runtime resolved it. CI and
