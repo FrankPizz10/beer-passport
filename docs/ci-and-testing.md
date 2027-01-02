@@ -316,3 +316,11 @@ Home and Category must both pass. Brewery, beer navigation, visual review and
 release coverage belong to BP-106E/BP-107 and are not asserted by A3. Run
 `npm run test:ios-doctor` and `npm run test:ios-verify` for the mocked doctor
 and checkpoint regressions.
+
+### Heritage focused checks
+
+Run `npm run check:heritage` for shared action, touch target, and header changes.
+Add the affected screen suites with Jest `--runInBand` during development.
+The full `./bp check mobile` and applicable native acceptance remain required
+before publication. See [the H3 audit](heritage-h3.md) for measurements and
+verification boundaries.
