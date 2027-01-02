@@ -137,7 +137,7 @@ export function AccountUpdateDialog({
             <AppText
               variant="title"
               color="title"
-              style={{ fontFamily: theme.fontFamilies.display }}
+              style={{ ...theme.displayTextStyle }}
               accessibilityRole="header"
             >
               Update {kind}

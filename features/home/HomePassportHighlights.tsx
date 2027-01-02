@@ -20,7 +20,7 @@ export function HomePassportHighlights({
   exploreCollections: () => void;
   openBadges: () => void;
 }) {
-  const { colors, fontFamilies } = useTheme();
+  const { colors, displayTextStyle, interactionOpacity } = useTheme();
   const collections = useCollections();
   const badges = useYourBadges();
   const available = new Map(
@@ -74,7 +74,9 @@ export function HomePassportHighlights({
           onPress={
             next ? () => openCollection(next.collection.id) : exploreCollections
           }
-          style={({ pressed }) => ({ opacity: pressed ? 0.76 : 1 })}
+          style={({ pressed }) => ({
+            opacity: pressed ? interactionOpacity.pressed : 1,
+          })}
         >
           <Card
             color="surface"
@@ -88,8 +90,7 @@ export function HomePassportHighlights({
                 variant="title"
                 color="title"
                 style={{
-                  fontFamily: fontFamilies.display,
-                  fontWeight: "normal",
+                  ...displayTextStyle,
                 }}
               >
                 {next ? "Pick up where you left off" : "Explore collections"}
@@ -147,7 +148,7 @@ export function HomePassportHighlights({
           variant="title"
           color="title"
           accessibilityRole="header"
-          style={{ fontFamily: fontFamilies.display, fontWeight: "normal" }}
+          style={{ ...displayTextStyle }}
         >
           My stamps
         </AppText>

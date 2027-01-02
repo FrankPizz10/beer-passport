@@ -34,6 +34,32 @@ describe.each(["light", "dark"] as const)("Heritage %s actions", (mode) => {
     expect(onPress).toHaveBeenCalledTimes(1);
   });
 
+  it("preserves disabled and busy actions", async () => {
+    const onPress = jest.fn();
+    const button = (disabled: boolean, loading = false) => (
+      <ThemeProvider appearance={mode}>
+        <Button
+          label="Continue"
+          accessibilityLabel="Continue"
+          onPress={onPress}
+          variant="highlight"
+          disabled={disabled}
+          loading={loading}
+        />
+      </ThemeProvider>
+    );
+    const screen = await render(button(false));
+    await screen.rerender(button(true));
+    const disabled = screen.getByRole("button", { name: "Continue" });
+    expect(StyleSheet.flatten(disabled.props.style).opacity).toBe(0.55);
+    await fireEvent.press(disabled);
+    expect(onPress).not.toHaveBeenCalled();
+    await screen.rerender(button(false, true));
+    expect(
+      screen.getByRole("button", { name: "Continue" }).props.accessibilityState,
+    ).toMatchObject({ disabled: true, busy: true });
+  });
+
   it.each(["tried", "liked"] as const)(
     "preserves %s selection and interaction",
     async (kind) => {

@@ -44,6 +44,16 @@ export const fontFamilies = {
 } as const;
 export type FontFamilyKey = keyof typeof fontFamilies;
 
+/** The loaded Fraunces asset is SemiBold. Native normal selects that face
+ * without synthesizing another weight. Sizes remain owned by each role. */
+export const displayTextStyle = {
+  fontFamily: fontFamilies.display,
+  fontWeight: "normal",
+} as const satisfies TextStyle;
+
+/** Shared feedback for actionable surfaces. */
+export const interactionOpacity = { pressed: 0.82, disabled: 0.55 } as const;
+
 /** Font weights the app uses: default text, gate secondary actions, emphasis. */
 export const fontWeights = {
   regular: "400",

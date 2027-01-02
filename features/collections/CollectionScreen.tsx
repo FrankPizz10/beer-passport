@@ -126,7 +126,7 @@ const CollectionScreen = (props: CollectionProps) => {
                 variant="display"
                 color="title"
                 accessibilityRole="header"
-                style={{ fontFamily: theme.fontFamilies.display }}
+                style={{ ...theme.displayTextStyle }}
               >
                 {collection.data.name}
               </AppText>
@@ -251,7 +251,7 @@ const CollectionScreen = (props: CollectionProps) => {
                     variant="title"
                     color="title"
                     accessibilityRole="header"
-                    style={{ fontFamily: theme.fontFamilies.display }}
+                    style={{ ...theme.displayTextStyle }}
                   >
                     Beers
                   </AppText>

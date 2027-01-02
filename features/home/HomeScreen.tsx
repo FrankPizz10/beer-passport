@@ -62,8 +62,7 @@ const HomeScreen = (props: HomeProps) => {
   const { width, fontScale } = useWindowDimensions();
   const stacked = fontScale > 1.4 || width < 340;
   const displayStyle = {
-    fontFamily: theme.fontFamilies.display,
-    fontWeight: "normal" as const,
+    ...theme.displayTextStyle,
   };
   const [verificationDismissed, setVerificationDismissed] = useState(false);
   const [verificationSent, setVerificationSent] = useState(false);
@@ -164,7 +163,7 @@ const HomeScreen = (props: HomeProps) => {
                 onPress={() => navigateTo("Notifications")}
                 style={({ pressed }) => [
                   styles.iconButton,
-                  { opacity: pressed ? 0.75 : 1 },
+                  { opacity: pressed ? theme.interactionOpacity.pressed : 1 },
                 ]}
               >
                 <Ionicons
@@ -197,7 +196,7 @@ const HomeScreen = (props: HomeProps) => {
                 onPress={() => navigateTo("Profile")}
                 style={({ pressed }) => [
                   styles.iconButton,
-                  { opacity: pressed ? 0.75 : 1 },
+                  { opacity: pressed ? theme.interactionOpacity.pressed : 1 },
                 ]}
               >
                 <Ionicons
@@ -253,7 +252,7 @@ const HomeScreen = (props: HomeProps) => {
                 styles.discover,
                 {
                   backgroundColor: theme.colors.accentEarned,
-                  opacity: pressed ? 0.82 : 1,
+                  opacity: pressed ? theme.interactionOpacity.pressed : 1,
                 },
               ]}
             >
@@ -339,7 +338,11 @@ const HomeScreen = (props: HomeProps) => {
                       style={({ pressed }) => [
                         styles.statItem,
                         stacked && styles.statStackItem,
-                        { opacity: pressed ? 0.75 : 1 },
+                        {
+                          opacity: pressed
+                            ? theme.interactionOpacity.pressed
+                            : 1,
+                        },
                       ]}
                     >
                       <HomeArtwork name={name} size={48} />
@@ -398,7 +401,7 @@ const HomeScreen = (props: HomeProps) => {
                 styles.secondaryLink,
                 {
                   borderColor: theme.colors.divider,
-                  opacity: pressed ? 0.76 : 1,
+                  opacity: pressed ? theme.interactionOpacity.pressed : 1,
                 },
               ]}
             >

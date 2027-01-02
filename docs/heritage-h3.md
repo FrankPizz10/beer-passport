@@ -1,72 +1,87 @@
-# H3: Heritage typography and interaction audit
+# H3 Heritage typography and interaction review
 
-## Status
+## Scope and evidence
 
-H3 is in progress. The starting point is mobile release/2.0 at
-`0cada3653588f2a70ae415d32a3308d95cd2b219`. Mobile #115 (H1) and #116
-(H2) are merged. No shared visual changes have been made yet.
+H1 (#115) and H2 (#116) are merged. The mobile baseline is
+`0cada3653588f2a70ae415d32a3308d95cd2b219`. The initial audit commit
+changes documentation and the focused test command only. No palette, artwork,
+navigation, data, authentication or mutation behavior changes are included.
 
-The native baseline is blocked. The iOS doctor found the existing Metro
-listener belongs to a different checkout. The local API and PostgreSQL were
-stopped; the hub reported multiple stopped Compose stacks and an unverified
-shared reservation. `./bp up shared` refused: “Compose project has unleased
-containers; preserving them”. Auth was responding under another hub. No
-existing session, container or volume was stopped or changed.
+| Audit finding         | Source review                                                                                                                                                                |
+| --------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Narrow scale          | Confirmed. AppText uses a small set of roles and screens supply additional sizes. Existing sizes remain in place because the native baseline supports the current hierarchy. |
+| Display weight        | Confirmed. App.tsx loads Fraunces SemiBold as Fraunces. Some consumers also request bold. The shared display style selects the loaded face with normal native weight.        |
+| Local typography      | Confirmed on the seven reviewed surfaces. Equivalent editorial headings and catalog names now use the shared style. Functional labels remain system sans.                    |
+| Dynamic Type          | H2 scaling, touch targets and responsive controls remain in place. No global text-size changes.                                                                              |
+| Press feedback        | Confirmed. Button used TouchableOpacity, beer toggles and Back used different opacity values. Shared Pressable feedback now uses 0.82 pressed and 0.55 disabled.             |
+| Selection and pending | Existing labels, paired fills, busy announcements, spinner and server-confirmed beer actions are preserved. BeerRowActions inherits the toggle treatment.                    |
 
-The requested iPhone 18 Pro Max Day/Night baseline, final visual comparison,
-and enlarged text checks remain outstanding. Do not mark H3 ready for review
-until these are complete. The owner must reconcile the shared reservation
-through the documented hub recovery workflow, or provide a verified healthy
-stack. Then use the guarded Codex launcher with an unoccupied device, Jamie
-test mode and the feature checkout. Capture Home, Discover, Beer Detail,
-Passport, Collections, Updates, Account and representative controls and
-dialogs at standard text size. Record the build signature, revision, device,
-appearance and fixture. Use `scripts/capture-ios-screen.py` with the owned
-device and expected screen text; keep artifacts under ignored
-`.expo/verification/`. Repeat against the final revision and inspect affected
-screens, including enlarged text. Do not reuse the other checkout's Metro.
+## Typography roles
 
-## Source findings
+| Role                             | Before                                     | After                                                                     |
+| -------------------------------- | ------------------------------------------ | ------------------------------------------------------------------------- |
+| Screen title                     | Display family with local weight overrides | Shared display face, existing size and fitting                            |
+| Section heading                  | Local Fraunces or system emphasis          | Shared face for existing editorial headings, sans for functional headings |
+| Content title                    | Local display or system semibold           | Shared face where already editorial, sans elsewhere                       |
+| Body                             | AppText body, 16/22                        | Unchanged                                                                 |
+| Supporting metadata and captions | AppText bodySmall, 15/20, or local sizing  | Unchanged                                                                 |
+| Control label                    | AppText button, system sans                | Unchanged                                                                 |
 
-| Audit claim               | Current evidence                                                                                                                                                                                                                                             |
-| ------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| Narrow scale              | Confirmed: `theme/tokens.ts` defines 15, 16, 24 and 28; `AppText` has body, bodySmall, title, display, button and plain variants. Screen styles also supply sizes.                                                                                           |
-| Inconsistent display face | Confirmed: `App.tsx` loads only Fraunces SemiBold as `Fraunces`. Some callers request bold or inherit the AppText bold default; others explicitly use normal or regular. AppText display and title alone use platform sans. Style overrides run last.        |
-| Local typography patches  | Confirmed in Home, Discover, Beer Detail, Passport sections, Collections, Updates and Account. StackScreenHeader already supplies the display family. Some legacy screens outside these surfaces share AppText and must be checked before changing defaults. |
-| Dynamic Type              | H2 retains scalable text, 48pt targets, responsive stacking and selected limits for brand and tab captions. Preserve those contracts.                                                                                                                        |
-| Strong pressed treatment  | Button uses TouchableOpacity with its default feedback. BeerActionToggle uses 0.78 pressed and 0.4 disabled opacity; Back uses 0.76 pressed. Button has no explicit disabled appearance.                                                                     |
-| Selection and pending     | Beer actions use paired semantic fills, explicit labels or a check mark, and busy/disabled accessibility state. BeerRowActions holds confirmed values during writes and blocks concurrent mutations. Preserve this behavior.                                 |
+The shared face avoids requesting a synthetic second bold weight. This
+intentionally reduces excess emphasis on some titles while retaining the
+existing layout. Shared headers, dialogs and state views also serve auth,
+version gate, recovery and catalog screens. Those consumers retain their
+sizes and accessibility contracts. Home and Discover cards and text actions use the shared pressed treatment.
+Their touch dimensions and surface-specific styling remain unchanged.
+Other legacy cards retain their existing behavior.
 
-## Typography mapping for implementation
+## Interaction treatment
 
-| Role                | Current usage                                                    | Proposed treatment                                                                                        |
-| ------------------- | ---------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------- |
-| Screen title        | Often display variant plus local Fraunces override               | Use the loaded SemiBold face with normal native weight; retain existing size and H2 fitting.              |
-| Section heading     | Often title or local text                                        | Keep platform sans emphasis for functional headings; use display only for established editorial headings. |
-| Content title       | Frequently body with semibold or local display for catalog names | Keep names in Fraunces where already approved; preserve sans for list labels.                             |
-| Body                | AppText body, 16/22 regular                                      | Preserve.                                                                                                 |
-| Supporting metadata | bodySmall, 15/20 regular with secondary color                    | Preserve; use semibold only for meaningful emphasis.                                                      |
-| Caption             | bodySmall or local styles                                        | Reuse supporting text where appropriate; do not add a smaller scale without evidence.                     |
-| Control label       | button, 16 bold                                                  | Keep platform sans; preserve scaling and accessible names.                                                |
+Buttons, Back and beer actions use restrained pressed feedback. Disabled
+buttons and toggles remain readable and cannot be activated. Loading buttons
+retain the spinner and busy/disabled accessibility state. Try/Tried and
+Like/Liked retain equal hierarchy and their distinct selected labels and
+fills. No animations, haptics or optimistic state were added.
 
-This is a proposal, not a completed migration. Do not change AppText defaults
-globally without inspecting all consumers. Screen titles, names and controls
-must remain distinct. Confirm native rendering before changing metrics.
+## Native comparison
 
-## Interaction review
+Primary device is the owned iPhone 18 Pro Max simulator, iOS 27.2, UDID
+`448AEA79-8C15-4AF7-A3B9-0F756192618A`. The guarded development client used
+the H3 checkout, local API/Auth Emulator and seeded Jamie account, standard
+text size and matching Day/Night appearances. Native build signature
+`a2405dd1a2b14a3fb1e9d9803590a14a6686dbab8738d3d10288015e7016f2a8`.
+The build was reused for JavaScript-only edits.
 
-Use a consistent restrained pressed treatment for Button, beer toggles and
-contextual Back. Keep selected colors and labels from H1, preserve pending
-spinners and accessibility state, and give disabled controls a readable
-semantic treatment. Check interactive cards and text links separately because
-their surfaces differ. No new animations or haptics are needed. The affected
-shared primitives also serve auth, version gate, recovery and catalog screens.
+Local artifacts are under ignored `.expo/verification/h3/`. The
+`day-comparison.png` and `night-comparison.png` sheets place baseline above
+the implementation. Individual images are in baseline-day, baseline-night,
+after-day and after-night. Dialog images in those folders did not capture
+the modal reliably and must not be used as dialog evidence.
 
-## Verification audit
+| Surface                     | Day/Night comparison                           | Review                                                                                              |
+| --------------------------- | ---------------------------------------------- | --------------------------------------------------------------------------------------------------- |
+| Home                        | Captured                                       | Welcome hierarchy, artwork and spacing retained                                                     |
+| Discover                    | Captured                                       | Search, filters, collection rows and headings retained                                              |
+| Beer Detail                 | Captured                                       | Artwork, metadata and paired actions retained                                                       |
+| Passport                    | Captured                                       | Stamps and collection hierarchy retained                                                            |
+| Collections                 | Captured                                       | Progress and row density retained                                                                   |
+| Updates                     | Captured                                       | Recent entries and heading retained                                                                 |
+| Account                     | Captured                                       | Settings hierarchy and rows retained                                                                |
+| Shared controls and dialogs | Beer actions visible, modal capture incomplete | Pressed/disabled/pending contracts covered by component tests; modal visual comparison remains open |
 
-Baseline measured on the isolated worktree at the commit above, Node 24.22.1
-and npm 10.9.4. Times are elapsed seconds including npm startup; one run each.
-All listed layers passed.
+No unintended standard-size changes were observed on the seven surfaces.
+Targeted enlarged-text automation passed on Home, Account and the sign-out
+dialog at accessibility-large. Screenshots are in the local enlarged
+folder. An earlier navigation attempt failed while the development client
+floating Tools control overlapped the profile button.
+Compact iPhone 17e verification is deferred because the changes retained
+existing text metrics and no additional device was reserved. Full
+accessibility and compact-device acceptance remain in D8.
+
+## Testing and efficiency
+
+Baseline on Node 24.22.1 and npm 10.9.4, one timed run per layer including
+npm startup. Seconds are observations, not controlled benchmarks.
 
 | Layer               | Seconds |
 | ------------------- | ------: |
@@ -81,69 +96,42 @@ All listed layers passed.
 | simulator-selection |    0.53 |
 | ios-doctor          |   30.06 |
 | ios-verify          |    0.82 |
-| Jest, in band       |   31.37 |
+| Jest in band        |   31.37 |
 
-Jest passed 60 suites and 337 tests. The slowest suite timings were Search
-5.02s, Navigation 4.71s and Beer Screen 3.91s. These are Jest suite times,
-not isolated test timings. The doctor suite exercises mocked environment
-failure cases repeatedly; its runtime warrants investigation, but this run
-does not establish which subprocess dominates. No Maestro or simulator
-startup timing was measured because the guarded stack was unavailable.
+Baseline Jest passed 60 suites and 337 tests. Slowest suites were Search
+5.02s, Navigation 4.71s and Beer Screen 3.91s. The final full local check
+passed 60 suites and 339 tests, with Jest reporting 7.51s. Cache and
+execution settings differ, so the times do not establish a speedup.
 
-Node scenarios protect API, auth, configuration, link and monitoring logic;
-Jest/RNTL protects rendering, accessibility and interaction contracts.
-BeerRowActions tests mutation outcomes and pending behavior; HeritageActions
-checks appearance and selection, while HeritageTextAndTargets checks scaling
-and touch dimensions. These overlap in rendered controls but protect distinct
-invariants. Maestro covers native journeys and device interactions; visual
-inspection covers typography and composition. Existing flows use condition
-waits and stable IDs where available. No test was removed or weakened.
+Node scenarios protect deterministic configuration, API, auth, links,
+monitoring and other contracts. RNTL protects rendering and accessibility.
+BeerRowActions verifies mutation behavior while HeritageActions checks
+selection and disabled/busy rendering. These cover different failure modes.
+Maestro covers native journeys, and screenshots cover composition. Existing
+flows use condition waits and stable IDs where available. No tests or CI
+gates were removed. The focused `npm run check:heritage` selects five suites
+in one process and passed 23 tests after implementation.
 
-For fast shared control work, run `npm run check:heritage`. It selects five
-existing suites in one Jest process: 21 tests passed in the baseline run.
-Add a directly affected screen suite during consumer work. Run
-`./bp check mobile` from the hub before publication; CI additionally runs
-Expo checks, export, dependency audit and secrets checks. Use the guarded
-native session and `./bp verify mobile --resume` when applicable. This
-focused command does not replace required gates.
+Use the focused command during shared control changes, add affected screen
+suites for consumer work, and run `./bp check mobile` before a PR with the
+pinned runtime. Use the guarded native launcher for visual changes and the
+resumable verifier for critical journeys. CI remains required.
 
-## Prioritized follow-up
+Prioritized follow-up
 
-1. Resolve shared service ownership and capture the native baseline.
-2. Measure existing Maestro flows and startup separately when a guarded
-   session is available; avoid repeated launches solely for timing.
-3. Profile the mocked doctor scenarios before considering shared setup or
-   process reuse. Preserve independent failure cases.
-4. Keep native visual evidence for composition and component tests for
-   interaction contracts; review overlapping assertions only when the
-   protected invariant is demonstrably duplicated.
+1. Profile the mocked iOS doctor scenarios before considering shared setup.
+2. Record native startup and Maestro timings separately in existing flows.
+   The cold H3 bundle took approximately 163 seconds. End-to-end flow
+   timings were not collected consistently enough for comparison.
+3. Verify modal capture and enlarged-text dialogs with reliable native
+   evidence. Preserve independent flows and device ownership checks.
+4. Review duplicated assertions only when their protected invariant is
+   demonstrably identical. Keep native coverage for platform behavior.
 
-## Native acceptance matrix
+## Verification
 
-| Surface                     | Day / Night standard | Enlarged text |
-| --------------------------- | -------------------- | ------------- |
-| Home                        | Blocked              | Pending       |
-| Discover                    | Blocked              | Pending       |
-| Beer Detail                 | Blocked              | Pending       |
-| Passport                    | Blocked              | Pending       |
-| Collections                 | Blocked              | Pending       |
-| Updates                     | Blocked              | Pending       |
-| Account                     | Blocked              | Pending       |
-| Shared controls and dialogs | Blocked              | Pending       |
-
-No H3 screenshots or native comparisons have been captured. The compact
-iPhone 17e check is conditional on wrapping risk and a safely available
-device. H2 evidence remains historical and does not establish the H3 baseline.
-
-## Local verification and handoff
-
-The focused command passed 5 suites and 21 tests. Repository lint, format
-check and TypeScript passed. All existing Node scenario layers passed in the
-timed run. No CI run is claimed.
-
-Proposed hub tracking: H3 remains in progress, with source and test audit
-complete and native baseline blocked by the unleased Compose project.
-The mobile implementation, native comparison, PR and CI remain pending.
-The hub tracking worktree could not be created because Safe Git requires a
-clean source checkout; the primary hub contains unrelated work. Preserve
-that work and use an authorized clean hub checkout for the tracking update.
+Expo dependency alignment and Expo Doctor passed locally. The local
+`./bp check mobile` passed lint, format, TypeScript and all Node
+scenarios and Jest tests with Node 24. An initial shell run used unsupported
+Node 20 and failed in Expo tooling. The pinned runtime resolved it. CI and
+PR status are recorded on the pull request.

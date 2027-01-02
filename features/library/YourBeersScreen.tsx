@@ -83,10 +83,7 @@ const YourBeersScreen = (props: YourBeersProps) => {
             variant="display"
             color="title"
             accessibilityRole="header"
-            style={[
-              styles.title,
-              { fontFamily: theme.fontFamilies.display, fontWeight: "normal" },
-            ]}
+            style={[styles.title, { ...theme.displayTextStyle }]}
           >
             My passport
           </AppText>
@@ -151,8 +148,7 @@ const YourBeersScreen = (props: YourBeersProps) => {
             color="title"
             accessibilityRole="header"
             style={{
-              fontFamily: theme.fontFamilies.display,
-              fontWeight: "normal",
+              ...theme.displayTextStyle,
             }}
           >
             {selection === "tried" ? "Tried beers" : "Liked beers"}

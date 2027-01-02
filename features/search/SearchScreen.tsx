@@ -308,8 +308,7 @@ const SearchScreen = (props: SearchBeersProps) => {
                 adjustsFontSizeToFit={stacked}
                 numberOfLines={stacked ? 1 : undefined}
                 style={{
-                  fontFamily: theme.fontFamilies.display,
-                  fontWeight: "normal",
+                  ...theme.displayTextStyle,
                   flexShrink: 1,
                 }}
               >
@@ -331,7 +330,7 @@ const SearchScreen = (props: SearchBeersProps) => {
                 styles.bell,
                 {
                   borderColor: theme.colors.borderMuted,
-                  opacity: pressed ? 0.75 : 1,
+                  opacity: pressed ? theme.interactionOpacity.pressed : 1,
                 },
               ]}
             >
@@ -473,7 +472,9 @@ const SearchScreen = (props: SearchBeersProps) => {
                                   {
                                     backgroundColor: theme.colors.surface,
                                     borderColor: theme.colors.borderMuted,
-                                    opacity: pressed ? 0.75 : 1,
+                                    opacity: pressed
+                                      ? theme.interactionOpacity.pressed
+                                      : 1,
                                   },
                                 ]}
                               >
@@ -698,15 +699,13 @@ const SearchScreen = (props: SearchBeersProps) => {
 };
 
 function SectionHeading({ children }: { children: React.ReactNode }) {
+  const { displayTextStyle } = useTheme();
   return (
     <AppText
       variant="title"
       color="title"
       accessibilityRole="header"
-      style={[
-        styles.sectionTitle,
-        { fontFamily: useTheme().fontFamilies.display, fontWeight: "normal" },
-      ]}
+      style={[styles.sectionTitle, displayTextStyle]}
     >
       {children}
     </AppText>
@@ -720,7 +719,7 @@ function BreweryList({
   breweries: BreweryShelf["items"];
   onBreweryPress: (id: number) => void;
 }) {
-  const { colors } = useTheme();
+  const { colors, interactionOpacity } = useTheme();
   return (
     <>
       <SectionHeading>Popular breweries</SectionHeading>
@@ -738,7 +737,7 @@ function BreweryList({
               styles.breweryRow,
               {
                 borderBottomColor: colors.divider,
-                opacity: pressed ? 0.78 : 1,
+                opacity: pressed ? interactionOpacity.pressed : 1,
               },
             ]}
           >
@@ -791,7 +790,7 @@ function FilterChip({
           borderColor: selected
             ? theme.colors.accentEarnedLine
             : theme.colors.borderMuted,
-          opacity: pressed ? 0.78 : 1,
+          opacity: pressed ? theme.interactionOpacity.pressed : 1,
         },
       ]}
     >
@@ -821,7 +820,7 @@ function BeerResultRow({
   onPress: () => void;
   activity: BeerRowActivity;
 }) {
-  const { colors } = useTheme();
+  const { colors, interactionOpacity } = useTheme();
   const stacked = useStackedControls();
   const secondary = beer.brewery?.name ?? beer.category?.name;
   return (
@@ -839,7 +838,7 @@ function BeerResultRow({
         style={({ pressed }) => [
           styles.resultBody,
           stacked && styles.stackedBody,
-          { opacity: pressed ? 0.78 : 1 },
+          { opacity: pressed ? interactionOpacity.pressed : 1 },
         ]}
       >
         <BeerArtwork size={48} />

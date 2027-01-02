@@ -312,7 +312,7 @@ function BeerDetail({ navigation, route }: BeerProps) {
                   variant="display"
                   color="title"
                   accessibilityRole="header"
-                  style={{ fontFamily: theme.fontFamilies.display }}
+                  style={{ ...theme.displayTextStyle }}
                 >
                   {beer.name}
                 </AppText>

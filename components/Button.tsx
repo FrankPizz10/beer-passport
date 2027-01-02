@@ -14,16 +14,13 @@
  * - `loading`: shows an ActivityIndicator in the variant's text
  *   color, blocks presses, and reports `busy` + `disabled`
  *   accessibility state (the gate's "check again" behavior).
- * - `disabled`: blocks presses and reports the disabled state.
- *   There is deliberately NO disabled visual treatment: the app
- *   has never had one, and inventing an opacity/color here would
- *   be a design decision (docs/architecture.md).
+ * - `disabled`: blocks presses and uses the shared disabled treatment.
  */
 import React from "react";
 import {
   ActivityIndicator,
   StyleSheet,
-  TouchableOpacity,
+  Pressable,
   type StyleProp,
   type ViewStyle,
 } from "react-native";
@@ -82,8 +79,8 @@ export function Button({
   const inactive = disabled || loading;
 
   return (
-    <TouchableOpacity
-      style={[
+    <Pressable
+      style={({ pressed }) => [
         styles.base,
         icon ? styles.withIcon : null,
         {
@@ -101,6 +98,14 @@ export function Button({
               borderColor: theme.colors.actionBorder,
             }
           : null,
+        {
+          opacity:
+            inactive && !loading
+              ? theme.interactionOpacity.disabled
+              : pressed && !inactive
+                ? theme.interactionOpacity.pressed
+                : 1,
+        },
         style,
       ]}
       onPress={onPress}
@@ -136,7 +141,7 @@ export function Button({
           </AppText>
         </>
       )}
-    </TouchableOpacity>
+    </Pressable>
   );
 }
 
